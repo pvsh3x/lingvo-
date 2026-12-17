@@ -164,14 +164,15 @@ async function ai(system, messages, opts = {}) {
   const temperature = opts.temperature ?? 0.8;
   if (s.provider === 'gemini') {
     if (!s.model) { try { await pickGeminiModel(); } catch (e) { throw new Error(humanError(e.message)); } }
-    const order = [s.model, ...(s.models || []).filter(m => m !== s.model)].slice(0, 4);
+    let order = [s.model, ...(s.models || []).filter(m => m !== s.model)].slice(0, 4);
+    if (opts.fast) { const lite = (s.models || []).find(m => /lite/.test(m)); if (lite) order = [lite, ...order.filter(m => m !== lite)]; }
     const ms = opts.timeout || 90000;
     let lastErr, timeouts = 0;
     for (const model of order) {
       aiStatus('Жду ответ от ' + model + '…');
       const gen = { responseMimeType: 'application/json', temperature, maxOutputTokens: 8192 };
       // меньше «размышлений» = быстрее ответ; если модель не знает этот параметр, повторим без него
-      const think = /gemini-[3-9]/.test(model) ? { thinkingLevel: 'low' } : /2\.5-flash/.test(model) ? { thinkingBudget: 0 } : null;
+      const think = /gemini-[3-9]/.test(model) ? { thinkingLevel: opts.fast ? 'minimal' : 'low' } : /2\.5-flash/.test(model) ? { thinkingBudget: 0 } : null;
       const body = cfg => JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents: messages.map(m => ({ role: m.role === 'model' ? 'model' : 'user', parts: [{ text: m.text }] })),
@@ -181,7 +182,7 @@ async function ai(system, messages, opts = {}) {
       let r;
       try {
         r = await tfetch(url, { method: 'POST', headers: hd, body: body(think ? Object.assign({ thinkingConfig: think }, gen) : gen) }, ms);
-        if (r.status === 400 && think) { const t = await r.clone().text(); if (/thinking/i.test(t)) r = await tfetch(url, { method: 'POST', headers: hd, body: body(gen) }, ms); }
+        if (r.status === 400 && think) { const t = await r.clone().text(); if (/thinking/i.test(t)) { const alt = think.thinkingLevel === 'minimal' ? Object.assign({ thinkingConfig: { thinkingLevel: 'low' } }, gen) : gen; r = await tfetch(url, { method: 'POST', headers: hd, body: body(alt) }, ms); } }
       } catch (e) {
         lastErr = e.message + ' (' + model + ')';
         // таймаут или обрыв связи: одна повторная попытка на следующей (более быстрой) модели
@@ -194,7 +195,7 @@ async function ai(system, messages, opts = {}) {
         const parts = (cand?.content?.parts || []).filter(p => !p.thought);
         try {
           const out = parseJSON(parts.map(p => p.text || '').join(''));
-          if (s.model !== model) { s.model = model; save(); } // запоминаем модель, которая реально работает
+          if (s.model !== model && !opts.fast) { s.model = model; save(); } // запоминаем модель, которая реально работает
           return out;
         } catch { lastErr = `Ответ модели ${model} оборвался или пришёл не в том формате (${cand?.finishReason || j.promptFeedback?.blockReason || 'пусто'})`; continue; }
       }
@@ -336,6 +337,8 @@ function route() {
   const h = (location.hash || '#home').slice(1).split('/')[0];
   document.body.classList.toggle('es', !!me() && me().lang === 'es');
   document.body.classList.toggle('sweet', sweet());
+  document.body.classList.toggle('talking', h === 'talk');
+  requestAnimationFrame(() => { document.documentElement.style.background = getComputedStyle(document.body).getPropertyValue('--bg'); });
   document.body.classList.toggle('immersive', ['lesson', 'review', 'placement'].includes(h));
   if (!me()) { $('#tabs').style.display = 'none'; return renderWelcome(); }
   const map = { home: renderHome, cards: renderCards, review: renderReview, chat: renderChatList, talk: renderTalk, lesson: renderLesson, write: renderWrite, progress: renderProgress, settings: renderSettings, placement: renderPlacement, help: renderHelp };
@@ -405,11 +408,11 @@ function renderHome() {
     html += `<div class="unit ${unitDone ? 'done' : locked ? 'locked' : ''}"><small>Юнит ${ui + 1} · ${s.level}</small><b>${u[4]} ${esc(u[0])}</b><div class="g">📐 ${esc(me().lang === 'es' ? u[3] : u[2])}</div></div><div class="path">`;
     NODES.forEach((n, ni) => {
       const idx = first + ni, st = idx < cur ? 'done' : idx === cur ? 'cur' : 'locked';
-      const off = offs[(ui * 5 + ni) % offs.length];
+      const off = offs[(ui * NODES.length + ni) % offs.length];
       html += `<button class="node ${st}" style="transform:translateX(${off}px)" onclick="A.openNode(${idx})" aria-label="${n.t}">${st === 'done' ? (sweet() ? '💖' : '⭐') : n.e}${st === 'cur' ? `<span class="start">${idx === 0 ? 'НАЧАТЬ' : n.t.toUpperCase()}</span>` : ''}</button>`;
     });
     if (ui === Math.min(Math.floor(cur / NODES.length), us.length - 1)) {
-      const off = offs[(ui * 5 + 2) % offs.length];
+      const off = offs[(ui * NODES.length + 2) % offs.length];
       html += `<div class="mascot-side" style="top:110px;${off > 0 ? 'left:4%' : 'right:4%'}">${mascot(unitDone ? 'happy' : 'talk', 90, 'bounce')}</div>`;
     }
     html += `</div>`;
@@ -420,13 +423,33 @@ function renderHome() {
       ${next ? `<p class="muted">Готов к ${next}? Можно сначала пройти тест уровня.</p><button class="btn block" onclick="A.levelUp()">Перейти на ${next}</button><a class="btn ghost block" style="margin-top:10px" href="#placement">Тест уровня</a>` : '<p>Это C2. Ты великолепен! Продолжай общаться и читать.</p>'}</div>`;
   }
   html += `<h2>Практика</h2>
+    <a class="card task" onclick="A.quick()"><div class="ico">⚡</div><div class="grow"><b>Быстрая тренировка</b><div class="small muted">${practiceReady() ? 'Мгновенно, по твоим словам и ошибкам — без ожидания' : 'Откроется, когда в карточках будет 6+ слов'}</div></div></a>
     <a class="card task ${due ? '' : 'done'}" href="#review"><div class="ico">🔁</div><div class="grow"><b>Повторение слов</b><div class="small muted">${due ? `${due} карточек ждут — самое полезное за 5 минут` : 'Всё повторено ✓'}</div></div></a>
     <a class="card task" href="#write"><div class="ico">✍️</div><div class="grow"><b>Письмо</b><div class="small muted">Напиши текст — разбор как на экзамене</div></div></a>
     <a class="card task" href="#chat"><div class="ico">🎭</div><div class="grow"><b>Ролевые диалоги</b><div class="small muted">Любая ситуация, исправление ошибок</div></div></a>
     <a class="card task" href="#placement"><div class="ico">🎯</div><div class="grow"><b>Тест уровня</b><div class="small muted">18 вопросов, A1–C2</div></div></a>`;
   setView(html);
+  setTimeout(() => prefetchLesson(cur), 800);
   const curNode = document.querySelector('.node.cur');
   if (curNode && cur > 2) setTimeout(() => curNode.scrollIntoView({ block: 'center' }), 50);
+}
+A.quick = () => { if (!practiceReady()) return toast('Сначала пройди пару уроков — нужно 6+ слов'); view.node = null; view.quick = true; view.name = ''; location.hash = '#lesson'; };
+/* ---------- Мгновенная тренировка из своих карточек (без ИИ) ---------- */
+function practiceReady() { return L().cards.filter(c => c.type === 'word').length >= 6; }
+function buildPractice() {
+  const all = L().cards, words = all.filter(c => c.type === 'word'), fixes = all.filter(c => c.type === 'fix');
+  const weak = shuffle(words).sort((a, b) => (b.lapses - a.lapses) || (a.due - b.due));
+  const pool = weak.slice(0, 14), others = c => shuffle(words.filter(x => x.id !== c.id));
+  const ex = [{ type: 'match', pairs: shuffle(pool).slice(0, 5).map(c => [c.front, c.back]) }];
+  const items = [];
+  pool.slice(0, 3).forEach(c => items.push({ type: 'choice', q: `Как переводится «${c.front}»?`, options: [c.back, ...others(c).slice(0, 3).map(x => x.back)], answer: 0, explain_ru: c.example }));
+  pool.slice(3, 6).forEach(c => items.push({ type: 'choice', q: `Как сказать «${c.back}»?`, options: [c.front, ...others(c).slice(0, 3).map(x => x.front)], answer: 0, explain_ru: c.example }));
+  pool.filter(c => c.example && tokens(c.example).length >= 3 && tokens(c.example).length <= 10).slice(0, 2).forEach(c => items.push({ type: 'listen', answer: c.example, ru: '', extra: others(c).slice(0, 2).map(x => tokens(x.front)[0]) }));
+  pool.filter(c => tokens(c.front).length >= 2).slice(0, 2).forEach(c => items.push({ type: 'build', ru: c.back, answer: c.front, extra: others(c).slice(0, 3).map(x => tokens(x.front)[0]) }));
+  pool.slice(6, 7).forEach(c => items.push({ type: 'speak', answer: c.front, ru: c.back }));
+  shuffle(fixes).slice(0, 2).forEach(f => items.push({ type: 'choice', q: 'Как правильно?', options: [f.back, f.front], answer: 0, explain_ru: f.example }));
+  const beginner = /A0|A1/.test(L().level);
+  return { title_ru: 'Тренировка', topic: 'practice', words: [], exercises: [...ex, ...shuffle(items)].slice(0, 12).map(e => prepEx(e, beginner)).filter(Boolean) };
 }
 A.levelUp = () => { const s = L(); const next = LEVELS[LEVELS.indexOf(s.level) + 1]; if (next) { s.level = next; save(); confetti(); sfx('done'); route(); } };
 A.openNode = idx => {
@@ -453,16 +476,51 @@ function renderLesson() {
 A.say = t => speak(t);
 A.sayById = id => speak(window.__say[id]);
 A.retryLesson = () => { view.name = ''; renderLesson(); };
+function nodeInfo(idx) {
+  const ni = idx % NODES.length;
+  return { idx, ui: Math.min(Math.floor(idx / NODES.length), units().length - 1), kind: NODES[ni].k, part: NODES.slice(0, ni + 1).filter(x => x.k === 'lesson').length };
+}
+/* Уроки готовятся заранее, пока ты на главной: открываются мгновенно */
+const PREF_KEY = 'lingvo-prefetch2'; localStorage.removeItem('lingvo-prefetch');
+const pending = {};
+function prefKey(idx) { return `${me().id}:${me().lang}:${L().level}:${idx}`; }
+function prefStore() { try { return JSON.parse(localStorage.getItem(PREF_KEY) || '{}'); } catch { return {}; } }
+function prefetchLesson(idx) {
+  if (!aiReady() || idx >= units().length * NODES.length) return;
+  const n = nodeInfo(idx); if (n.kind === 'talk' || (n.kind === 'practice' && practiceReady())) return prefetchLesson(idx + 1);
+  const k = prefKey(idx); if (prefStore()[k] || pending[k]) return;
+  pending[k] = fetchLesson(n).then(ls => { const st = prefStore(); st[k] = ls; localStorage.setItem(PREF_KEY, JSON.stringify(st)); return ls; }).finally(() => setTimeout(() => delete pending[k], 0));
+  pending[k].catch(() => { });
+}
+function takePrefetched(idx) { const st = prefStore(), k = prefKey(idx), ls = st[k]; if (ls) { delete st[k]; localStorage.setItem(PREF_KEY, JSON.stringify(st)); } return ls; }
 async function loadLesson() {
-  const n = view.node || { ui: Math.min(Math.floor(prog() / NODES.length), units().length - 1), kind: 'lesson', part: 1 };
-  view.node = view.node || null;
+  const n = view.node || nodeInfo(prog());
+  if (n.kind === 'practice' || view.quick) {
+    view.quick = false;
+    if (practiceReady()) { view.data = { lesson: buildPractice(), step: 'ex', i: 0, correct: 0, combo: 0, best: 0, mistakes: [], boss: false, practice: true, t0: Date.now() }; return renderLesson(); }
+    n.kind = 'lesson'; n.part = 5; // мало слов — вместо тренировки обычный урок с практикой
+  }
+  const boss = n.kind === 'boss', beginner = /A0|A1/.test(L().level);
+  const u = units()[n.ui], k = prefKey(n.idx);
+  try {
+    let ls = takePrefetched(n.idx);
+    if (!ls) {
+      setView(`<div class="center" style="margin-top:60px">${mascot('talk', 110, 'bounce')}<p class="muted"><b>${boss ? 'Готовлю испытание юнита…' : 'Готовлю урок…'}</b><br>${esc(u[0])}</p><div class="spinner"></div><p class="small muted">Обычно 10–30 секунд. Следующие уроки я буду готовить заранее.</p></div>`);
+      ls = pending[k] ? await pending[k].then(() => takePrefetched(n.idx)) : null;
+      if (!ls) ls = await fetchLesson(n);
+    }
+    if (!ls.exercises?.length) throw new Error('Пустой урок, попробуй ещё раз');
+    ls.exercises = ls.exercises.map(e => prepEx(e, beginner)).filter(Boolean);
+    view.data = { lesson: ls, step: boss ? 'ex' : 'intro', i: 0, correct: 0, combo: 0, best: 0, mistakes: [], boss, t0: Date.now() };
+    renderLesson();
+    prefetchLesson(n.idx + 1);
+  } catch (e) { setView(errorCard(e, 'A.retryLesson()')); }
+}
+async function fetchLesson(n) {
   const u = units()[n.ui], s = L(), lang = me().lang, boss = n.kind === 'boss';
-  setView(`<div class="center" style="margin-top:60px">${mascot('talk', 110, 'bounce')}<p class="muted"><b>${boss ? 'Готовлю испытание юнита…' : 'Готовлю урок…'}</b><br>${esc(u[0])}</p><div class="spinner"></div></div>`);
   const lenByLevel = { A0: 30, A1: 55, A2: 85, B1: 130, B2: 170, C1: 220, C2: 250 }[s.level];
   const focus = boss ? `This is the UNIT CHALLENGE: review everything from the unit (theme + grammar) plus the learner's recent mistakes; make it a bit harder, 12 exercises, no intro text needed but still give words and grammar summary.`
-    : n.part === 1 ? 'Part 1 of 3: focus on NEW VOCABULARY for this theme (introduce 6-8 key words/phrases), grammar only lightly.'
-      : n.part === 2 ? 'Part 2 of 3: focus on the GRAMMAR point, with plenty of examples; reuse vocabulary from the theme.'
-        : 'Part 3 of 3: a fun STORY or DIALOGUE that uses the theme vocabulary and the grammar; listening and speaking practice.';
+    : PARTS[Math.max(0, Math.min(PARTS.length - 1, (n.part || 1) - 1))];
   const beginner = s.level === 'A0' || s.level === 'A1';
   const prompt = `Create a lesson for the course unit "${u[1]}" (grammar: ${lang === 'es' ? u[3] : u[2]}). ${focus}
 Recent learner mistakes — weave in practice for them: ${recentMistakes()}.
@@ -481,13 +539,7 @@ JSON schema:
   gap: {"type":"gap","q":"target sentence with ___ for one missing word","answer":"missing word","options":["the answer + 3 plausible wrong words"],"hint_ru":"Russian translation of the sentence","explain_ru":""}
   translate: {"type":"translate","ru":"Russian sentence","answer":"best target-language translation","explain_ru":""}
   speak: {"type":"speak","answer":"target-language sentence to read aloud, 3-10 words","ru":"Russian translation"}]}`;
-  try {
-    const ls = await ai(teacher(), prompt, { temperature: 0.9 });
-    if (!ls.exercises?.length) throw new Error('Пустой урок, попробуй ещё раз');
-    ls.exercises = ls.exercises.map(e => prepEx(e, beginner)).filter(Boolean);
-    view.data = { lesson: ls, step: boss ? 'ex' : 'intro', i: 0, correct: 0, combo: 0, best: 0, mistakes: [], boss, t0: Date.now() };
-    renderLesson();
-  } catch (e) { setView(errorCard(e, 'A.retryLesson()')); }
+  return ai(teacher(), prompt, { temperature: 0.9, timeout: 120000 });
 }
 const tokens = s => String(s).replace(/[.!?¡¿,;:"«»]/g, '').split(/\s+/).filter(Boolean);
 function prepEx(e, beginner) {
@@ -632,7 +684,7 @@ A.check = async () => {
     try {
       const r = await ai(teacher(), `Russian sentence: "${ex.ru}". Reference translation: "${ex.answer}". Learner's translation: "${val}".
 Judge if the learner's translation is correct and natural enough (a different but valid wording is correct; tiny typos or missing accents count as correct but mention them).
-JSON: {"correct":true|false,"corrected":"learner's sentence with minimal fixes","explain_ru":"short explanation in Russian of mistakes, or a tip"}`, { temperature: 0.2 });
+JSON: {"correct":true|false,"corrected":"learner's sentence with minimal fixes","explain_ru":"short explanation in Russian of mistakes, or a tip"}`, { temperature: 0.2, fast: true });
       return result(!!r.correct, r.correct ? (r.corrected || val) : (r.corrected || ex.answer), r.explain_ru, r.correct ? null : { front: val, back: r.corrected || ex.answer, example: r.explain_ru || '' });
     } catch { const near = deaccent(norm(val)) === deaccent(norm(ex.answer)); return result(near, ex.answer, '', null); }
   }
@@ -665,9 +717,9 @@ function finishLesson() {
   const firstTry = d.lesson.exercises.filter(e => !e.retry).length;
   const firstOk = Math.max(0, firstTry - d.mistakes.length - (d.skipped || 0));
   d.acc = Math.round(firstOk / Math.max(1, firstTry) * 100);
-  d.xp = (d.boss ? 30 : 15) + Math.floor(d.best / 3) * 2 + (d.acc === 100 ? 5 : 0);
+  d.xp = (d.boss ? 30 : d.practice ? 10 : 15) + Math.floor(d.best / 3) * 2 + (d.acc === 100 ? 5 : 0);
   d.mins = Math.max(1, Math.round((Date.now() - d.t0) / 60000));
-  s.lessons++; s.lastLesson = todayKey(); s.topics.push(d.lesson.topic || d.lesson.title_ru); s.topics = s.topics.slice(-30);
+  if (!d.practice) { s.lessons++; s.lastLesson = todayKey(); s.topics.push(d.lesson.topic || d.lesson.title_ru); s.topics = s.topics.slice(-30); }
   d.added = added; d.step = 'done';
   completeNode(); addXP(d.xp); save();
   sfx('done'); confetti();
@@ -677,7 +729,7 @@ function renderDone() {
   const d = view.data;
   setView(`
     <div class="center" style="margin-top:30px">${mascot('wow', 130, 'bounce')}</div>
-    <h1 class="center" style="color:var(--gold-d)">${d.boss ? 'Юнит покорён! 👑' : 'Урок пройден!'}</h1>
+    <h1 class="center" style="color:var(--gold-d)">${d.boss ? 'Юнит покорён! 👑' : d.practice ? 'Тренировка завершена! ⚡' : 'Урок пройден!'}</h1>
     <div class="result-stats">
       <div style="border-color:var(--gold)"><small style="background:var(--gold)">Очки</small><b>⚡ ${d.xp}</b></div>
       <div style="border-color:var(--good)"><small style="background:var(--good)">Точность</small><b>🎯 ${d.acc}%</b></div>
@@ -714,7 +766,7 @@ A.addWord = async () => {
   if (!aiReady()) { const back = prompt('Перевод:'); if (back) { addCard({ front: v, back }); save(); renderCards(); } return; }
   $('#nw').value = '…'; $('#nw').disabled = true;
   try {
-    const r = await ai(teacher(), `The learner wants to add "${v}" to flashcards. If it is Russian, translate it into the target language. JSON: {"word":"in target language (with article/gender for nouns if relevant)","translation":"Russian","example":"natural example sentence in target language at learner level"}`, { temperature: 0.3 });
+    const r = await ai(teacher(), `The learner wants to add "${v}" to flashcards. If it is Russian, translate it into the target language. JSON: {"word":"in target language (with article/gender for nouns if relevant)","translation":"Russian","example":"natural example sentence in target language at learner level"}`, { temperature: 0.3, fast: true });
     toast(addCard({ front: r.word, back: r.translation, example: r.example }) ? `Добавлено: ${r.word}` : 'Такая карточка уже есть'); save();
   } catch (e) { toast(e.message); }
   renderCards();
@@ -806,7 +858,7 @@ function drawTalk() {
     ${d.error ? errorCard(d.error, 'A.retryTalk()') : ''}
     <div class="composer">
       ${canListen() ? `<button class="btn ghost" onclick="A.mic()" id="micb">🎤</button>` : ''}
-      <textarea id="say" placeholder="Ответь на ${langInfo().prep}… (можно и по-русски, ИИ подскажет)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();A.send()}"></textarea>
+      <textarea id="say" placeholder="Ответь на ${langInfo().prep}…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();A.send()}"></textarea>
       <button class="btn" onclick="A.send()" ${d.busy ? 'disabled' : ''}>➤</button>
     </div>`);
   window.scrollTo(0, document.body.scrollHeight);
@@ -833,7 +885,7 @@ Corrections and better are empty for your opening line.`;
   const history = d.msgs.map(m => ({ role: m.role === 'user' ? 'user' : 'model', text: m.role === 'user' ? m.text : JSON.stringify({ reply: m.text }) }));
   if (!history.length) history.push({ role: 'user', text: '(Start the role-play: greet me and open the conversation with your first line.)' });
   try {
-    const r = await ai(sys, history, { temperature: 0.9 });
+    const r = await ai(sys, history, { temperature: 0.9, fast: true });
     const lastUser = [...d.msgs].reverse().find(m => m.role === 'user');
     if (userText && lastUser) {
       lastUser.fixes = (r.corrections || []).filter(f => f.wrong && f.right && norm(f.wrong) !== norm(f.right));
@@ -1080,6 +1132,7 @@ function applyTheme() {
   if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
   const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.querySelector('meta[name=theme-color]').content = dark ? '#16151d' : '#fbfaf6';
+  requestAnimationFrame(() => { document.documentElement.style.background = getComputedStyle(document.body).getPropertyValue('--bg'); });
 }
 A.setRate = v => { DB.settings.rate = +v; save(); };
 A.setProv = v => { DB.settings.provider = v; save(); renderSettings(); };

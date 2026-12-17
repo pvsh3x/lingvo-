@@ -230,3 +230,9 @@ body.sweet .tabs a.on{background:color-mix(in srgb,var(--lang) 14%,transparent)}
 body.sweet h1{letter-spacing:-.01em}
 body.sweet .footer.ok{background:color-mix(in srgb,#ffb3d0 22%,var(--bg))}
 body.sweet .footer.ok h3{color:var(--en-d)}
+
+/* Разговор: поле ввода всегда прижато к низу над вкладками */
+body{min-height:100vh;min-height:100dvh}
+body.talking{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
+body.talking .composer{position:fixed;left:0;right:0;bottom:calc(66px + env(safe-area-inset-bottom));margin:0 auto;max-width:600px;padding:10px 16px;background:var(--bg);border-top:2px solid var(--line);z-index:9}
+body.talking .composer textarea{font-size:16px}

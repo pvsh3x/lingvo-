@@ -7,6 +7,10 @@ const CURRICULUM = {
     ['Числа и время', 'numbers, prices, telling the time', 'numbers 1-100, what time is it', 'números 1-100, ¿qué hora es?', '🕒', 'buying something at a market'],
     ['Мой дом', 'home, rooms and things', 'there is / there are, in/on/under', 'hay, está + en/encima de/debajo de', '🏠', 'showing your flat to a guest'],
     ['Мой день', 'daily routine basics', 'present simple I/you, every day', 'presente regular -ar (yo/tú)', '🌅', 'talking about your day with a friend'],
+    ["Цвета и одежда", "colours and basic clothes", "adjective + noun (a red car), it is red", "adjetivo después del sustantivo, concordancia de color", "👕", "choosing clothes with a friend"],
+    ["Животные", "pets and animals", "have / has got", "tener: tengo, tienes, tiene", "🐶", "talking about pets"],
+    ["Погода", "weather and seasons", "it is + adjective (it is cold)", "hace frío/calor, llueve", "☀️", "small talk about the weather"],
+    ["Транспорт", "transport and getting around", "can / can't", "poder + infinitivo", "🚌", "buying a bus ticket"],
   ],
   A1: [
     ['Кто я', 'jobs, countries, personal info', 'present simple he/she -s, questions with do/does', 'presente -ar/-er/-ir, preguntas', '🪪', 'filling a form at a reception'],
@@ -15,6 +19,10 @@ const CURRICULUM = {
     ['Свободное время', 'hobbies and free time', 'like + -ing, adverbs of frequency', 'gustar + infinitivo, frecuencia', '🎸', 'chatting about hobbies'],
     ['Еда дома', 'cooking, recipes, meals', 'countable/uncountable, some/any', 'tener que, cantidades', '🍳', 'cooking together with a friend'],
     ['Сейчас', 'what is happening now', 'present continuous', 'estar + gerundio', '📱', 'a video call with a friend'],
+    ["Здоровье и тело", "body parts, feeling unwell", "have got a headache, should (intro)", "me duele / me duelen", "🤒", "calling a friend when you feel sick"],
+    ["Праздники", "holidays and celebrations", "dates, months, ordinal numbers", "fechas, meses, números ordinales", "🎂", "planning a birthday party"],
+    ["Соседи и знакомые", "describing people", "adjectives for appearance and character", "ser vs estar (introducción)", "🧑‍🤝‍🧑", "describing a new neighbour"],
+    ["Мои планы", "plans for the weekend", "going to (intro), want to", "quiero + infinitivo, voy a (intro)", "📅", "making weekend plans"],
   ],
   A2: [
     ['Выходные', 'last weekend and past events', 'past simple regular/irregular', 'pretérito indefinido regular', '🎉', 'telling a friend about your weekend'],
@@ -23,6 +31,10 @@ const CURRICULUM = {
     ['Сравнения', 'comparing places, people, things', 'comparatives and superlatives', 'comparativos y superlativos', '⚖️', 'choosing a flat to rent'],
     ['Опыт', 'life experiences', 'present perfect: ever/never', 'pretérito perfecto', '🌍', 'a conversation at a party about experiences'],
     ['Работа и учёба', 'work, study and routines', 'past continuous vs past simple', 'pretérito imperfecto (introducción)', '💼', 'small talk with a new colleague'],
+    ["Еда и рестораны", "restaurants and recipes", "much/many, a lot of, too/enough", "objeto directo lo/la/los/las", "🍝", "ordering dinner in a restaurant"],
+    ["Дом мечты", "houses, renting, moving", "prepositions of place and movement", "estar + preposiciones, hay vs está", "🏡", "renting a flat"],
+    ["Технологии в жизни", "phones, apps, internet", "present perfect: just/already/yet", "pretérito perfecto con ya/todavía", "📱", "helping a friend with a phone problem"],
+    ["Природа и отдых", "nature, outdoor activities", "adverbs of manner, too/very", "imperativo afirmativo", "⛰️", "planning a hiking trip"],
   ],
   B1: [
     ['Истории', 'telling stories and anecdotes', 'narrative tenses, past perfect', 'indefinido vs imperfecto', '📖', 'telling a funny story to friends'],
@@ -31,6 +43,10 @@ const CURRICULUM = {
     ['Медиа и кино', 'films, series, books, opinions', 'relative clauses, giving opinions', 'oraciones de relativo, opinar', '🎬', 'discussing a series'],
     ['Проблемы', 'complaints and solving problems', 'passive voice, polite requests', 'pasiva con se, peticiones corteses', '😤', 'complaining about a delivery'],
     ['Мир вокруг', 'environment, cities, modern life', 'used to, would for habits', 'presente de subjuntivo (deseos, opiniones)', '🌱', 'a debate about city life'],
+    ["Покупки онлайн", "online shopping, reviews", "modals of obligation and advice", "imperativo negativo", "📦", "returning an item"],
+    ["Привычки и здоровье", "habits, sport, lifestyle", "gerunds and infinitives", "verbos con preposición", "🏃", "a conversation with a fitness coach"],
+    ["Путешествия 2.0", "travel problems and adventures", "past perfect vs past simple", "pluscuamperfecto", "🧳", "sorting out a lost luggage problem"],
+    ["Работа и карьера", "work, colleagues, careers", "question tags, indirect questions", "preguntas indirectas", "👩‍💼", "a meeting with your manager"],
   ],
   B2: [
     ['Работа мечты', 'careers, job interviews', 'mixed conditionals, wish/if only', 'subjuntivo en oraciones temporales', '🚀', 'a job interview'],
@@ -39,6 +55,10 @@ const CURRICULUM = {
     ['Деньги', 'money, shopping habits, economy', 'causative have/get something done', 'perífrasis verbales', '💸', 'negotiating a price'],
     ['Наука и здоровье', 'science, health trends', 'advanced passives, it is said that', 'pluscuamperfecto de subjuntivo', '🧬', 'discussing a health myth'],
     ['Мнения', 'controversial topics, debating', 'linking words, discourse markers', 'conectores del discurso', '🗣', 'a structured debate'],
+    ["Психология", "emotions, motivation, habits", "wish / if only, would rather", "subjuntivo con expresiones de emoción", "🧠", "talking through a problem with a friend"],
+    ["Города будущего", "urban life and innovation", "future continuous and future perfect", "futuro perfecto", "🏙", "discussing a city project"],
+    ["Медиа и новости", "news, fake news, social media", "reporting verbs", "verbos de comunicación + subjuntivo", "📰", "debating a viral news story"],
+    ["Еда и культура", "food culture and traditions", "compound adjectives, quantifiers", "oraciones relativas con preposición", "🥘", "explaining a traditional recipe"],
   ],
   C1: [
     ['Нюансы', 'subtle meaning, tone and register', 'inversion for emphasis, cleft sentences', 'registro formal vs coloquial', '🎭', 'a formal meeting'],
@@ -47,6 +67,10 @@ const CURRICULUM = {
     ['Общество', 'society, politics, ethics (neutral)', 'participle clauses, nominalisation', 'oraciones de participio y gerundio', '🏛', 'discussing a news story'],
     ['Искусство', 'art, literature, criticism', 'advanced collocations, descriptive language', 'colocaciones y lenguaje descriptivo', '🎨', 'reviewing an exhibition'],
     ['Юмор', 'humour, sarcasm, wordplay', 'ellipsis and substitution in speech', 'ironía, diminutivos y matices', '😂', 'banter with friends'],
+    ["Бизнес", "negotiations and business English/Spanish", "formal requests, conditionals in negotiation", "condicional compuesto", "🤝", "negotiating a contract"],
+    ["Наука", "science communication", "passive reporting structures, nominalisation", "voz pasiva perifrástica y refleja", "🔬", "explaining a discovery simply"],
+    ["Отношения 2.0", "nuanced feelings and conflicts", "modal perfects (should have, might have)", "condicional y subjuntivo pasado", "💬", "resolving a misunderstanding"],
+    ["Путешествия как местный", "living abroad, cultural nuance", "advanced phrasal verbs", "perífrasis de fase (acabar de, volver a)", "🌐", "asking locals for insider tips"],
   ],
   C2: [
     ['Как носитель', 'native-like fluency and spontaneity', 'subtle tense/aspect choices', 'matices de tiempos y aspectos', '🌟', 'a spontaneous late-night conversation'],
@@ -55,12 +79,28 @@ const CURRICULUM = {
     ['Риторика', 'rhetoric, speeches, debate', 'rhetorical devices', 'recursos retóricos', '🎤', 'giving a toast at a wedding'],
     ['Литература', 'literature and creative writing', 'literary tenses and style', 'estilo literario', '📚', 'discussing a novel'],
     ['Свобода', 'any topic, fluency maintenance', 'error-free precision in all structures', 'precisión en todas las estructuras', '🦅', 'a deep conversation about life'],
+    ["Философия", "ethics and big questions", "complex hypotheticals", "subjuntivo en todas las estructuras", "🤔", "a late-night philosophical debate"],
+    ["Сленг", "slang and informal registers", "slang, colloquialisms", "coloquialismos y jerga", "🛹", "chatting with young natives"],
+    ["Перевод и нюансы", "translation and untranslatable words", "nuance in word choice", "falsos amigos y matices", "🔤", "discussing tricky translations"],
+    ["Публичные выступления", "public speaking and storytelling", "rhetorical structures, emphasis", "énfasis y orden de palabras", "🎙", "giving a TED-style talk"],
   ],
 };
 const NODES = [
-  { k: 'lesson', e: '📘', t: 'Урок 1' },
-  { k: 'lesson', e: '📗', t: 'Урок 2' },
+  { k: 'lesson', e: '📘', t: 'Слова' },
+  { k: 'lesson', e: '📗', t: 'Грамматика' },
+  { k: 'practice', e: '⚡', t: 'Тренировка' },
+  { k: 'lesson', e: '📙', t: 'История' },
   { k: 'talk', e: '💬', t: 'Разговор' },
-  { k: 'lesson', e: '📙', t: 'Урок 3' },
+  { k: 'lesson', e: '🎧', t: 'Аудирование' },
+  { k: 'lesson', e: '🧩', t: 'Практика' },
+  { k: 'practice', e: '⚡', t: 'Тренировка' },
   { k: 'boss', e: '👑', t: 'Испытание' },
+];
+/* Фокус каждого урока юнита по порядку */
+const PARTS = [
+  'Part 1: focus on NEW VOCABULARY for this theme (introduce 6-8 key words/phrases), grammar only lightly.',
+  'Part 2: focus on the GRAMMAR point, with plenty of examples; reuse vocabulary from the theme.',
+  'Part 3: a fun STORY that uses the theme vocabulary and the grammar.',
+  'Part 4: LISTENING focus: a natural DIALOGUE; make more listen and speak exercises (replace some choice items with listen/speak).',
+  'Part 5: PRACTICE & EXPANSION: new collocations and useful phrases on the theme, mixed exercises, more translate items.',
 ];
