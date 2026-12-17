@@ -464,7 +464,7 @@ async function ai(system, messages, opts = {}) {
   const temperature = opts.temperature ?? 0.8;
   if (s.provider === 'gemini') {
     if (!s.model) { try { await pickGeminiModel(); } catch (e) { throw new Error(humanError(e.message)); } }
-    let order = [s.model, ...(s.models || []).filter(m => m !== s.model)].slice(0, 4);
+    let order = [s.model, ...(s.models || []).filter(m => m !== s.model)].slice(0, 7); // у каждой модели своя бесплатная квота
     if (opts.fast) { const lite = (s.models || []).find(m => /lite/.test(m)); if (lite) order = [lite, ...order.filter(m => m !== lite)]; }
     const ms = opts.timeout || 90000;
     let lastErr, timeouts = 0;
@@ -1649,6 +1649,8 @@ function renderSettings() {
     <div class="card"><b>🔗 Настроить телефон Вероники</b>
       <p class="small muted">Создай ссылку и отправь её Веронике в личные сообщения. Она откроет ссылку в Safari, и приложение само настроится: ключ ИИ, её профиль, уровни и розовый стиль. Ссылка содержит ключ, поэтому не публикуй её.</p>
       <select id="setupWho">${PRESETS.map((x, i) => `<option value="${i}" ${x.name === 'Вероника' ? 'selected' : ''}>${x.avatar} ${esc(x.name)} · EN ${x.levels.en} · ES ${x.levels.es}</option>`).join('')}</select>
+      <label>Отдельный ключ Gemini для неё (по желанию)</label><input type="password" id="setupKey" value="${esc(st.setupKey || '')}" placeholder="если пусто, будет твой ключ" autocomplete="off" onchange="DB.settings.setupKey=this.value.trim();save()">
+      <p class="small muted">Ключ из другого проекта Google даёт ей свой бесплатный лимит, и вы не будете тратить общий.</p>
       <button class="btn block" style="margin-top:10px" onclick="A.setupLink()">Создать ссылку</button></div>
     <div class="card"><b>🛰 Сервер Lingvo на хабе</b>
       <p class="small muted">Синхронизация, копия прогресса, парный стрик и Telegram-бот. Адрес вида https://имя.duckdns.org/lingvo, работает внутри VPN.</p>
@@ -1771,7 +1773,7 @@ A.diag = async () => {
 A.setupLink = async () => {
   const st = DB.settings, pr = PRESETS[+$('#setupWho').value];
   if (!aiReady()) return toast('Сначала подключи ИИ у себя');
-  const cfg = { v: 1, provider: st.provider, key: st.key, baseUrl: st.baseUrl, oaKey: st.oaKey, oaModel: st.oaModel, models: st.models, model: st.model, theme: st.theme, sync: syncCfg().url && syncCfg().partnerToken && pr.name !== me().name ? { url: syncCfg().url, token: syncCfg().partnerToken } : undefined, profile: { name: pr.name, avatar: pr.avatar, style: pr.style || 'classic', levels: pr.levels } };
+  const cfg = { v: 1, provider: st.provider, key: (pr.name !== me().name && st.setupKey) || st.key, baseUrl: st.baseUrl, oaKey: st.oaKey, oaModel: st.oaModel, models: st.models, model: st.model, theme: st.theme, sync: syncCfg().url && syncCfg().partnerToken && pr.name !== me().name ? { url: syncCfg().url, token: syncCfg().partnerToken } : undefined, profile: { name: pr.name, avatar: pr.avatar, style: pr.style || 'classic', levels: pr.levels } };
   const url = location.origin + location.pathname + '#setup=' + btoa(unescape(encodeURIComponent(JSON.stringify(cfg))));
   const text = `Привет! Это наше приложение для английского и испанского 💕 Открой ссылку в браузере (Chrome или Safari) и добавь приложение на главный экран:\n${url}`;
   if (navigator.share) { try { await navigator.share({ text }); return; } catch { } }
