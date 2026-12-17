@@ -44,7 +44,7 @@ p{margin:6px 0}
 .btn.ghost.sm{box-shadow:0 3px 0 var(--line2)}
 .btn.soft.sm{box-shadow:0 3px 0 color-mix(in srgb,var(--lang) 30%,var(--card))}
 .icon-btn{border:0;background:transparent;font-size:22px;padding:6px;cursor:pointer;color:var(--muted);text-decoration:none}
-input[type=text],input[type=password],textarea,select{width:100%;padding:13px;border:2px solid var(--line2);border-radius:14px;background:var(--card);outline:none}
+input[type=text],input[type=password],input[type=date],textarea,select{width:100%;padding:13px;border:2px solid var(--line2);border-radius:14px;background:var(--card);outline:none}
 input:focus,textarea:focus{border-color:var(--lang)}
 textarea{min-height:120px;resize:vertical}
 label{display:block;font-weight:800;margin:14px 0 6px}
@@ -306,3 +306,9 @@ button,a,.opt,.tile{touch-action:manipulation}
 .tw{cursor:pointer;border-radius:4px;transition:background .15s}
 .tw:active,.tw:hover{background:var(--accent-soft, rgba(255,140,90,.18))}
 .wpop{position:fixed;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;max-width:560px;margin:0 auto;box-shadow:0 10px 30px rgba(0,0,0,.25);animation:pop .18s ease-out}
+/* диктант */
+.dict-diff{font-size:18px;line-height:1.8}
+.dd-miss{text-decoration:underline wavy var(--bad);text-underline-offset:4px;color:var(--bad);font-weight:600}
+.dd-extra{color:var(--muted)}
+.dd-acc{text-decoration:underline wavy var(--warn);text-underline-offset:4px}
+input[type=date]{color:var(--ink);min-height:50px;-webkit-appearance:none;appearance:none}

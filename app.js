@@ -655,6 +655,7 @@ function homeBanners(p) {
   if (sess) h += `<a class="card task resume" onclick="A.resumeLesson()"><div class="ico">▶️</div><div class="grow"><b>Продолжить урок</b><div class="small muted">${esc(sess.title)} · задание ${sess.i + 1} из ${sess.n}</div></div></a>`;
   if (p.freezeNote) { h += `<div class="card soft-note">🧊 Вчера ты пропустила день, но заморозка сохранила серию. Осталось заморозок: ${p.freezes || 0}</div>`.replace('пропустила', sweet() ? 'пропустила' : 'пропустил'); delete p.freezeNote; save(); }
   else if (p.lostStreak && dayXP(p, todayKey()) < 10) h += `<div class="card soft-note">${sweet() ? withPet(`С возвращением! Серия в ${p.lostStreak} дн. прервалась, но это совсем не страшно. Начнём с коротких 2 минут? 🌸`, 0.7) : `С возвращением! Серия в ${p.lostStreak} дн. прервалась, ничего страшного. Начнём заново с коротких 2 минут.`}</div>`;
+  const ep = examPlan(p); if (ep) h += `<a class="card task" href="#exam"><div class="ico">🎓</div><div class="grow"><b>${ep.name} через ${ep.days} ${plural(ep.days, 'день', 'дня', 'дней')}</b><div class="small muted">На этой неделе: письмо ${ep.wk.write}/${ep.need.write}, устная часть ${ep.wk.speak}/${ep.need.speak}</div></div><span>›</span></a>`;
   const st = streak(p), hr = new Date().getHours();
   if (st > 0 && dayXP(p, todayKey()) < 10 && hr >= 17) h += `<a class="card task rescue" onclick="A.rescue()"><div class="ico">🔥</div><div class="grow"><b>Серия ${st} дн. ждёт тебя сегодня</b><div class="small muted">Спаси её за 2 минуты: короткая тренировка без ИИ</div></div><span>›</span></a>`;
   const qs = quests(p), nDone = qs.filter(q => q.have >= q.need).length;
@@ -1427,7 +1428,7 @@ A.endTalk = async () => {
       const transcript = d.msgs.map(m => (m.role === 'user' ? 'CANDIDATE: ' : 'EXAMINER: ') + m.text).join('\n');
       d.examResult = await ai(teacher(), `You are an official ${d.sc.exam} speaking examiner. Assess the candidate's performance from this transcript (typed or dictated, so ignore punctuation).\n${transcript}\nUse official ${d.sc.exam === 'IELTS' ? 'IELTS Speaking band descriptors: Fluency and Coherence, Lexical Resource, Grammatical Range and Accuracy, Pronunciation (estimate from text, say it is approximate), each 0-9, overall band' : 'DELE B2 oral criteria: Coherencia, Fluidez, Corrección, Alcance, each 0-3, and Calificación holística; say whether it would likely be APTO'}.
 JSON: {"overall":"overall band/score as a short string","criteria":[{"name":"","score":"","comment_ru":""}],"summary_ru":"2-3 sentences","tips_ru":["3 concrete tips to raise the score"],"phrases":[{"word":"useful natural phrase for this exam","translation":"Russian"}] (4)}`, { temperature: 0.3, timeout: 120000 });
-      (d.examResult.phrases || []).forEach(w => d.words.push(w));
+      (d.examResult.phrases || []).forEach(w => d.words.push(w)); logExam('speak', d.examResult.overall);
     } catch (e) { d.examResult = { overall: '—', criteria: [], summary_ru: 'Не удалось получить оценку: ' + e.message, tips_ru: [] }; }
   }
   const userTurns = d.msgs.filter(m => m.role === 'user').length;
@@ -1510,7 +1511,7 @@ A.checkWrite = async () => {
   try {
     const examRule = d.exam ? ` This is ${d.exam[2]}. Grade it strictly with official ${me().lang === 'es' ? 'DELE B2 criteria (Adecuación a la tarea, Coherencia, Corrección, Alcance; each 0-3) and say whether it would likely be APTO' : 'IELTS Writing band descriptors (Task Achievement/Response, Coherence and Cohesion, Lexical Resource, Grammatical Range and Accuracy; each 0-9) and an overall band'}. Put them into "criteria" and the overall result into "exam_score".` : '';
     const r = await ai(teacher(), `Writing task: "${d.task.task}". Learner's text:\n"""${text}"""\nEvaluate it like a kind but rigorous examiner.${examRule} JSON: {"exam_score":"overall band or result, or empty if not an exam","criteria":[{"name":"","score":"","comment_ru":""}] (empty if not an exam),"score":0-100 for this level,"cefr":"CEFR level this text demonstrates","comment_ru":"2-3 sentences: what's good and the single most important thing to improve","mistakes":[{"wrong":"exact fragment","right":"corrected","explain_ru":"short reason"}],"corrected":"full text with minimal corrections","better":"rewrite of the text one CEFR level higher, natural and native-like","words":[{"word":"","translation":""}] (3-5 useful words or phrases for this topic, slightly above level)}`, { temperature: 0.3 });
-    d.result = r;
+    d.result = r; if (d.exam) logExam('write', r.exam_score);
     (r.mistakes || []).forEach(m => addCard({ type: 'fix', front: m.wrong, back: m.right, example: m.explain_ru }));
     (r.words || []).forEach(w => addCard({ front: w.word, back: w.translation }));
     L().writings++; addXP(15); save(); renderWrite();
@@ -2053,6 +2054,7 @@ JSON: {"title":"","title_ru":"","sentences":[{"t":"one sentence","ru":"natural R
 function drawStory(st) {
   const v = view.story && view.story.id === st.id ? view.story : (view.story = { id: st.id, tr: false, text: false, ans: {} });
   window.__st = st; const lang = st.lang;
+  if (v.dict) return drawDictation(st, v.dict);
   const full = st.sentences.map(x => x.t).join(' ');
   setView(`<div class="row"><a href="#story" class="icon-btn">←</a><span class="pill ${lang}">${LANGS[lang].flag} ${st.level}</span></div>
     <h1>${esc(st.title)}</h1><p class="muted">${esc(st.title_ru || '')}</p>
@@ -2064,6 +2066,7 @@ function drawStory(st) {
       ${st.sentences.map((x, j) => `<div class="list-item"><div class="grow"><span>${tapWords(x.t, j)}</span>${v.tr ? `<div class="small muted">${esc(x.ru)}</div>` : ''}<div class="small" id="ss${j}"></div></div><div class="row"><button class="icon-btn" onclick="A.say(${attr(x.t)})">🔊</button>${canMic() ? `<button class="icon-btn" id="ssb${j}" onclick="A.storyShadow(${j})">🎤</button>` : ''}</div></div>`).join('')}</div>
     <div class="card"><b>📌 Слова и фразы</b>${(st.vocab || []).map((w, j) => `<div class="list-item"><div class="grow"><b>${esc(w.w)}</b> — ${esc(w.ru)}<div class="small muted">${esc(w.note_ru || '')}</div></div><div class="row"><button class="icon-btn" onclick="A.say(${attr(w.w)})">🔊</button><button class="icon-btn" onclick="A.storyCard(${j})">＋</button></div></div>`).join('')}
       <button class="btn ghost block sm" style="margin-top:8px" onclick="A.storyCard(-1)">Добавить все в карточки</button></div>
+    <a class="card task" onclick="view.story.dict={i:0,res:[]};drawStory(window.__st)"><div class="ico">✍️</div><div class="grow"><b>Диктант по истории</b><div class="small muted">Слушаешь фразу и пишешь её. Лучшая тренировка на слух и орфографию${st.dictBest != null ? ` · рекорд ${st.dictBest}%` : ''}</div></div></a>
     <div class="card"><b>❓ Шаг 3. Вопросы</b>${(st.questions || []).map((q, j) => `<p style="margin:12px 0 6px">${esc(q.q_ru)}</p><div class="row wrap">${q.options.map((o, k) => { const a = v.ans[j]; const cls = a === undefined ? 'ghost' : k === q.a ? 'good' : a === k ? 'bad' : 'ghost'; return `<button class="btn sm ${cls}" ${a !== undefined ? 'disabled' : ''} onclick="A.storyAns(${j},${k})">${esc(o)}</button>`; }).join('')}</div>`).join('')}
       ${Object.keys(v.ans).length === (st.questions || []).length && !st.done ? `<button class="btn block" style="margin-top:12px" onclick="A.storyDone()">Готово ✓</button>` : ''}${st.done ? '<p class="center">✅ История пройдена</p>' : ''}</div>`
     : `<button class="btn block" onclick="view.story.text=true;drawStory(window.__st)">Показать текст →</button>`}`);
@@ -2083,6 +2086,46 @@ A.storyWord = async (j, k) => {
   } catch (e) { box.innerHTML = `<div class="row"><span class="grow small">Не получилось: ${esc(e.message)}</span><button class="icon-btn" onclick="$('#wpop').remove()">✕</button></div>`; }
 };
 A.storyWordAdd = key => { const g = window.__st.gloss[key]; if (addCard({ front: g.lemma, back: g.ru, example: g.ex })) { save(); toast('Добавлено в карточки'); } else toast('Уже в карточках'); };
+/* Диктант: сравнение по словам (LCS), без ИИ, работает мгновенно */
+function wordDiff(want, got) {
+  const W = want.split(/\s+/).filter(Boolean), G = got.split(/\s+/).filter(Boolean);
+  const nw = W.map(w => deaccent(norm(w))), ng = G.map(w => deaccent(norm(w)));
+  const L = Array.from({ length: W.length + 1 }, () => new Array(G.length + 1).fill(0));
+  for (let i = W.length - 1; i >= 0; i--) for (let j = G.length - 1; j >= 0; j--) L[i][j] = nw[i] === ng[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = []; let i = 0, j = 0;
+  while (i < W.length || j < G.length) {
+    if (i < W.length && j < G.length && nw[i] === ng[j]) { out.push(['ok', W[i], G[j]]); i++; j++; }
+    else if (j < G.length && (i >= W.length || L[i][j + 1] >= L[i + 1][j])) { out.push(['extra', null, G[j]]); j++; }
+    else { out.push(['miss', W[i], null]); i++; }
+  }
+  // точная орфография с акцентами: tilde/ñ считаем ошибкой «почти»
+  const okN = out.filter(x => x[0] === 'ok').length;
+  return { out, score: W.length ? Math.round(okN / Math.max(W.length, G.length) * 100) : 0, accents: out.filter(x => x[0] === 'ok' && norm(x[1]) !== norm(x[2])).length };
+}
+function drawDictation(st, d) {
+  const x = st.sentences[d.i], r = d.cur;
+  setView(`<div class="row"><a class="icon-btn" onclick="view.story.dict=null;drawStory(window.__st)">←</a><b class="grow">✍️ Диктант · ${d.i + 1}/${st.sentences.length}</b></div>
+    <div class="card center"><p class="small muted">Послушай и напиши, что услышал${sweet() ? 'а' : ''}. Можно слушать сколько угодно раз.</p>
+      <div class="big-audio"><button onclick="A.say(${attr(x.t)})">🔊</button><button class="slow" onclick="A.slow(${attr(x.t)})">🐢</button></div></div>
+    <textarea id="dict" style="min-height:90px" placeholder="Пиши здесь…" ${r ? 'disabled' : ''}>${esc(d.typed || '')}</textarea>
+    ${r ? `<div class="card"><b>${r.score >= 90 ? '✅' : r.score >= 60 ? '🟡' : '🔴'} ${r.score}%</b>
+      <p class="dict-diff">${r.out.map(([k, w, g]) => k === 'ok' ? `<span class="${norm(w) !== norm(g) ? 'dd-acc' : ''}">${esc(w)}</span>` : k === 'miss' ? `<span class="dd-miss">${esc(w)}</span>` : `<s class="dd-extra">${esc(g)}</s>`).join(' ')}</p>
+      <p class="small muted">Подчёркнуто: пропущено или с ошибкой${r.accents ? '. Оранжевым: нет нужного ударения или акцента (á, ñ…)' : ''}. Зачёркнуто: лишнее.</p><p class="small muted">${esc(x.ru)}</p></div>
+      <button class="btn block" onclick="A.dictNext()">${d.i + 1 < st.sentences.length ? 'Дальше →' : 'Итог'}</button>`
+    : `<button class="btn block" onclick="A.dictCheck()">Проверить</button>`}`);
+  if (!r) setTimeout(() => $('#dict')?.focus(), 50);
+}
+A.dictCheck = () => {
+  const st = window.__st, d = view.story.dict, t = ($('#dict').value || '').trim(); if (!t) return toast('Напиши хотя бы пару слов');
+  d.typed = t; d.cur = wordDiff(st.sentences[d.i].t, t); d.res.push(d.cur.score); sfx(d.cur.score >= 90 ? 'ok' : 'no'); drawStory(st);
+};
+A.dictNext = () => {
+  const st = window.__st, d = view.story.dict;
+  if (d.i + 1 < st.sentences.length) { d.i++; d.cur = null; d.typed = ''; return drawStory(st); }
+  const avg = Math.round(d.res.reduce((a, b) => a + b, 0) / d.res.length);
+  st.dictBest = Math.max(st.dictBest || 0, avg); storySave(st); addXP(5 + Math.round(avg / 10)); questTick('lessons');
+  if (avg >= 80) confetti(); toast(`Диктант: ${avg}% 🎧`); view.story.dict = null; drawStory(st);
+};
 A.storyShadow = async j => {
   const x = window.__st.sentences[j], el = $('#ss' + j), b = $('#ssb' + j);
   try { const wav = await recToggle(b, el); if (!wav) return; const r = await pronCheck(x.t, wav); el.innerHTML = pronHtml(r); if ((r.score || 0) >= 80) { sfx('ok'); addXP(2); } else sfx('no'); }
@@ -2103,10 +2146,37 @@ const EXAMS = {
     ['t2', 'Expresión escrita — Tarea 2 (B2)', 'DELE B2 Expresión e interacción escritas, Tarea 2: article, review, opinion text or report based on given data, 150-180 words', 150],
   ], speak: 'an official DELE B2 oral examiner (Expresión e interacción orales). Run a realistic test: Tarea 1 (the candidate gives a short opinion on proposals about a problem, then you discuss), Tarea 2 (describe a photo situation in words and imagine what happens, then talk about personal experience), Tarea 3 (comment on survey data and give opinion). Ask ONE question at a time, in Spanish, neutral and friendly' },
 };
+/* План к дате экзамена: сколько осталось, что делать на этой неделе, история результатов */
+function logExam(type, score) { const p = me(); p.examLog = (p.examLog || []).concat({ lang: p.lang, type, score: String(score || '—'), at: Date.now() }).slice(-60); save(); }
+function weekStart() { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return +d; }
+function examPlan(p, lang = p.lang) {
+  const e = (p.exams || {})[lang]; if (!e?.date) return null;
+  const days = Math.ceil((new Date(e.date + 'T09:00') - Date.now()) / DAY); if (days < 0) return null;
+  const phase = days > 84 ? 'base' : days > 28 ? 'format' : 'mock';
+  const need = { base: { write: 1, speak: 1 }, format: { write: 2, speak: 1 }, mock: { write: 3, speak: 2 } }[phase];
+  const log = (p.examLog || []).filter(x => x.lang === lang && x.at >= weekStart());
+  return { name: EXAMS[lang].name, days, phase, need, target: e.target, wk: { write: log.filter(x => x.type === 'write').length, speak: log.filter(x => x.type === 'speak').length } };
+}
+function examPlanCard(p) {
+  const lang = p.lang, e = (p.exams || {})[lang] || {}, ep = examPlan(p), ex = EXAMS[lang];
+  const targets = lang === 'es' ? ['B2', 'C1'] : ['6.0', '6.5', '7.0', '7.5', '8.0'];
+  const phaseTxt = { base: 'Этап 1, база. Больше уроков, историй и слов, раз в неделю задание в формате экзамена.', format: 'Этап 2, формат. Каждую неделю эссе и письмо с таймером, устная часть, разбор ошибок.', mock: 'Этап 3, пробные экзамены. Всё строго по времени, повторяй свои ошибки и шаблоны фраз.' };
+  const hist = (p.examLog || []).filter(x => x.lang === lang).slice(-6).reverse();
+  return `<div class="card"><b>📅 Мой экзамен</b>
+    <div class="row"><div class="grow"><label>Дата</label><input type="date" value="${esc(e.date || '')}" onchange="A.examSet('date',this.value)"></div>
+    <div class="grow"><label>Цель</label><select onchange="A.examSet('target',this.value)">${targets.map(t => `<option ${(e.target || targets[1]) === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
+    ${ep ? `<p style="margin-top:10px"><b>Осталось ${ep.days} ${plural(ep.days, 'день', 'дня', 'дней')}</b> · цель ${esc(ep.target || targets[1])}</p><p class="small muted">${phaseTxt[ep.phase]}</p>
+      <div class="quests"><div class="quest ${ep.wk.write >= ep.need.write ? 'ok' : ''}"><span class="qc">${ep.wk.write >= ep.need.write ? '✓' : ''}</span>Письмо на этой неделе: ${ep.wk.write}/${ep.need.write}</div>
+      <div class="quest ${ep.wk.speak >= ep.need.speak ? 'ok' : ''}"><span class="qc">${ep.wk.speak >= ep.need.speak ? '✓' : ''}</span>Устная часть: ${ep.wk.speak}/${ep.need.speak}</div>
+      <div class="quest"><span class="qc"></span>Каждый день: карточки и одна история или урок</div></div>` : `<p class="small muted" style="margin-top:8px">Укажи дату, и я составлю план по неделям и буду напоминать на главной.</p>`}
+    ${hist.length ? `<p class="small" style="margin-top:10px"><b>Последние результаты:</b> ${hist.map(x => `${x.type === 'write' ? '✍️' : '🗣'} ${esc(x.score)}`).join(' · ')}</p>` : ''}</div>`;
+}
+A.examSet = (k, v) => { const p = me(); p.exams = p.exams || {}; p.exams[p.lang] = Object.assign({}, p.exams[p.lang], { [k]: v }); save(); renderExam(); };
 function renderExam() {
   const lang = me().lang, ex = EXAMS[lang];
   setView(`<div class="row"><a href="#home" class="icon-btn">←</a></div><h1>🎓 ${ex.name}</h1>${langSwitch()}
     <p class="muted">Задания в формате настоящего экзамена с оценкой по официальным критериям. Цель — уровень B2–C1.</p>
+    ${examPlanCard(me())}
     <h2>✍️ Письмо</h2>
     ${ex.writing.map(w => `<a class="card task" onclick="A.examWrite('${w[0]}')"><div class="ico">📝</div><div class="grow"><b>${esc(w[1])}</b><div class="small muted">от ${w[3]} слов · оценка как на экзамене</div></div></a>`).join('')}
     <h2>🗣 Устная часть</h2>
