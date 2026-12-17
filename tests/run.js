@@ -1,0 +1,64 @@
+// Прогон всех автотестов Lingvo: node tests/run.js [имя …]
+// Каждый тест открывает приложение в Chromium (Gemini подменён), печатает результаты; здесь проверяем ожидаемое.
+// Скриншоты: в папке OUT (по умолчанию <tmp>/lingvo-test).
+const { spawn } = require('child_process');
+const path = require('path'), fs = require('fs'), os = require('os');
+const ROOT = path.resolve(__dirname, '..'), OUT = process.env.OUT || path.join(os.tmpdir(), 'lingvo-test');
+fs.mkdirSync(OUT, { recursive: true });
+
+// что тест обязан напечатать (кроме общего правила: нет ошибок страницы)
+const EXPECT = {
+  test3: [/errors \[\]/],
+  test4: [/light \[\]/, /sdark \[\]/],
+  test6: [/errs \[\]/],
+  test10b: [/errs \[\]/],
+  test11: [/errs \[\]/],
+  test12b: [/sent \[ 'I want a coffee' \]/],
+  test13b: [/Сервер на связи/, /pushUI true/],
+  test14b: [/done true/],
+  test16: [/errs \[\]/],
+  test17: [/home true/],
+  test18: [/over true false/, /Mucho gusto/],
+  test19: [/Сервер на связи/, /pushUI true/],
+  test20: [/"rejected":1/, /phoneGem 0/],
+  test21: [/sys Hello there @2[45]\d\d/, /2nd tap done/],
+  test22: [/after fixes wrong 0/, /replay instant, new AI lesson calls 0/],
+  test23: [/no key: aiReady true from server/, /ai on server quota from phone/],
+  test24: [/Сдано/, /pairs 10\/10/, /photo cards \+ 2/, /diary entries 1/],
+};
+const NEED_SERVER = ['test13b', 'test19']; // им нужен сервер синхронизации на :8093
+
+function run(cmd, args, opts = {}, ms = 180000) {
+  return new Promise(res => {
+    const p = spawn(cmd, args, Object.assign({ cwd: __dirname, env: Object.assign({}, process.env, { OUT }) }, opts));
+    let out = ''; p.stdout.on('data', d => out += d); p.stderr.on('data', d => out += d);
+    const t = setTimeout(() => { out += '\nTIMEOUT'; p.kill('SIGKILL'); }, ms);
+    p.on('close', code => { clearTimeout(t); res({ code, out }); });
+  });
+}
+function startServer() {
+  const dir = path.join(OUT, 'srvd-sync'); fs.rmSync(dir, { recursive: true, force: true });
+  const env = Object.assign({}, process.env, { PORT: '8093', DATA_DIR: dir, ALLOWED_ORIGINS: 'http://localhost:4173', PAVEL_TOKEN: 'a'.repeat(24), VERO_TOKEN: 'b'.repeat(24), GEMINI_KEY: '', BOT_TOKEN: '' });
+  const p = spawn('node', [path.join(ROOT, 'server/server.js')], { env, stdio: 'ignore' });
+  return new Promise(r => setTimeout(() => r(p), 1000));
+}
+
+(async () => {
+  const only = process.argv.slice(2), names = Object.keys(EXPECT).filter(n => !only.length || only.includes(n));
+  const failed = [];
+  for (const n of names) {
+    const t0 = Date.now(), srv = NEED_SERVER.includes(n) ? await startServer() : null;
+    const { code, out } = await run('node', [path.join(__dirname, n + '.js')]);
+    if (srv) srv.kill();
+    const problems = [];
+    if (code !== 0) problems.push('exit code ' + code);
+    if (/TIMEOUT/.test(out)) problems.push('timeout');
+    if (/(errs|errors) \[\s*'/.test(out)) problems.push('ошибки на странице');
+    for (const re of EXPECT[n]) if (!re.test(out)) problems.push('нет ' + re);
+    const s = ((Date.now() - t0) / 1000).toFixed(0) + 's';
+    if (problems.length) { failed.push(n); console.log(`✗ ${n} (${s}): ${problems.join('; ')}\n${out.split('\n').slice(-25).join('\n')}\n`); }
+    else console.log(`✓ ${n} (${s})`);
+  }
+  console.log(failed.length ? `\nНе прошли: ${failed.join(', ')}` : `\nВсе ${names.length} тестов прошли`);
+  process.exit(failed.length ? 1 : 0);
+})();

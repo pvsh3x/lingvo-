@@ -1,0 +1,23 @@
+// Автотест Lingvo. Запуск всех: node tests/run.js
+const ROOT=require('path').resolve(__dirname,'..')+'/', OUT=process.env.OUT||require('os').tmpdir()+'/lingvo-test/'; require('fs').mkdirSync(OUT,{recursive:true});
+const { chromium, devices } = require('playwright');
+const story={title:"The Wrong Order",title_ru:"Не тот заказ",sentences:[{t:"So I walk into this tiny café, right?",ru:"Короче, захожу я в крошечное кафе."},{t:"I order a flat white.",ru:"Заказываю флэт уайт."},{t:"The guy hands me a hot chocolate.",ru:"Парень даёт мне горячий шоколад."}],vocab:[{w:"hand someone something",ru:"передать",note_ru:"очень частое"},{w:"no big deal",ru:"ерунда",note_ru:""}],questions:[{q_ru:"Что заказал герой?",options:["флэт уайт","чай","шоколад"],a:0},{q_ru:"Где он был?",options:["в баре","в кафе","дома"],a:1}]};
+(async()=>{const b=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined,args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']}); const errs=[];
+ const ctx=await b.newContext({...devices['iPhone 13'], permissions:['microphone']});
+ await ctx.route('https://generativelanguage.googleapis.com/**', r=>{const u=r.request().url(); if(u.includes('/models?')) return r.fulfill({json:{models:[{name:'models/gemini-3-flash',supportedGenerationMethods:['generateContent']}]}});
+   const t=r.request().postData()||''; let o={text:'ok'}; if(t.includes('listening practice')) o=story; if(t.includes('explain the word')) o={lemma:'walk into',pos:'фраз. глагол',ru:'зайти',note_ru:'разговорное'}; if(t.includes('inlineData')) o={heard:'So I walk into this tiny cafe right',score:86,feedback_ru:'Отлично!',issues:[]};
+   r.fulfill({json:{candidates:[{content:{parts:[{text:JSON.stringify(o)}]}}]}});});
+ await ctx.route('http://localhost:4173/**', r=>{const f=new URL(r.request().url()).pathname.slice(1)||'index.html'; r.fulfill({path:ROOT+f});});
+ const p=await ctx.newPage(); p.on('pageerror',e=>errs.push(e.message));
+ await p.goto('http://localhost:4173/'); await p.click('text=Вероника'); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(500);
+ await p.evaluate(()=>location.hash='#story'); await p.waitForTimeout(400); await p.screenshot({path:OUT+'14-list.png'});
+ await p.click('text=Утро в кафе'); await p.waitForSelector('text=The Wrong Order');
+ await p.click('text=Показать текст'); await p.click('text=Перевод');
+ await p.click('.tw >> nth=2'); await p.waitForTimeout(800); console.log('pop', (await p.textContent('#wpop')).trim().replace(/\s+/g,' ')); await p.screenshot({path:OUT+'14-tap.png'}); await p.click('#wpop button:has-text("＋")'); await p.click('#wpop button:has-text("✕")'); await p.evaluate(()=>document.querySelector('#ssb0').scrollIntoView({block:'center'})); await p.click('#ssb0',{force:true}); await p.waitForTimeout(1200); await p.click('#ssb0',{force:true}); await p.waitForTimeout(2000);
+ console.log('hash', await p.evaluate(()=>location.hash), await p.locator('[id^=ss]').count()); console.log('shadow', await p.textContent('#ss0'));
+ await p.click('text=Добавить все в карточки'); 
+ await p.click('button:has-text("флэт уайт")'); await p.click('button:has-text("в баре")'); await p.click('text=Готово ✓'); await p.waitForTimeout(400);
+ console.log('done', await p.isVisible('text=История пройдена'), await p.evaluate(()=>[L().cards.length, dayXP(me(),todayKey())]));
+ await p.screenshot({path:OUT+'14-story.png',fullPage:true});
+ await p.evaluate(()=>location.hash='#story'); await p.waitForTimeout(300); console.log('list', await p.isVisible('text=Мои истории'));
+ console.log('errs', errs); await b.close();})();
