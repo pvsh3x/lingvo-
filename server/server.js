@@ -4,6 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import * as webpush from 'web-push';
 import { phraseOfDay } from './phrases.js';
 
 const ENV = process.env;
@@ -14,6 +15,8 @@ const ORIGINS = (ENV.ALLOWED_ORIGINS || 'https://pvsh3x.github.io').split(',').m
 const APP_URL = ENV.APP_URL || 'https://pvsh3x.github.io/lingvo-/';
 const BOT_TOKEN = ENV.BOT_TOKEN || '';
 const KEEP_BACKUPS = +(ENV.KEEP_BACKUPS || 30);
+// Необязательный белый список Telegram ID через запятую. Пусто = только привязанные из приложения.
+const TG_ALLOWED = (ENV.TG_ALLOWED_IDS || '').split(',').map(s => +s.trim()).filter(Boolean);
 
 // Два пользователя. Токены задаются в .env (openssl rand -hex 24).
 const USERS = {
@@ -32,6 +35,22 @@ const STATE_FILE = path.join(DATA, 'state.json');
 let S = { users: {}, tgOffset: 0 };
 try { S = Object.assign(S, JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'))); } catch { }
 for (const id of Object.keys(USERS)) S.users[id] = Object.assign({ remindAt: '19:00', remind2: true, muted: false, sent: {} }, S.users[id] || {});
+/* ---------- Веб-пуш (iPhone и др.): ключи VAPID создаются сами при первом запуске ---------- */
+const VAPID_FILE = path.join(DATA, 'vapid.json');
+let VAPID;
+try { VAPID = JSON.parse(fs.readFileSync(VAPID_FILE, 'utf8')); } catch { VAPID = webpush.generateVAPIDKeys(); fs.writeFileSync(VAPID_FILE, JSON.stringify(VAPID), { mode: 0o600 }); }
+webpush.setVapidDetails(ENV.VAPID_SUBJECT || APP_URL, VAPID.publicKey, VAPID.privateKey);
+async function push(id, text, url = APP_URL) {
+  const subs = S.users[id].push || []; if (!subs.length) return;
+  const body = JSON.stringify({ title: sweet(id) ? 'Моти 🐰' : 'Лео 🦊', body: text.replace(/<[^>]+>/g, '').replace(/\n{2,}/g, '\n').slice(0, 300), url });
+  for (const sub of subs.slice()) {
+    try { await webpush.sendNotification(sub, body, { TTL: 6 * 3600, urgency: 'normal' }); }
+    catch (e) {
+      console.error('push', id, e.statusCode || e.message);
+      if (e.statusCode === 404 || e.statusCode === 410) { S.users[id].push = (S.users[id].push || []).filter(x => x.endpoint !== sub.endpoint); saveState(); }
+    }
+  }
+}
 function writeAtomic(file, text) { const tmp = file + '.tmp'; fs.writeFileSync(tmp, text); fs.renameSync(tmp, file); }
 let saveTimer = null;
 function saveState() { clearTimeout(saveTimer); saveTimer = setTimeout(() => writeAtomic(STATE_FILE, JSON.stringify(S, null, 1)), 200); }
@@ -122,7 +141,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, {
         user: id, name: USERS[id].name, partner: publicSummary(USERS[id].partner), pairStreak: pairStreak(),
         bot: bot.username ? { username: bot.username, link: `https://t.me/${bot.username}?start=${linkCode(id)}`, linked: !!U.chatId } : null,
-        remindAt: U.remindAt, muted: U.muted, backupAt: U.profileAt || null,
+        remindAt: U.remindAt, muted: U.muted, backupAt: U.profileAt || null, pushKey: VAPID.publicKey, pushCount: (U.push || []).length,
       }, origin);
     }
     if (p === '/api/sync' && req.method === 'PUT') {
@@ -146,6 +165,16 @@ const server = http.createServer(async (req, res) => {
       const f = path.join(DATA, 'profiles', id + '.json');
       if (!fs.existsSync(f)) return send(res, 404, { error: 'no backup' }, origin);
       return send(res, 200, { profile: JSON.parse(fs.readFileSync(f, 'utf8')), at: U.profileAt || null }, origin);
+    }
+    if (p === '/api/push' && req.method === 'POST') {
+      const b = await readBody(req, 20000), sub = b.subscription;
+      if (b.off && sub?.endpoint) U.push = (U.push || []).filter(x => x.endpoint !== sub.endpoint);
+      else {
+        if (!sub?.endpoint || !/^https:\/\//.test(sub.endpoint) || !sub.keys?.p256dh || !sub.keys?.auth) return send(res, 400, { error: 'bad subscription' }, origin);
+        U.push = [...(U.push || []).filter(x => x.endpoint !== sub.endpoint), { endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } }].slice(-3);
+        if (b.test) push(id, sweet(id) ? 'Ура, пуш-уведомления работают! 💕' : 'Пуш-уведомления работают ✅').catch(() => { });
+      }
+      saveState(); return send(res, 200, { ok: true, pushCount: U.push.length }, origin);
     }
     if (p === '/api/settings' && req.method === 'POST') {
       const b = await readBody(req, 10000);
@@ -180,6 +209,8 @@ async function say(id, text, extra = {}) {
     if (/blocked|chat not found|deactivated/i.test(e.message)) { delete S.users[id].chatId; saveState(); }
   }
 }
+// Напоминания идут во все каналы: Telegram (если привязан) и веб-пуш (если включён)
+async function notify(id, text, extra) { await say(id, text, extra); await push(id, text); }
 const esc = s => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const sweet = id => id === 'vero' || S.users[id].summary?.style === 'sweet';
@@ -203,32 +234,32 @@ function statsText(id) {
 
 async function onStudied(id) {
   const p = USERS[id].partner, P = S.users[p];
-  if (!P.chatId || P.muted || P.sent.partner === today()) return;
+  if ((!P.chatId && !(P.push || []).length) || P.muted || P.sent.partner === today()) return;
   P.sent.partner = today(); saveState();
   const name = USERS[id].name;
   if (studiedToday(p)) {
-    await say(p, `💞 ${esc(name)} тоже ${g(id, 'позанимался', 'позанималась')}. Сегодня вы оба молодцы! Вместе подряд: <b>${pairStreak()}</b> дн.`);
+    await notify(p, `💞 ${esc(name)} тоже ${g(id, 'позанимался', 'позанималась')}. Сегодня вы оба молодцы! Вместе подряд: <b>${pairStreak()}</b> дн.`);
   } else {
-    await say(p, `${sweet(p) ? '🌸' : '💪'} ${esc(name)} уже ${g(id, 'позанимался', 'позанималась')} сегодня. Твоя очередь${petMaybe(p)}! Хватит и 5 минут.`, openBtn());
+    await notify(p, `${sweet(p) ? '🌸' : '💪'} ${esc(name)} уже ${g(id, 'позанимался', 'позанималась')} сегодня. Твоя очередь${petMaybe(p)}! Хватит и 5 минут.`, openBtn());
   }
 }
 
 async function reminderTick() {
   const { date, hm, wd } = parts();
   for (const [id, U] of Object.entries(S.users)) {
-    if (!U.chatId || U.muted) continue;
+    if ((!U.chatId && !(U.push || []).length) || U.muted) continue;
     // 1) Основное напоминание (или похвала) + фраза дня
     if (hm >= U.remindAt && hm < '23:30' && U.sent.remind !== date) {
       U.sent.remind = date; saveState();
       if (studiedToday(id)) {
-        await say(id, `${sweet(id) ? '💖' : '✅'} Ты сегодня уже ${g(id, 'позанимался', 'позанималась')}${petMaybe(id)}. Горжусь!\n\n${phraseBlock(id)}`);
+        await notify(id, `${sweet(id) ? '💖' : '✅'} Ты сегодня уже ${g(id, 'позанимался', 'позанималась')}${petMaybe(id)}. Горжусь!\n\n${phraseBlock(id)}`);
       } else {
         const st = streakOf(id);
         const head = sweet(id)
           ? pick([`Привет${petMaybe(id)} 🌸 Я соскучилась! Пару минут английского?`, `Это ${who(id)}. Давай чуть-чуть позанимаемся вместе? 💕`, `Небольшой урок перед отдыхом${petMaybe(id)}? Я рядом 🐰`])
           : pick(['🦊 Пора на короткий урок. 5 минут, и день засчитан.', '🦊 Лео на связи: сегодня ещё не было практики. Начнём?', '🦊 Маленький шаг сегодня = большой результат к экзамену.']);
         const sTxt = st > 0 ? `\n🔥 Серия: ${st} дн. Не дадим ей прерваться.` : '';
-        await say(id, `${head}${sTxt}\n\n${phraseBlock(id)}\n\n<i>Если ты уже ${g(id, 'занимался', 'занималась')}, просто открой приложение, чтобы я увидел${sweet(id) ? 'а' : ''}.</i>`, openBtn(sweet(id) ? '🌸 Открыть урок' : '▶️ Открыть урок'));
+        await notify(id, `${head}${sTxt}\n\n${phraseBlock(id)}\n\n<i>Если ты уже ${g(id, 'занимался', 'занималась')}, просто открой приложение, чтобы я увидел${sweet(id) ? 'а' : ''}.</i>`, openBtn(sweet(id) ? '🌸 Открыть урок' : '▶️ Открыть урок'));
       }
     }
     // 2) Серия под угрозой
@@ -237,7 +268,7 @@ async function reminderTick() {
       const st = streakOf(id);
       if (!studiedToday(id) && st > 0) {
         const fr = U.summary?.freezes ? ` Есть 🧊 заморозка, она спасёт день, но лучше сохранить её на крайний случай.` : '';
-        await say(id, sweet(id)
+        await notify(id, sweet(id)
           ? `🐰 Серия ${st} дн. ждёт тебя${petMaybe(id)}. Одна быстрая практика, и всё сохранится 💕${fr}`
           : `🔥 Серия ${st} дн. под угрозой. Быстрая практика спасёт день.${fr}`, openBtn('⚡ Быстрая практика'));
       }
@@ -247,26 +278,33 @@ async function reminderTick() {
       U.sent.weekly = date; saveState();
       const p = USERS[id].partner;
       const wk = x => Object.values(S.users[x].summary?.langs || {}).reduce((a, l) => a + (l.wk || 0), 0);
-      await say(id, `📊 <b>Итоги недели</b>\n${esc(USERS[id].name)}: ${wk(id)} очков, серия ${streakOf(id)} дн.\n${esc(USERS[p].name)}: ${wk(p)} очков, серия ${streakOf(p)} дн.\n💞 Вместе подряд: ${pairStreak()} дн.\n\n${sweet(id) ? 'Ты большая умница 🌸 Новая неделя, новые слова!' : 'Отличная работа. Новая неделя, новые цели 💪'}`);
+      await notify(id, `📊 <b>Итоги недели</b>\n${esc(USERS[id].name)}: ${wk(id)} очков, серия ${streakOf(id)} дн.\n${esc(USERS[p].name)}: ${wk(p)} очков, серия ${streakOf(p)} дн.\n💞 Вместе подряд: ${pairStreak()} дн.\n\n${sweet(id) ? 'Ты большая умница 🌸 Новая неделя, новые слова!' : 'Отличная работа. Новая неделя, новые цели 💪'}`);
     }
   }
 }
 
 async function handle(msg) {
-  const chat = msg.chat?.id, text = (msg.text || '').trim();
-  if (!chat || msg.chat.type !== 'private') return;
+  const chat = msg.chat?.id, from = msg.from?.id, text = (msg.text || '').trim();
+  if (!chat || msg.chat.type !== 'private' || msg.from?.is_bot) return;
+  // Белый список: чужим бот молчит, ничего не раскрывая
+  if (TG_ALLOWED.length && !TG_ALLOWED.includes(from)) { console.log('ignored tg user', from); return; }
+  const linked = Object.values(S.users).map(u => u.chatId).filter(Boolean);
+  const allLinked = linked.length === Object.keys(USERS).length;
+  if (allLinked && !linked.includes(chat)) { console.log('ignored tg user', from); return; } // оба уже привязаны: остальных не слушаем
   const id = Object.keys(USERS).find(k => S.users[k].chatId === chat);
   const m = text.match(/^\/start(?:\s+([a-f0-9]{16}))?/);
+  if (!id && !(m && m[1])) return; // без кода из приложения не отвечаем
   if (m && m[1]) {
     const target = Object.keys(USERS).find(k => linkCode(k) === m[1]);
-    if (!target) return tg('sendMessage', { chat_id: chat, text: 'Эта ссылка не подходит. Открой «Подключить Telegram» в приложении ещё раз.' });
+    if (!target) return;
+    if (S.users[target].chatId && S.users[target].chatId !== chat && allLinked) return; // чужой чат не может перехватить привязку
     for (const k of Object.keys(USERS)) if (S.users[k].chatId === chat) delete S.users[k].chatId;
     S.users[target].chatId = chat; saveState();
     return say(target, sweet(target)
       ? `Привет, ${esc(USERS[target].name)}! Это я, зайка Моти 🐰🌸\nБуду тихонько напоминать про занятия в ${S.users[target].remindAt} и присылать фразу дня. Если уже позанималась, писать не буду, только похвалю 💕\n\nКоманды: /stats прогресс, /time 20:00 время напоминания, /off пауза, /phrase фраза дня.`
       : `Привет, ${esc(USERS[target].name)}! Это лисёнок Лео 🦊\nНапоминание каждый день в ${S.users[target].remindAt}, если ещё не было практики. Плюс фраза дня и итоги недели.\n\nКоманды: /stats, /pair, /time 20:00, /off, /on, /phrase.`, openBtn());
   }
-  if (!id) return tg('sendMessage', { chat_id: chat, text: 'Это личный бот. Подключиться можно только из приложения Lingvo: Профиль → Напоминания в Telegram.' });
+  if (!id) return;
   const U = S.users[id];
   if (/^\/stats/.test(text)) return say(id, statsText(id), openBtn());
   if (/^\/pair/.test(text)) { const p = USERS[id].partner; return say(id, `<b>${esc(USERS[p].name)}</b>\n${statsText(p)}`); }

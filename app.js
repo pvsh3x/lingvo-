@@ -1665,14 +1665,38 @@ function tgCard() {
   const bot = h?.bot, sw = sweet();
   const times = ['08:00', '12:00', '17:00', '18:00', '19:00', '20:00', '21:00', '22:00'];
   if (h?.remindAt && !times.includes(h.remindAt)) times.push(h.remindAt);
-  return `<div class="card"><b>🔔 Напоминания в Telegram</b>
+  return `<div class="card"><b>🔔 Напоминания</b>
     <p class="small muted">${sw ? 'Зайка Моти будет тихонько напоминать про занятия, если ты ещё не позанималась, и присылать фразу дня 🐰' : 'Лео напомнит про урок, если сегодня ещё не было практики, и пришлёт фразу дня 🦊'}</p>
     ${!h ? '<div class="spinner" style="width:22px;height:22px"></div>' : h.err ? `<p class="small">⚠️ ${esc(h.err)}</p><button class="btn ghost sm" onclick="view.hello=null;renderSettings()">Повторить</button>` : !bot ? '<p class="small muted">Бот на сервере пока не настроен.</p>' : `
       ${bot.linked ? `<p>✅ Подключено к <b>@${esc(bot.username)}</b></p>` : `<a class="btn block" href="${esc(bot.link)}" target="_blank" rel="noopener" onclick="setTimeout(()=>{view.hello=null},3000)">${sw ? '🌸' : '✈️'} Подключить Telegram</a><p class="small muted">Откроется бот. Нажми в нём «Start» (или «Запустить»), и всё готово.</p>`}
       <label>Во сколько напоминать</label><select onchange="A.tgTime(this.value)">${times.sort().map(t => `<option ${t === h.remindAt ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <label class="row" style="justify-content:space-between">Напоминания включены <input type="checkbox" ${h.muted ? '' : 'checked'} onchange="A.tgMute(!this.checked)" style="width:24px;height:24px"></label>`}
+    ${h && !h.err && h.pushKey ? pushBlock() : ''}
   </div>`;
 }
+/* Веб-пуш: на iPhone работает, только если приложение добавлено на экран «Домой» */
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+function pushBlock() {
+  const on = DB.settings.pushOn && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+  if (!pushSupported()) return `<p class="small muted" style="margin-top:10px">📲 ${isIOS() && !standalone() ? 'Пуш-уведомления на iPhone работают, если открыть Lingvo с экрана «Домой» (Поделиться → На экран «Домой»).' : 'Этот браузер не умеет пуш-уведомления, используй Telegram.'}</p>`;
+  return `<label class="row" style="justify-content:space-between;margin-top:6px">📲 Пуш на этот телефон <input type="checkbox" ${on ? 'checked' : ''} onchange="A.pushToggle(this.checked)" style="width:24px;height:24px"></label>
+    <p class="small muted">Те же напоминания придут и обычным уведомлением${typeof Notification !== 'undefined' && Notification.permission === 'denied' ? '. ⚠️ Уведомления запрещены в настройках телефона для этого приложения' : ''}.</p>`;
+}
+const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+A.pushToggle = async on => {
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!on) { if (sub) { await syncApi('/api/push', { method: 'POST', body: JSON.stringify({ off: true, subscription: sub.toJSON() }) }).catch(() => { }); await sub.unsubscribe(); } DB.settings.pushOn = false; save(); return toast('Пуш выключен'); }
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') { toast('Уведомления не разрешены'); return renderSettings(); }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(view.hello.pushKey) });
+    await syncApi('/api/push', { method: 'POST', body: JSON.stringify({ subscription: sub.toJSON(), test: true }) });
+    DB.settings.pushOn = true; save(); toast('Готово! Сейчас придёт тестовое уведомление');
+  } catch (e) { toast('Не получилось: ' + e.message); renderSettings(); }
+};
 A.tgTime = async t => { try { const j = await syncApi('/api/settings', { method: 'POST', body: JSON.stringify({ remindAt: t }) }); view.hello.remindAt = j.remindAt; toast('Напомню в ' + j.remindAt + ' ⏰'); } catch (e) { toast('Не получилось: ' + e.message); } };
 A.tgMute = async m => { try { const j = await syncApi('/api/settings', { method: 'POST', body: JSON.stringify({ muted: m }) }); view.hello.muted = j.muted; toast(m ? 'Напоминания на паузе' : 'Напоминания включены'); } catch (e) { toast('Не получилось: ' + e.message); } };
 A.srvSave = async () => {
