@@ -1432,7 +1432,7 @@ function renderWrite() {
     const r = d.result;
     setView(`
       <div class="row"><a href="#home" class="icon-btn">←</a><b class="grow">Разбор текста</b></div>
-      <div class="card center">${r.exam_score ? `<p class="small muted">${esc(d.exam ? d.exam[1] : '')}</p><b style="font-size:34px">${esc(r.exam_score)}</b>` : `<b style="font-size:40px">${esc(r.score)}</b><span class="muted">/100</span>`}<p>Уровень текста: <span class="pill ${me().lang}">${esc(r.cefr)}</span></p><p>${esc(r.comment_ru)}</p></div>
+      <div class="card center">${r.exam_score ? `<p class="small muted">${esc(d.exam ? d.exam[1] : '')}</p><b style="font-size:34px">${esc(r.exam_score)}</b>${d.timer ? `<p class="small muted">${(() => { const m = Math.round(((d.timer.end || Date.now()) - d.timer.start) / 60e3); return m <= d.timer.min ? `⏱ ${sweet() ? "Уложилась" : "Уложился"} за ${m} из ${d.timer.min} мин` : `⏱ ${m} мин, это на ${m - d.timer.min} больше лимита`; })()}</p>` : ''}` : `<b style="font-size:40px">${esc(r.score)}</b><span class="muted">/100</span>`}<p>Уровень текста: <span class="pill ${me().lang}">${esc(r.cefr)}</span></p><p>${esc(r.comment_ru)}</p></div>
       ${(r.criteria || []).length ? `<div class="card">${r.criteria.map(c => `<div class="list-item"><div class="grow"><b>${esc(c.name)}</b><div class="small muted">${esc(c.comment_ru)}</div></div><b>${esc(c.score)}</b></div>`).join('')}</div>` : ''}
       ${(r.mistakes || []).length ? `<div class="card"><b>Ошибки (${r.mistakes.length})</b>${r.mistakes.map(m => `<div class="list-item"><div><s class="muted">${esc(m.wrong)}</s> → <b>${esc(m.right)}</b><div class="small muted">${esc(m.explain_ru)}</div></div></div>`).join('')}</div>` : ''}
       <div class="card"><b>Исправленный текст</b><p style="white-space:pre-wrap">${esc(r.corrected)}</p></div>
@@ -1447,9 +1447,24 @@ function renderWrite() {
     <div class="card"><p><b>${esc(d.task.task_ru)}</b></p><p class="small muted">${esc(d.task.task)}</p>
       ${(d.task.useful || []).length ? `<p class="small">Можно использовать: ${d.task.useful.map(esc).join(', ')}</p>` : ''}</div>
     <textarea id="txt" style="min-height:220px" placeholder="Пиши здесь… (${esc(d.task.min_words || 50)}+ слов)" oninput="A.wc(this)">${esc(d.draft || '')}</textarea>
-    <p class="small muted" id="wc">0 слов</p>
+    <div class="row"><p class="small muted grow" id="wc">0 слов</p>${d.exam ? (d.timer ? `<b id="wtimer" class="pill"></b>` : `<button class="btn sm soft" onclick="A.examTimer()">⏱ Как на экзамене: ${examMin(d.exam)} мин</button>`) : ''}</div>
     <button class="btn block" onclick="A.checkWrite()">Проверить</button>`);
+  if (d.timer) tickTimer();
 }
+const examMin = ex => ({ w2: 40, w1g: 20, t1: 40, t2: 40 })[ex[0]] || 40;
+let wTimerInt = null;
+function tickTimer() {
+  clearInterval(wTimerInt);
+  const upd = () => {
+    const d = view.data, el = $('#wtimer'); if (!d?.timer || !el || d.result) return clearInterval(wTimerInt);
+    const left = Math.round((d.timer.start + d.timer.min * 60e3 - Date.now()) / 1000), a = Math.abs(left);
+    el.textContent = `${left < 0 ? '−' : '⏱ '}${Math.floor(a / 60)}:${String(a % 60).padStart(2, '0')}`;
+    el.style.background = left < 0 ? 'var(--bad)' : left < 300 ? 'var(--warn, #f5a524)' : ''; el.style.color = left < 300 ? '#fff' : '';
+    if (left <= 0 && !d.timer.warned) { d.timer.warned = true; sfx('no'); toast('⏰ Время вышло! На экзамене пришлось бы сдать текст сейчас'); }
+  };
+  upd(); wTimerInt = setInterval(upd, 1000);
+}
+A.examTimer = () => { const d = view.data; d.timer = { start: Date.now(), min: examMin(d.exam) }; d.draft = $('#txt')?.value || d.draft; renderWrite(); toast('Время пошло. Удачи! 🍀'); };
 A.wc = t => { view.data.draft = t.value; $('#wc').textContent = (t.value.trim().split(/\s+/).filter(Boolean).length) + ' слов'; };
 A.newWrite = () => { view.data = { exam: view.data.exam }; newWriteTask(); };
 async function newWriteTask() {
@@ -1465,7 +1480,7 @@ async function newWriteTask() {
 A.checkWrite = async () => {
   const d = view.data, text = ($('#txt').value || '').trim();
   if (text.split(/\s+/).length < 3) return toast('Напиши хотя бы пару предложений');
-  d.draft = text; setView(spinner('Проверяю как экзаменатор…'));
+  d.draft = text; if (d.timer && !d.timer.end) d.timer.end = Date.now(); setView(spinner('Проверяю как экзаменатор…'));
   try {
     const examRule = d.exam ? ` This is ${d.exam[2]}. Grade it strictly with official ${me().lang === 'es' ? 'DELE B2 criteria (Adecuación a la tarea, Coherencia, Corrección, Alcance; each 0-3) and say whether it would likely be APTO' : 'IELTS Writing band descriptors (Task Achievement/Response, Coherence and Cohesion, Lexical Resource, Grammatical Range and Accuracy; each 0-9) and an overall band'}. Put them into "criteria" and the overall result into "exam_score".` : '';
     const r = await ai(teacher(), `Writing task: "${d.task.task}". Learner's text:\n"""${text}"""\nEvaluate it like a kind but rigorous examiner.${examRule} JSON: {"exam_score":"overall band or result, or empty if not an exam","criteria":[{"name":"","score":"","comment_ru":""}] (empty if not an exam),"score":0-100 for this level,"cefr":"CEFR level this text demonstrates","comment_ru":"2-3 sentences: what's good and the single most important thing to improve","mistakes":[{"wrong":"exact fragment","right":"corrected","explain_ru":"short reason"}],"corrected":"full text with minimal corrections","better":"rewrite of the text one CEFR level higher, natural and native-like","words":[{"word":"","translation":""}] (3-5 useful words or phrases for this topic, slightly above level)}`, { temperature: 0.3 });
