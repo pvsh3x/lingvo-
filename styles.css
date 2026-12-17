@@ -259,3 +259,11 @@ details.admin .card{margin:12px 0;border-width:2px}
 .icon-btn{min-width:44px;min-height:44px;border-radius:12px;touch-action:manipulation}
 .icon-btn:active{transform:scale(.88);background:color-mix(in srgb,var(--lang) 14%,transparent)}
 button,a,.opt,.tile{touch-action:manipulation}
+.voice-list{display:flex;flex-direction:column;gap:8px;margin-top:12px;max-height:360px;overflow:auto;-webkit-overflow-scrolling:touch}
+.voice-item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 14px;border-radius:14px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:inherit;cursor:pointer;touch-action:manipulation;transition:transform .12s,border-color .15s,background .15s}
+.voice-item:active{transform:scale(.97)}
+.voice-item.on{border-color:var(--lang);background:color-mix(in srgb,var(--lang) 12%,var(--card))}
+.voice-item .vg{font-size:20px;width:26px;text-align:center}
+.voice-item .vplay{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--lang) 16%,transparent);color:var(--lang);font-weight:800;flex:none}
+.voice-item.on .vplay{background:var(--lang);color:#fff}
+.voice-item .tag{font-size:11px;padding:2px 6px;border-radius:8px;background:color-mix(in srgb,var(--lang) 14%,transparent);color:var(--lang);font-weight:700;white-space:nowrap}

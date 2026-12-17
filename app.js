@@ -88,18 +88,44 @@ function intervalLabel(card, g) {
 
 /* ---------- Озвучка и микрофон ---------- */
 let voices = [];
-function loadVoices() { voices = speechSynthesis.getVoices(); }
-if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
-function speak(text, lang) {
+function loadVoices() { voices = speechSynthesis.getVoices(); if (document.getElementById('voiceList')) fillVoiceList(); }
+if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; setTimeout(loadVoices, 600); }
+/* Каталог голосов: пол и акцент по известным именам (Apple, Google, Microsoft), «шуточные» голоса скрываем */
+const VOICE_JUNK = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|junior|ralph|kathy|deranged|hysterical)\b/i;
+const VOICE_F = /\b(samantha|ava|allison|susan|victoria|zoe|zoey|nicky|karen|catherine|moira|tessa|kate|serena|martha|fiona|veena|isha|sangeeta|joelle|evelyn|noelle|female|zira|jenny|aria|hazel|libby|sonia|michelle|emma|natasha|clara|monica|mónica|paulina|marisol|angelica|angélica|isabela|soledad|francisca|esperanza|elvira|helena|laura|sabina|dalia|elena|ximena|camila|lucia|lucía|paloma|google español|google us english)\b/i;
+const VOICE_M = /\b(alex|aaron|tom|fred|evan|nathan|daniel|arthur|oliver|gordon|lee|rishi|male|david|mark|guy|george|ryan|william|thomas|jorge|juan|diego|carlos|pablo|raul|raúl|alvaro|álvaro|jorge|jaime|gonzalo|tomas|tomás)\b/i;
+const ACCENTS = { 'en-US': '🇺🇸 США', 'en-GB': '🇬🇧 Британия', 'en-AU': '🇦🇺 Австралия', 'en-IE': '🇮🇪 Ирландия', 'en-ZA': '🇿🇦 ЮАР', 'en-IN': '🇮🇳 Индия', 'en-NZ': '🇳🇿 Н. Зеландия', 'en-CA': '🇨🇦 Канада', 'en-SC': '🏴 Шотландия',
+  'es-ES': '🇪🇸 Испания', 'es-MX': '🇲🇽 Мексика', 'es-AR': '🇦🇷 Аргентина', 'es-CO': '🇨🇴 Колумбия', 'es-CL': '🇨🇱 Чили', 'es-US': '🇺🇸 США (лат.)', 'es-419': '🌎 Латинская Ам.' };
+const ACC_ORDER = ['en-US', 'en-GB', 'es-ES', 'es-MX', 'en-AU', 'en-IE', 'en-CA', 'es-AR', 'es-CO', 'es-US', 'es-CL'];
+function voiceInfo(v) {
+  const lc = v.lang.replace('_', '-'), nm = v.name.replace(/^(Microsoft|Google)\s+/i, '');
+  const g = VOICE_F.test(v.name) && !/\bmale\b/i.test(v.name) ? 'f' : VOICE_M.test(v.name) ? 'm' : '';
+  const q = /premium|natural|neural|online/i.test(v.name) ? 2 : /enhanced|улучш/i.test(v.name) ? 1 : 0;
+  return { v, lc, g, q, name: nm.replace(/\s*\(.*?\)\s*/g, ' ').trim(), acc: ACCENTS[lc] || lc };
+}
+function voicesFor(lang) {
+  const seen = new Set();
+  return voices.filter(v => v.lang.replace('_', '-').slice(0, 2) === lang && !VOICE_JUNK.test(v.name))
+    .map(voiceInfo).filter(x => !seen.has(x.v.name) && seen.add(x.v.name))
+    .sort((a, b) => b.q - a.q || ((ACC_ORDER.indexOf(a.lc) + 99) % 99) - ((ACC_ORDER.indexOf(b.lc) + 99) % 99) || (a.g === b.g ? 0 : a.g === 'f' ? -1 : 1) || a.name.localeCompare(b.name));
+}
+function pickVoice(lang) {
+  const want = (DB.settings.voice || {})[lang], list = voicesFor(lang);
+  if (want) { const v = voices.find(v => v.name === want); if (v) return v; }
+  const code = LANGS[lang].tts;
+  const x = list.find(x => x.lc === code && x.v.localService) || list.find(x => x.lc === code) || list[0];
+  return x && x.v;
+}
+function speak(text, lang, forceVoice, rate) {
+  rate = rate || DB.settings.rate || 0.95;
   if (!('speechSynthesis' in window) || !text) return;
   const ss = window.speechSynthesis, code = LANGS[lang || me().lang].tts;
   if (!voices.length) loadVoices();
   const make = () => {
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = code; u.rate = DB.settings.rate || 0.95; u.volume = 1;
-    const pref = voices.filter(v => v.lang.replace('_', '-').startsWith(code.slice(0, 2)));
-    const v = pref.find(v => v.lang.replace('_', '-') === code && v.localService && /enhanced|premium|natural/i.test(v.name)) || pref.find(v => v.lang.replace('_', '-') === code && v.localService) || pref.find(v => v.lang.replace('_', '-') === code) || pref[0];
-    if (v) u.voice = v;
+    u.lang = code; u.rate = rate; u.volume = 1;
+    const v = forceVoice || pickVoice(code.slice(0, 2));
+    if (v) { try { u.voice = v; } catch { } u.lang = v.lang.replace('_', '-'); u.__v = v.name; }
     return u;
   };
   const go = (retry) => {
@@ -669,7 +695,7 @@ function renderExercise() {
   if (ex.type === 'listen') setTimeout(() => speak(ex.answer), 300);
   if (ex.type === 'match') $('#check').style.display = 'none';
 }
-A.slow = t => { const r = DB.settings.rate; DB.settings.rate = 0.6; speak(t); DB.settings.rate = r; };
+A.slow = t => speak(t, null, null, 0.6);
 A.sel = j => {
   const d = view.data, ex = d.lesson.exercises[d.i]; if (d.answered) return;
   d.sel = j; sfx('tap');
@@ -1160,6 +1186,14 @@ function renderSettings() {
       <label>Скорость озвучки</label><input type="range" min="0.6" max="1.2" step="0.05" value="${st.rate}" style="width:100%" onchange="A.setRate(this.value)">
       <button class="btn ghost block" style="margin-top:12px" onclick="A.say('${p.lang === 'es' ? '¡Hola! ¿Qué tal?' : 'Hello! How are you today?'}')">🔊 Проверить голос</button>
     </div>
+    <div class="card"><b>🎙 Голос озвучки</b>
+      <p class="small muted">Нажми на голос, чтобы послушать и выбрать его.</p>
+      <div class="seg">${['en', 'es'].map(l => `<button class="${(view.voiceLang || p.lang) === l ? 'on' : ''}" onclick="A.voiceTab('${l}')">${LANGS[l].flag} ${LANGS[l].name}</button>`).join('')}</div>
+      <div class="seg" style="margin-top:8px">${[['', 'Все'], ['f', 'Женские'], ['m', 'Мужские']].map(([k, t]) => `<button class="${(view.voiceG || '') === k ? 'on' : ''}" onclick="A.voiceG('${k}')">${t}</button>`).join('')}</div>
+      <div id="voiceList" class="voice-list"></div>
+      <details class="small muted" style="margin-top:10px"><summary>Хочешь голоса ещё красивее?</summary>
+        <p>На iPhone можно бесплатно скачать улучшенные голоса: Настройки → Универсальный доступ → Устный контент → Голоса → English или Español. Выбери голос с пометкой «улучшенный» или «высокое качество» (например Ava, Zoe, Evan, Nathan, Mónica, Jorge, Paulina) и скачай. Потом полностью закрой и открой Lingvo, и голос появится в этом списке.</p></details>
+    </div>
     ${st.admin !== false ? `<details class="card admin" ${view.adminOpen ? 'open' : ''} ontoggle="view.adminOpen=this.open"><summary>🔧 Администратор</summary>
     <p class="small muted">Технические настройки. Вероника их не увидит, если настроить её телефон по ссылке ниже.</p>
     <div class="card"><b>🔗 Настроить телефон Вероники</b>
@@ -1190,6 +1224,7 @@ function renderSettings() {
     </details>` : ''}
     <p class="center small muted" onclick="A.tapVer()" style="padding:12px">Lingvo · личная версия</p>
   `);
+  fillVoiceList();
 }
 A.setP = (k, v) => { me()[k] = v; save(); };
 A.setLvl = (l, v) => { me().langs[l].level = v; save(); toast('Уровень: ' + v); };
@@ -1254,6 +1289,26 @@ function applyTheme() {
   requestAnimationFrame(() => { document.documentElement.style.background = getComputedStyle(document.body).getPropertyValue('--bg'); });
 }
 A.setRate = v => { DB.settings.rate = +v; save(); };
+const VOICE_SAMPLE = { en: "Hey! I'm so glad you're here. Let's practise a little today, shall we?", es: '¡Hola! Qué bien que estés aquí. ¿Practicamos un poquito hoy?' };
+function fillVoiceList() {
+  const box = document.getElementById('voiceList'); if (!box) return;
+  const lang = view.voiceLang || me().lang, g = view.voiceG || '';
+  const cur = pickVoice(lang), list = voicesFor(lang).filter(x => !g || x.g === g);
+  window.__voices = list.map(x => x.v);
+  box.innerHTML = list.length ? list.map((x, i) => `<button class="voice-item ${cur && cur.name === x.v.name ? 'on' : ''}" onclick="A.pickVoice(${i})">
+      <span class="vg">${x.g === 'f' ? '♀' : x.g === 'm' ? '♂' : '🔈'}</span>
+      <span class="grow"><b>${esc(x.name)}</b>${x.q ? ' <span class="tag">✨ высокое качество</span>' : ''}<br><span class="small muted">${esc(x.acc)}</span></span>
+      <span class="vplay">${cur && cur.name === x.v.name ? '✓' : '▶'}</span></button>`).join('')
+    : `<p class="small muted">${voices.length ? 'Таких голосов на этом устройстве нет. Попробуй «Все» или скачай голоса (подсказка ниже).' : 'Голоса ещё загружаются… Если список не появится, закрой и снова открой приложение.'}</p>`;
+}
+A.voiceTab = l => { view.voiceLang = l; renderSettings(); };
+A.voiceG = g => { view.voiceG = g; renderSettings(); };
+A.pickVoice = i => {
+  const v = (window.__voices || [])[i]; if (!v) return;
+  const lang = v.lang.slice(0, 2);
+  DB.settings.voice = Object.assign({}, DB.settings.voice, { [lang]: v.name }); save();
+  speak(VOICE_SAMPLE[lang] || VOICE_SAMPLE.en, lang, v); fillVoiceList();
+};
 A.setProv = v => { DB.settings.provider = v; save(); renderSettings(); };
 A.setModel = v => { DB.settings.model = v; save(); toast('Модель: ' + v); };
 A.saveKey = async () => {
