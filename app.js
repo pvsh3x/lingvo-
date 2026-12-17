@@ -238,7 +238,11 @@ const AI_VOICES = [
 const TTS_ACCENTS = { en: [['en-US', '🇺🇸 Американский'], ['en-GB', '🇬🇧 Британский']], es: [['es-ES', '🇪🇸 Испания'], ['es-MX', '🇲🇽 Мексика']] };
 function ttsCfg(lang) { return Object.assign({ voice: lang === 'es' ? 'Leda' : 'Aoede', accent: LANGS[lang].tts }, ((DB.settings.tts || {})[lang]) || {}); }
 function ttsOn() { const s = DB.settings; return s.provider === 'gemini' && !!s.key && (s.tts || {}).mode !== 'system'; }
-const ttsMem = new Map(); let ttsBlockedUntil = 0, ttsWarned = 0, speakSeq = 0;
+const ttsMem = new Map(), ttsPending = new Map(); let ttsWarned = 0, speakSeq = 0;
+// лимит закончился — помним это и после перезапуска приложения, чтобы не ждать отказа Google на каждое нажатие
+let ttsBlockedUntil = +localStorage.getItem('lingvo-tts-block') || 0;
+function ttsBlock(ms) { ttsBlockedUntil = Date.now() + ms; try { localStorage.setItem('lingvo-tts-block', ttsBlockedUntil); } catch { } }
+const TTS_WAIT = 2500; // дольше не ждём живой голос: говорит голос iPhone, а живой докачивается на следующий раз
 const player = new Audio(); player.preload = 'auto';
 // после окончания фразы убираем источник: иначе iOS иногда сам заново проигрывает старую фразу (виджет «Сейчас играет»)
 function clearPlayer() { try { player.pause(); if (player._url) { URL.revokeObjectURL(player._url); player._url = null; } player.removeAttribute('src'); player.load(); } catch { } }
@@ -262,20 +266,33 @@ async function ttsModels() {
   if (!s.ttsModels.length) throw new Error('NO_TTS');
   return s.ttsModels;
 }
-async function ttsAudio(text, lang, cfg) {
+function ttsAudio(text, lang, cfg) { // один запрос на фразу, даже если нажали несколько раз или она уже грузится заранее
   const c = cfg || ttsCfg(lang), id = `${c.voice}|${c.accent}|${text}`;
-  if (ttsMem.has(id)) return ttsMem.get(id);
+  if (ttsMem.has(id)) return Promise.resolve(ttsMem.get(id));
+  if (!ttsPending.has(id)) { const p = ttsLoad(text, c, id); ttsPending.set(id, p); p.finally(() => ttsPending.delete(id)).catch(() => { }); }
+  return ttsPending.get(id);
+}
+// заранее готовим живой голос для фраз, которые почти наверняка прозвучат на этом экране
+function ttsWarm(list, lang) {
+  if (!ttsOn() || Date.now() < ttsBlockedUntil) return;
+  const L = lang || me().lang;
+  [...new Set(list.filter(t => typeof t === 'string' && t.trim() && t.length < 400))].slice(0, 3)
+    .reduce((p, t) => p.then(() => ttsAudio(t, L).catch(() => { })), Promise.resolve());
+}
+async function ttsLoad(text, c, id) {
   const url = 'https://tts.lingvo.local/' + strHash(id);
   let cache; try { cache = await caches.open('lingvo-tts'); const hit = await cache.match(url); if (hit) { const b = await hit.blob(); ttsMem.set(id, b); return b; } } catch { }
   if (Date.now() < ttsBlockedUntil) throw new Error('QUOTA');
   let last;
-  for (const m of await ttsModels()) {
+  const models = await ttsModels(), good = DB.settings.ttsGood;
+  for (const m of good && models.includes(good) ? [good, ...models.filter(x => x !== good)] : models) {
     for (const withLang of [true, false]) {
       const speechConfig = { voiceConfig: { prebuiltVoiceConfig: { voiceName: c.voice } } };
       if (withLang) speechConfig.languageCode = c.accent;
       const r = await tfetch(`${GEMINI}/models/${m}:generateContent`, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, keyHeaders(DB.settings.key)),
-        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig } }) }, 25000);
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig } }) }, 15000);
       if (r.ok) {
+        if (DB.settings.ttsGood !== m) { DB.settings.ttsGood = m; save(); }
         const j = await r.json(), part = (j.candidates?.[0]?.content?.parts || []).find(x => x.inlineData);
         if (!part) { last = new Error('NO_AUDIO'); break; }
         const bin = atob(part.inlineData.data), bytes = new Uint8Array(bin.length);
@@ -292,7 +309,7 @@ async function ttsAudio(text, lang, cfg) {
       break; // 429/404/прочее — следующая модель
     }
   }
-  if (/QUOTA/.test(last && last.message)) ttsBlockedUntil = Date.now() + 10 * 60e3;
+  if (/QUOTA/.test(last && last.message)) ttsBlock(/day|daily|PerDay/i.test(last.message) ? 3 * 3600e3 : 10 * 60e3);
   throw last || new Error('NO_TTS');
 }
 async function playBlob(blob, rate) {
@@ -314,7 +331,8 @@ function speak(text, lang, forceVoice, rate, quick) {
   if (!text) return;
   const L = lang || me().lang;
   if (!forceVoice && !quick && ttsOn() && Date.now() >= ttsBlockedUntil) {
-    stopSpeech(); const seq = speakSeq;
+    stopSpeech(); const seq = ++speakSeq, id = `${ttsCfg(L).voice}|${ttsCfg(L).accent}|${text}`;
+    if (!ttsMem.has(id)) setTimeout(() => { if (seq === speakSeq && !ttsMem.has(id)) { speakSeq++; sysSpeak(text, L, null, rate); } }, TTS_WAIT);
     ttsAudio(String(text), L).then(b => seq === speakSeq && playBlob(b, rate / 0.95)).catch(e => {
       if (seq !== speakSeq) return;
       if (Date.now() - ttsWarned > 10 * 60e3) { ttsWarned = Date.now(); toast(/QUOTA/.test(e.message) ? 'Живые голоса отдыхают: лимит Google на сегодня. Пока говорит голос iPhone' : 'Живой голос не загрузился, говорит голос iPhone'); }
@@ -1046,6 +1064,8 @@ function renderExercise() {
     <div class="slide-up">${body}</div>
     <div class="footer" id="foot"><div class="inner row">${skip}<button class="btn grow" id="check" onclick="A.check()" ${canCheck ? '' : 'disabled'}>Проверить</button></div></div>`);
   if (ex.type === 'listen') setTimeout(() => speak(ex.answer), 300);
+  const nx = d.lesson.exercises[d.i + 1], ans = e => e && (e.type === 'choice' ? (e.options || [])[e.answer] : e.answer);
+  ttsWarm([ans(ex), nx && nx.type === 'listen' ? nx.answer : null]);
   if (ex.type === 'match') $('#check').style.display = 'none';
 }
 A.slow = t => speak(t, null, null, 0.6);
@@ -1252,6 +1272,7 @@ function renderReview() {
       <button class="btn" onclick="A.grade(3)">Легко<small>${intervalLabel(card, 3)}</small></button></div>` : `<button class="btn block" onclick="A.flip()">Показать ответ</button>`}
   `);
   if (!reverse && !d.shown && card.type === 'word') speak(card.front);
+  const nc = L().cards.find(c => c.id === d.queue[1]); if (nc) ttsWarm([nc.type === 'fix' ? nc.back : nc.front]);
 }
 A.flip = () => {
   const d = view.data; if (d.shown) return; d.shown = true;
