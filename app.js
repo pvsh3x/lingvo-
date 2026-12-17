@@ -340,6 +340,12 @@ async function ai(system, messages, opts = {}) {
       lastErr = (await errText(r)) + ' (' + model + ', HTTP ' + r.status + ')';
       if (![429, 404, 500, 503, 504].includes(r.status)) break; // ошибка ключа и т.п. — другие модели не помогут
     }
+    // серверы Google перегружены (503) — это обычно на секунды: ждём и пробуем весь список ещё раз
+    if (/HTTP 50[0-4]|high demand|overloaded/i.test(lastErr || '') && (opts._again || 0) < 2) {
+      aiStatus('Серверы Google заняты, пробую ещё раз…');
+      await new Promise(z => setTimeout(z, 2000 + 2000 * (opts._again || 0)));
+      return ai(system, messages, Object.assign({}, opts, { _again: (opts._again || 0) + 1 }));
+    }
     throw new Error(humanError(lastErr));
   }
   const r = await fetch(s.baseUrl.replace(/\/$/, '') + '/chat/completions', {
@@ -363,6 +369,7 @@ function humanError(e) {
   if (/API key not valid|API_KEY_INVALID|401|invalid.*key/i.test(e)) return 'Ключ не подходит. Проверь его в настройках.';
   if (/location|region|not supported/i.test(e)) return 'Google не пускает из этой страны. Включи VPN или выбери другого провайдера в настройках.';
   if (/quota|exhausted|rate|429/i.test(e)) return 'Лимит бесплатных запросов исчерпан на сегодня или на минуту. Подожди минуту и попробуй снова.';
+  if (/HTTP 50[0-4]|high demand|overloaded|UNAVAILABLE/i.test(e)) return 'Серверы Google сейчас перегружены (так бывает несколько минут). Нажми «Ещё раз» чуть позже.';
   return 'Ошибка ИИ: ' + e;
 }
 async function pickGeminiModel() {
@@ -602,6 +609,7 @@ function renderHome() {
     <a class="card task" href="#placement"><div class="ico">🎯</div><div class="grow"><b>Тест уровня</b><div class="small muted">18 вопросов, A1–C2</div></div></a>`;
   setView(html);
   setTimeout(() => prefetchLesson(cur), 800);
+  setTimeout(() => { if (aiReady()) fetchTheory(Math.floor(cur / NODES.length)).catch(() => { }); }, 6000);
   const curNode = document.querySelector('.node.cur');
   if (curNode && cur > 2) setTimeout(() => curNode.scrollIntoView({ block: 'center' }), 50);
 }
@@ -1148,7 +1156,7 @@ async function newWriteTask() {
   const s = L();
   try {
     const ex = view.data.exam;
-    if (ex) view.data.task = await ai(teacher(), `Create one realistic ${ex[2]} task, exactly like in the real exam (with the situation/prompt text, any data or bullet points the candidate must cover). JSON: {"task_ru":"short Russian explanation of what to do","task":"the full task text exactly as in the exam, in the target language","min_words":${ex[3]},"useful":["4-6 natural, exam-worthy linking words or phrases"]}`, { temperature: 1, timeout: 90000 });
+    if (ex) view.data.task = await ai(teacher(), `Create one realistic ${ex[2]} task, exactly like in the real exam (with the situation/prompt text, any data or bullet points the candidate must cover). JSON: {"task_ru":"short Russian explanation of what to do","task":"the full task text exactly as in the exam, in the target language","min_words":${ex[3]},"useful":["4-6 natural, exam-worthy linking words or phrases"]}`, { temperature: 1, timeout: 40000, fast: true });
     else view.data.task = await ai(teacher(), `Give the learner one engaging writing task that fits their level and interests (e.g. message to a friend, review, story, opinion, email — vary it). JSON: {"task_ru":"the task in Russian, 1-2 sentences","task":"the same task in the target language","min_words":number appropriate for level (A0:15, A1:30, A2:50, B1:90, B2:140, C1:180, C2:220),"useful":["3-5 useful words or phrases in target language"]}`, { temperature: 1 });
     renderWrite();
   } catch (e) { setView(errorCard(e, 'A.newWrite()')); }
@@ -1477,6 +1485,15 @@ const THEORY_KEY = 'lingvo-theory';
 function cacheGet(store, k) { try { return JSON.parse(localStorage.getItem(store) || '{}')[k]; } catch { return null; } }
 function cacheSet(store, k, v) { let o = {}; try { o = JSON.parse(localStorage.getItem(store) || '{}'); } catch { } o[k] = v; localStorage.setItem(store, JSON.stringify(o)); }
 A.theory = ui => { view.name = ''; location.hash = '#theory/' + ui; };
+const theoryJobs = {};
+function fetchTheory(ui) {
+  const u = units()[ui], lang = me().lang, s = L(), k = `${lang}:${s.level}:${ui}`;
+  const have = cacheGet(THEORY_KEY, k); if (have) return Promise.resolve(have);
+  if (theoryJobs[k]) return theoryJobs[k];
+  return theoryJobs[k] = ai(teacher(), `Write a clear, friendly theory page for the unit "${u[1]}", grammar focus: ${lang === 'es' ? u[3] : u[2]}. Level ${s.level}. Explain in Russian like the best tutor would: simple words, comparisons with Russian, memory tricks, a compact table where useful. Examples must be natural, the way natives really speak today (not textbook clichés). Mention register (formal vs everyday) and, for Spanish, Spain vs Latin America differences when relevant.
+JSON: {"title_ru":"","intro_ru":"1-2 sentences: why this matters in real life","sections":[{"h":"section title in Russian","text_ru":"explanation, 2-6 sentences","table":[["header1","header2"],["row","row"]] or [],"examples":[{"t":"natural target sentence","ru":"Russian"}]}] (2-3 sections),"mistakes":[{"wrong":"typical mistake of Russian speakers","right":"correct","why_ru":""}] (3),"real_life":[{"book":"textbook way","real":"what natives actually say","note_ru":"when/why"}] (3-4),"summary_ru":"3 bullet-style lines, separated by \\n"}`, { fast: true, timeout: 40000, temperature: 0.6 })
+    .then(t => { cacheSet(THEORY_KEY, k, t); return t; }).finally(() => delete theoryJobs[k]);
+}
 async function renderTheory() {
   const ui = +(location.hash.split('/')[1] || 0), u = units()[ui], lang = me().lang, s = L();
   const k = `${lang}:${s.level}:${ui}`;
@@ -1484,9 +1501,7 @@ async function renderTheory() {
   if (!t) {
     setView(spinner('Готовлю понятное объяснение темы…'));
     try {
-      t = await ai(teacher(), `Write a clear, friendly theory page for the unit "${u[1]}", grammar focus: ${lang === 'es' ? u[3] : u[2]}. Level ${s.level}. Explain in Russian like the best tutor would: simple words, comparisons with Russian, memory tricks, a compact table where useful. Examples must be natural, the way natives really speak today (not textbook clichés). Mention register (formal vs everyday) and, for Spanish, Spain vs Latin America differences when relevant.
-JSON: {"title_ru":"","intro_ru":"1-2 sentences: why this matters in real life","sections":[{"h":"section title in Russian","text_ru":"explanation, 2-6 sentences","table":[["header1","header2"],["row","row"]] or [],"examples":[{"t":"natural target sentence","ru":"Russian"}]}] (2-4 sections),"mistakes":[{"wrong":"typical mistake of Russian speakers","right":"correct","why_ru":""}] (3-5),"real_life":[{"book":"textbook way","real":"what natives actually say","note_ru":"when/why"}] (3-4),"summary_ru":"3 bullet-style lines, separated by \\n"}`, { temperature: 0.5, timeout: 120000 });
-      cacheSet(THEORY_KEY, k, t);
+      t = await fetchTheory(ui);
     } catch (e) { return setView(errorCard(e, 'route()')); }
   }
   const say = []; const sp = x => { say.push(x); return `A.sayById(${say.length - 1})`; };
@@ -1545,7 +1560,7 @@ async function renderPronTopic(i) {
     setView(spinner('Готовлю урок произношения…'));
     try {
       t = await ai(teacher(), `Pronunciation lesson for a Russian speaker: ${p[2]} in ${langInfo().target}. Explain in Russian very concretely how to produce the sounds (tongue, lips, comparison with Russian sounds), what Russian speakers typically get wrong, and how natives sound in fast everyday speech. Use only natural everyday words and phrases.
-JSON: {"title_ru":"","rule_ru":"the core rule, 3-5 sentences","how_ru":"step-by-step articulation tips, separated by \\n","typical_ru":"typical mistakes of Russian speakers","examples":[{"t":"word or phrase","ipa":"IPA","ru":"meaning"}] (6-8),"pairs":[["word A","word B"]] (minimal pairs, 3-5, or [] if not relevant),"real_speech":[{"slow":"careful pronunciation spelled normally","fast":"how it sounds in fast native speech (spelled approximately)","note_ru":""}] (2-3),"practice":["natural sentence to read aloud"] (4),"twister":"a short tongue twister"}`, { temperature: 0.4, timeout: 120000 });
+JSON: {"title_ru":"","rule_ru":"the core rule, 3-5 sentences","how_ru":"step-by-step articulation tips, separated by \\n","typical_ru":"typical mistakes of Russian speakers","examples":[{"t":"word or phrase","ipa":"IPA","ru":"meaning"}] (6-8),"pairs":[["word A","word B"]] (minimal pairs, 3-5, or [] if not relevant),"real_speech":[{"slow":"careful pronunciation spelled normally","fast":"how it sounds in fast native speech (spelled approximately)","note_ru":""}] (2-3),"practice":["natural sentence to read aloud"] (4),"twister":"a short tongue twister"}`, { temperature: 0.4, timeout: 40000, fast: true });
       cacheSet(PRON_KEY, k, t);
     } catch (e) { return setView(errorCard(e, 'route()')); }
   }
