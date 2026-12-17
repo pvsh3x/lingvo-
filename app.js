@@ -792,7 +792,7 @@ function renderHome() {
     <a class="card task" href="#exam"><div class="ico">🎓</div><div class="grow"><b>${me().lang === 'es' ? 'DELE' : 'IELTS'}</b><div class="small muted">Письмо и устная часть в формате экзамена</div></div></a>
     <a class="card task" href="#placement"><div class="ico">🎯</div><div class="grow"><b>Тест уровня</b><div class="small muted">18 вопросов, A1–C2</div></div></a>`;
   setView(html);
-  setTimeout(() => prefetchLesson(cur), 800);
+  setTimeout(() => prefetchLesson(cur), 800); setTimeout(() => prefetchLesson(cur + 1), 25000);
   setTimeout(() => { if (aiReady()) fetchTheory(Math.floor(cur / NODES.length)).catch(() => { }); }, 6000);
   const curNode = document.querySelector('.node.cur');
   if (curNode && cur > 2) setTimeout(() => curNode.scrollIntoView({ block: 'center' }), 50);
@@ -893,7 +893,7 @@ async function loadLesson() {
     ls.exercises = ls.exercises.map(e => prepEx(e, beginner)).filter(Boolean);
     view.data = { lesson: ls, step: boss ? 'ex' : 'intro', i: 0, correct: 0, combo: 0, best: 0, mistakes: [], boss, t0: Date.now() };
     renderLesson();
-    prefetchLesson(n.idx + 1);
+    prefetchLesson(n.idx + 1); setTimeout(() => prefetchLesson(n.idx + 2), 20000);
   } catch (e) { setView(errorCard(e, 'A.retryLesson()')); }
 }
 async function fetchLesson(n) {
@@ -921,7 +921,8 @@ JSON schema:
   gap: {"type":"gap","q":"target sentence with ___ for one missing word","answer":"missing word","options":["the answer + 3 plausible wrong words"],"hint_ru":"Russian translation of the sentence","explain_ru":""}
   translate: {"type":"translate","ru":"Russian sentence","answer":"best target-language translation","explain_ru":""}
   speak: {"type":"speak","answer":"target-language sentence to read aloud, 3-10 words","ru":"Russian translation"}]}`;
-  return ai(teacher(), prompt, { temperature: 0.9, timeout: 120000 });
+  // fast: лёгкая модель с минимальным «обдумыванием» — урок готов в 2–4 раза быстрее; при сбое ai() сам переключится на другие модели
+  return ai(teacher(), prompt, { temperature: 0.9, timeout: 90000, fast: true });
 }
 const tokens = s => String(s).replace(/[.!?¡¿,;:"«»]/g, '').split(/\s+/).filter(Boolean);
 function prepEx(e, beginner) {
