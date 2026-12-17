@@ -116,8 +116,17 @@ function listen() {
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta';
 function aiReady() { const s = DB.settings; return s.provider === 'gemini' ? !!s.key : !!(s.oaKey && s.oaModel); }
 
+/* fetch с таймаутом: если Google молчит, показываем понятную ошибку вместо вечного ожидания */
+async function tfetch(url, opts = {}, ms = 45000) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  try { return await fetch(url, Object.assign({}, opts, { signal: c.signal })); }
+  catch (e) { throw new Error(e.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK: ' + e.message); }
+  finally { clearTimeout(t); }
+}
+const keyHeaders = key => ({ 'x-goog-api-key': key });
 async function geminiModels(key) {
-  const r = await fetch(`${GEMINI}/models?pageSize=200&key=${encodeURIComponent(key)}`);
+  aiStatus('Ищу доступные модели…');
+  const r = await tfetch(`${GEMINI}/models?pageSize=200`, { headers: keyHeaders(key) }, 20000);
   if (!r.ok) throw new Error(await errText(r));
   const j = await r.json();
   const names = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace('models/', ''));
@@ -138,7 +147,7 @@ function rankModels(names) {
   return names.slice().sort((a, b) => score(b) - score(a));
 }
 async function errText(r) {
-  try { const j = await r.json(); return (j.error && (j.error.message || j.error.status)) || r.statusText; } catch { return r.status + ' ' + r.statusText; }
+  try { const j = await r.json(); const reasons = (j.error?.details || []).map(d => d.reason).filter(Boolean).join(' '); return (j.error && [j.error.message || j.error.status, reasons].filter(Boolean).join(' · ')) || r.statusText; } catch { return r.status + ' ' + r.statusText; }
 }
 function parseJSON(text) {
   let t = String(text || '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
@@ -154,18 +163,25 @@ async function ai(system, messages, opts = {}) {
   if (!aiReady()) { location.hash = '#settings'; throw new Error('Сначала добавь ключ ИИ в настройках'); }
   const temperature = opts.temperature ?? 0.8;
   if (s.provider === 'gemini') {
-    if (!s.model) await pickGeminiModel();
+    if (!s.model) { try { await pickGeminiModel(); } catch (e) { throw new Error(humanError(e.message)); } }
     const order = [s.model, ...(s.models || []).filter(m => m !== s.model)].slice(0, 4);
     let lastErr;
     for (const model of order) {
-      const r = await fetch(`${GEMINI}/models/${model}:generateContent?key=${encodeURIComponent(s.key)}`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents: messages.map(m => ({ role: m.role === 'model' ? 'model' : 'user', parts: [{ text: m.text }] })),
-          generationConfig: { responseMimeType: 'application/json', temperature },
-        }),
+      aiStatus('Жду ответ от ' + model + '…');
+      const gen = { responseMimeType: 'application/json', temperature };
+      // меньше «размышлений» = быстрее ответ; если модель не знает этот параметр, повторим без него
+      const think = /gemini-[3-9]/.test(model) ? { thinkingLevel: 'low' } : /2\.5-flash/.test(model) ? { thinkingBudget: 0 } : null;
+      const body = cfg => JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: messages.map(m => ({ role: m.role === 'model' ? 'model' : 'user', parts: [{ text: m.text }] })),
+        generationConfig: cfg,
       });
+      const url = `${GEMINI}/models/${model}:generateContent`, hd = Object.assign({ 'Content-Type': 'application/json' }, keyHeaders(s.key));
+      let r;
+      try {
+        r = await tfetch(url, { method: 'POST', headers: hd, body: body(think ? Object.assign({ thinkingConfig: think }, gen) : gen) }, 60000);
+        if (r.status === 400 && think) { const t = await r.clone().text(); if (/thinking/i.test(t)) r = await tfetch(url, { method: 'POST', headers: hd, body: body(gen) }, 60000); }
+      } catch (e) { lastErr = e.message; break; }
       if (r.ok) {
         const j = await r.json();
         const parts = (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought);
@@ -188,8 +204,12 @@ async function ai(system, messages, opts = {}) {
   const j = await r.json();
   return parseJSON(j.choices?.[0]?.message?.content);
 }
+function aiStatus(t) { const el = document.getElementById('keyres'); if (el && el.dataset.busy) el.textContent = t; }
 function humanError(e) {
   e = String(e || '');
+  if (/TIMEOUT/.test(e)) return 'Google слишком долго не отвечает. Проверь интернет (если включён VPN, попробуй без него или наоборот) и попробуй ещё раз.';
+  if (/NETWORK/.test(e)) return 'Не удалось связаться с Google. Проверь интернет или VPN. (' + e.replace('NETWORK: ', '') + ')';
+  if (/ACCESS_TOKEN_TYPE_UNSUPPORTED|UNAUTHENTICATED/i.test(e)) return 'Google выдал ключ нового типа (начинается на AQ.), а такие ключи у Google пока работают не у всех. Попробуй создать ещё один ключ в AI Studio или взять ключ из другого Google-аккаунта: обычно он начинается на AIza. Подробности: ' + e;
   if (/API key not valid|API_KEY_INVALID|401|invalid.*key/i.test(e)) return 'Ключ не подходит. Проверь его в настройках.';
   if (/location|region|not supported/i.test(e)) return 'Google не пускает из этой страны. Включи VPN или выбери другого провайдера в настройках.';
   if (/quota|exhausted|rate|429/i.test(e)) return 'Лимит бесплатных запросов исчерпан на сегодня или на минуту. Подожди минуту и попробуй снова.';
@@ -1000,11 +1020,11 @@ A.saveKey = async () => {
   const st = DB.settings, res = $('#keyres');
   if (st.provider === 'gemini') { const k = $('#key').value.trim(); if (k !== st.key) { st.key = k; st.model = ''; st.models = []; } }
   else { st.baseUrl = $('#base').value.trim(); st.oaKey = $('#okey').value.trim(); st.oaModel = $('#omodel').value.trim(); }
-  save(); res.textContent = 'Проверяю…';
+  save(); res.dataset.busy = 1; res.textContent = 'Проверяю…';
   try {
     const r = await ai('Answer with JSON only.', 'Say hello to a language learner in Spanish. JSON: {"text":"..."}', { temperature: 0.5 });
-    res.innerHTML = `✅ Работает! ИИ говорит: «${esc(r.text)}»`; if (st.provider === 'gemini') setTimeout(renderSettings, 1500);
-  } catch (e) { res.textContent = '❌ ' + e.message; }
+    delete res.dataset.busy; res.innerHTML = `✅ Работает! ИИ говорит: «${esc(r.text)}»`; if (st.provider === 'gemini') setTimeout(renderSettings, 1500);
+  } catch (e) { delete res.dataset.busy; res.textContent = '❌ ' + e.message; }
 };
 A.addProfile = () => { DB.current = null; save(); route(); };
 A.backup = () => {
@@ -1041,9 +1061,9 @@ function renderHelp() {
 }
 A.helpKey = async () => { DB.settings.provider = 'gemini'; const k = $('#key').value.trim(); DB.settings.key = k; DB.settings.model = ''; DB.settings.models = []; save(); A.saveKeyHelp(); };
 A.saveKeyHelp = async () => {
-  const res = $('#keyres'); res.textContent = 'Проверяю…';
-  try { const r = await ai('Answer with JSON only.', 'Say hello to a language learner in Spanish. JSON: {"text":"..."}'); res.innerHTML = `✅ Работает! «${esc(r.text)}» <a href="#home">На главную →</a>`; }
-  catch (e) { res.textContent = '❌ ' + e.message; }
+  const res = $('#keyres'); res.dataset.busy = 1; res.textContent = 'Проверяю…';
+  try { const r = await ai('Answer with JSON only.', 'Say hello to a language learner in Spanish. JSON: {"text":"..."}'); delete res.dataset.busy; res.innerHTML = `✅ Работает! «${esc(r.text)}» <a href="#home">На главную →</a>`; }
+  catch (e) { delete res.dataset.busy; res.textContent = '❌ ' + e.message; }
 };
 
 /* ---------- Старт ---------- */
