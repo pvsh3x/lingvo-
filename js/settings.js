@@ -83,7 +83,7 @@ function tgCard() {
   return `<div class="card"><b>🔔 Напоминания</b>
     <p class="small muted">${sw ? 'Зайка Моти будет тихонько напоминать про занятия, если ты ещё не позанималась, и присылать фразу дня 🐰' : 'Лео напомнит про урок, если сегодня ещё не было практики, и пришлёт фразу дня 🦊'}</p>
     ${!h ? '<div class="spinner" style="width:22px;height:22px"></div>' : h.err ? `<p class="small">⚠️ ${esc(h.err)}</p><button class="btn ghost sm" onclick="view.hello=null;renderSettings()">Повторить</button>` : !bot ? '<p class="small muted">Бот на сервере пока не настроен.</p>' : `
-      ${bot.linked ? `<p>✅ Подключено к <b>@${esc(bot.username)}</b></p>` : `<a class="btn block" href="${esc(bot.link)}" target="_blank" rel="noopener" onclick="setTimeout(()=>{view.hello=null},3000)">${sw ? '🌸' : '✈️'} Подключить Telegram</a><p class="small muted">Откроется бот. Нажми в нём «Start» (или «Запустить»), и всё готово.</p>`}
+      ${bot.linked ? `<p>✅ Подключено к <b>@${esc(bot.username)}</b></p><button class="btn sm ghost" onclick="A.tgRelink(${attr(bot.link)})">Привязать другой Telegram</button>` : `<a class="btn block" href="${esc(bot.link)}" target="_blank" rel="noopener" onclick="setTimeout(()=>{view.hello=null},3000)">${sw ? '🌸' : '✈️'} Подключить Telegram</a><p class="small muted">Откроется бот. Нажми в нём «Start» (или «Запустить»), и всё готово.</p>`}
       <label>Во сколько напоминать</label><select onchange="A.tgTime(this.value)">${times.sort().map(t => `<option ${t === h.remindAt ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <label class="row" style="justify-content:space-between">Напоминания включены <input type="checkbox" ${h.muted ? '' : 'checked'} onchange="A.tgMute(!this.checked)" style="width:24px;height:24px"></label>`}
     ${h && !h.err && h.pushKey ? pushBlock() : ''}
@@ -112,6 +112,7 @@ A.pushToggle = async on => {
     DB.settings.pushOn = true; save(); toast('Готово! Сейчас придёт тестовое уведомление');
   } catch (e) { toast('Не получилось: ' + e.message); renderSettings(); }
 };
+A.tgRelink = async link => { try { await syncApi('/api/settings', { method: 'POST', body: JSON.stringify({ relinkTg: true }) }); view.hello = null; window.open(link, '_blank'); toast('Открой бота в новом Telegram в течение 15 минут'); } catch (e) { toast(e.message); } };
 A.tgTime = async t => { try { const j = await syncApi('/api/settings', { method: 'POST', body: JSON.stringify({ remindAt: t }) }); view.hello.remindAt = j.remindAt; toast('Напомню в ' + j.remindAt + ' ⏰'); } catch (e) { toast('Не получилось: ' + e.message); } };
 A.tgMute = async m => { try { const j = await syncApi('/api/settings', { method: 'POST', body: JSON.stringify({ muted: m }) }); view.hello.muted = j.muted; toast(m ? 'Напоминания на паузе' : 'Напоминания включены'); } catch (e) { toast('Не получилось: ' + e.message); } };
 A.srvSave = async () => {

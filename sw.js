@@ -1,6 +1,6 @@
 // Кэш для работы без сети. Сначала сеть, при неудаче — кэш (так обновления приходят сразу).
-const C = 'lingvo-v5';
-const FILES = ['./', 'index.html', 'styles.css', 'js/core.js', 'js/ai.js', 'js/ui.js', 'js/lesson.js', 'js/cards.js', 'js/talk.js', 'js/progress.js', 'js/settings.js', 'js/extras.js', 'js/start.js', 'curriculum.js', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const C = 'lingvo-v6';
+const FILES = ['./', 'index.html', 'styles.css', 'js/core.js', 'js/ai.js', 'js/ui.js', 'js/lesson.js', 'js/cards.js', 'js/talk.js', 'js/progress.js', 'js/settings.js', 'js/extras.js', 'js/levelup.js', 'js/mytext.js', 'js/pairs.js', 'js/photo.js', 'js/diary.js', 'js/explain.js', 'js/start.js', 'curriculum.js', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C && !/^lingvo-(tts|words)$/.test(k)).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

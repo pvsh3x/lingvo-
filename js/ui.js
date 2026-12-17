@@ -241,6 +241,9 @@ function renderHome() {
     <a class="card task" href="#chat"><div class="ico">🎭</div><div class="grow"><b>Ролевые диалоги</b><div class="small muted">Любая ситуация, исправление ошибок</div></div></a>
     <a class="card task" href="#story"><div class="ico">🎧</div><div class="grow"><b>Аудиоистории</b><div class="small muted">Живые истории на слух, shadowing и вопросы</div></div></a>
     <a class="card task" href="#pron"><div class="ico">🗣</div><div class="grow"><b>Произношение</b><div class="small muted">Правила, живая речь, упражнения вслух</div></div></a>
+    <div class="tools">
+      <a href="#mytext"><span>📰</span>Свой текст</a><a href="#photo"><span>📸</span>Фото → слова</a><a href="#diary"><span>📔</span>Дневник</a>
+      <a href="#explain"><span>🎓</span>Объясни ${mascotName()}</a><a href="#pairs" onclick="view.name=''"><span>👂</span>Пары звуков</a><a href="#levelexam" onclick="view.name=''"><span>🏁</span>Экзамен уровня</a></div>
     <a class="card task" href="#exam"><div class="ico">🎓</div><div class="grow"><b>${me().lang === 'es' ? 'DELE' : 'IELTS'}</b><div class="small muted">Письмо и устная часть в формате экзамена</div></div></a>
     <a class="card task" href="#placement"><div class="ico">🎯</div><div class="grow"><b>Тест уровня</b><div class="small muted">18 вопросов, A1–C2</div></div></a>`;
   setView(html);

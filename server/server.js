@@ -216,6 +216,7 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req, 10000);
       if (typeof b.remindAt === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(b.remindAt) && b.remindAt < '23:30') U.remindAt = b.remindAt;
       if (typeof b.muted === 'boolean') U.muted = b.muted;
+      if (b.relinkTg === true) U.relinkUntil = Date.now() + 15 * 60e3;
       saveState(); return send(res, 200, { ok: true, remindAt: U.remindAt, muted: U.muted }, origin);
     }
     return send(res, 404, { error: 'not found' }, origin);
@@ -335,7 +336,9 @@ async function handle(msg) {
   if (m && m[1]) {
     const target = Object.keys(USERS).find(k => linkCode(k) === m[1]);
     if (!target) return;
-    if (S.users[target].chatId && S.users[target].chatId !== chat && allLinked) return; // чужой чат не может перехватить привязку
+    // уже привязанный Telegram нельзя перехватить кодом: перепривязка только после кнопки в приложении (15 минут)
+    if (S.users[target].chatId && S.users[target].chatId !== chat && !(S.users[target].relinkUntil > Date.now())) { console.log('relink refused', target); return; }
+    delete S.users[target].relinkUntil;
     for (const k of Object.keys(USERS)) if (S.users[k].chatId === chat) delete S.users[k].chatId;
     S.users[target].chatId = chat; saveState();
     return say(target, sweet(target)

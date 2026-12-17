@@ -71,6 +71,7 @@ function renderProgress() {
     return `<div class="card"><div class="row"><b class="grow">${v.flag} ${v.name}</b><span class="pill ${k}">${s.level}</span></div>
       <div class="row small muted" style="margin:6px 0"><span>${s.xp} очков · ${s.cards.length} карточек · ${learned} выучено · ${s.lessons} уроков · ${s.chats} разговоров · ${s.writings} текстов</span></div>
       <div class="row small"><span>A0</span><div class="bar grow"><i style="width:${li / 6 * 100}%"></i></div><span>C2</span></div></div>`; }).join('')}
+    ${candoCard()}
     <h2>💞 Вместе</h2>
     ${syncOn() && DB.syncInfo?.pair ? `<div class="card soft-note center">💞 Занимаетесь вместе <b>${DB.syncInfo.pair}</b> ${plural(DB.syncInfo.pair, 'день', 'дня', 'дней')} подряд</div>` : ''}
     ${partners.map(o => `<div class="card"><b>${esc(o.a || '🙂')} ${esc(o.n)}</b> <span class="small muted">🔥 ${o.st} дн.${o.srv && o.t && todayKey(new Date(o.t)) === todayKey() ? ` · сегодня ${o.today || 0} очков` : ''}</span>

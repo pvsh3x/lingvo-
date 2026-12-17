@@ -83,6 +83,10 @@ async function loadLesson() {
   if (view.fixes) { view.fixes = false; const beginner = /A0|A1/.test(L().level);
     const ex = shuffle(L().wrong || []).slice(0, 10).map(w => prepEx(Object.assign(JSON.parse(JSON.stringify(w.ex)), { _wid: w.id }), beginner)).filter(Boolean);
     view.data = { lesson: { title_ru: 'Работа над ошибками', topic: 'fixes', words: [], exercises: ex }, step: 'ex', i: 0, correct: 0, combo: 0, best: 0, mistakes: [], boss: false, practice: true, fixSession: true, t0: Date.now() }; return renderLesson(); }
+  if (view.custom) { const ls = view.custom, beginner = /A0|A1/.test(L().level); view.custom = null; // урок по своему тексту (js/mytext.js)
+    ls.exercises = (ls.exercises || []).map(e => prepEx(e, beginner)).filter(Boolean);
+    if (!ls.exercises.length) return setView(errorCard(new Error('В этом уроке не получились задания. Сделай урок по тексту ещё раз'), 'history.back()'));
+    view.data = { lesson: ls, step: 'intro', i: 0, correct: 0, combo: 0, best: 0, mistakes: [], boss: false, custom: true, t0: Date.now() }; return renderLesson(); }
   if (view.node?.replay) { const a = arcGet(view.node.idx), beginner = /A0|A1/.test(L().level);
     if (a) { const ex = a.exercises || [], first = ex[0] && ex[0].type === 'match' ? [ex[0]] : [];
       a.exercises = [...first, ...shuffle(ex.slice(first.length))].map(e => prepEx(e, beginner)).filter(Boolean);
@@ -111,17 +115,8 @@ async function loadLesson() {
     prefetchLesson(n.idx + 1); setTimeout(() => prefetchLesson(n.idx + 2), 20000); setTimeout(() => srvQueueAhead(n.idx + 1), 3000);
   } catch (e) { setView(errorCard(e, 'A.retryLesson()')); }
 }
-function lessonPrompt(n) {
-  const u = units()[n.ui], s = L(), lang = me().lang, boss = n.kind === 'boss';
-  const lenByLevel = { A0: 30, A1: 55, A2: 85, B1: 130, B2: 170, C1: 220, C2: 250 }[s.level];
-  const focus = boss ? `This is the UNIT CHALLENGE: review everything from the unit (theme + grammar) plus the learner's recent mistakes; make it a bit harder, 12 exercises, no intro text needed but still give words and grammar summary.`
-    : PARTS[Math.max(0, Math.min(PARTS.length - 1, (n.part || 1) - 1))];
-  const beginner = s.level === 'A0' || s.level === 'A1';
-  const prompt = `Create a lesson for the course unit "${u[1]}" (grammar: ${lang === 'es' ? u[3] : u[2]}). ${focus}
-Recent learner mistakes — weave in practice for them: ${recentMistakes()}.
-Known words to recycle sometimes: ${s.cards.filter(c => c.type === 'word').slice(-25).map(c => c.front).join(', ') || 'none'}.
-The text must be about ${lenByLevel} words, lively and memorable (mini-story, dialogue, surprising facts), at the learner's level with a little stretch.${beginner ? ' Learner is a beginner: very short simple sentences, most frequent words, explanations very simple.' : ''}${/C1|C2/.test(s.level) ? ' Use idioms, collocations, nuanced grammar and register.' : ''}
-JSON schema:
+function lessonSchema(boss) {
+  return `JSON schema:
 {"title_ru":"catchy lesson title in Russian","topic":"2-4 word English label",
 "text":"text in the target language","text_ru":"Russian translation",
 "words":[{"word":"word or phrase","translation":"Russian","example":"short example in target language"}] (6-8),
@@ -136,6 +131,18 @@ JSON schema:
   gap: {"type":"gap","q":"target sentence with ___ for one missing word","answer":"missing word","options":["the answer + 3 plausible wrong words"],"hint_ru":"Russian translation of the sentence","explain_ru":""}
   translate: {"type":"translate","ru":"Russian sentence","answer":"best target-language translation","explain_ru":""}
   speak: {"type":"speak","answer":"target-language sentence to read aloud, 3-10 words","ru":"Russian translation"}]}`;
+}
+function lessonPrompt(n) {
+  const u = units()[n.ui], s = L(), lang = me().lang, boss = n.kind === 'boss';
+  const lenByLevel = { A0: 30, A1: 55, A2: 85, B1: 130, B2: 170, C1: 220, C2: 250 }[s.level];
+  const focus = boss ? `This is the UNIT CHALLENGE: review everything from the unit (theme + grammar) plus the learner's recent mistakes; make it a bit harder, 12 exercises, no intro text needed but still give words and grammar summary.`
+    : PARTS[Math.max(0, Math.min(PARTS.length - 1, (n.part || 1) - 1))];
+  const beginner = s.level === 'A0' || s.level === 'A1';
+  const prompt = `Create a lesson for the course unit "${u[1]}" (grammar: ${lang === 'es' ? u[3] : u[2]}). ${focus}
+Recent learner mistakes — weave in practice for them: ${recentMistakes()}.
+Known words to recycle sometimes: ${s.cards.filter(c => c.type === 'word').slice(-25).map(c => c.front).join(', ') || 'none'}.
+The text must be about ${lenByLevel} words, lively and memorable (mini-story, dialogue, surprising facts), at the learner's level with a little stretch.${beginner ? ' Learner is a beginner: very short simple sentences, most frequent words, explanations very simple.' : ''}${/C1|C2/.test(s.level) ? ' Use idioms, collocations, nuanced grammar and register.' : ''}
+${lessonSchema(boss)}`;
   return prompt + LESSON_RULE;
 }
 /* Готовые уроки с сервера на хабе: он генерирует, проверяет и хранит их. Если сервер недоступен — урок пишет телефон */

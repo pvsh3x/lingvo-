@@ -33,6 +33,7 @@ function renderPron() {
   const lang = me().lang;
   setView(`<div class="row"><a href="#home" class="icon-btn">←</a></div><h1>🗣 Произношение</h1>${langSwitch()}
     <p class="muted">Правила с объяснением для русскоязычных, примеры для прослушивания и упражнения вслух.</p>
+    <a class="card task" href="#pairs" onclick="view.name=''"><div class="ico">👂</div><div class="grow"><b>Минимальные пары</b><div class="small muted">ship / sheep, pero / perro: учимся слышать и говорить разницу</div></div></a>
     ${PRON[lang].map((p, k) => `<a class="card task" href="#pron/${k}"><div class="ico">${p[0]}</div><div class="grow"><b>${esc(p[1])}</b>${cacheGet(PRON_KEY, lang + k) ? '<div class="small muted">✓ открыто</div>' : ''}</div></a>`).join('')}`);
 }
 async function renderPronTopic(i) {

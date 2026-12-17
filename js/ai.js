@@ -84,7 +84,7 @@ async function aiCall(system, messages, opts) {
       const think = /gemini-[3-9]/.test(model) ? { thinkingLevel: opts.fast ? 'minimal' : 'low' } : /2\.5-flash/.test(model) ? { thinkingBudget: 0 } : null;
       const body = cfg => JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
-        contents: messages.map(m => ({ role: m.role === 'model' ? 'model' : 'user', parts: m.audio ? [{ inlineData: { mimeType: 'audio/wav', data: m.audio } }, { text: m.text }] : [{ text: m.text }] })),
+        contents: messages.map(m => ({ role: m.role === 'model' ? 'model' : 'user', parts: m.audio ? [{ inlineData: { mimeType: 'audio/wav', data: m.audio } }, { text: m.text }] : m.image ? [{ inlineData: { mimeType: 'image/jpeg', data: m.image } }, { text: m.text }] : [{ text: m.text }] })),
         generationConfig: cfg,
       });
       const url = `${opts._g.base}/models/${model}:generateContent`, hd = Object.assign({ 'Content-Type': 'application/json' }, opts._g.hd);

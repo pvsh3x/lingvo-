@@ -316,3 +316,8 @@ input[type=date]{color:var(--ink);min-height:50px;-webkit-appearance:none;appear
 #bank .tile.sel{border-color:var(--lang);color:var(--lang);box-shadow:0 4px 0 var(--lang)}
 #bank .tile.right{border-color:var(--good);color:var(--good-d,var(--good));background:color-mix(in srgb,var(--good) 12%,var(--card))}
 #bank .tile.wrong{border-color:var(--bad);color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,var(--card));text-decoration:line-through}
+/* Инструменты на главной */
+.tools{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 14px}
+.tools a{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 6px;border-radius:18px;background:var(--card);border:2px solid var(--line);box-shadow:0 4px 0 var(--line2);text-align:center;font-size:13px;font-weight:700;color:var(--ink);text-decoration:none;line-height:1.2}
+.tools a span{font-size:26px}
+.tools a:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}

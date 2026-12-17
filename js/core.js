@@ -99,6 +99,8 @@ function toast(msg, ms = 2400) {
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
   setTimeout(() => t.remove(), ms);
 }
+// пользователь всё ещё на этом экране? (ответ ИИ может прийти, когда он уже ушёл)
+const here = h => (location.hash || '#home').slice(1).split('/')[0] === h;
 function spinner(text) { return `<div class="card center"><div class="spinner"></div><p class="muted">${esc(text || 'ИИ готовит задание…')}</p></div>`; }
 
 /* ---------- Очки, серии ---------- */
