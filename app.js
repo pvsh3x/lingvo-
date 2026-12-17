@@ -284,6 +284,55 @@ document.addEventListener('touchend', function unlock() {
   document.removeEventListener('touchend', unlock);
 }, { passive: true });
 function canListen() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
+/* Запись голоса: работает и в приложении с экрана «Домой» на iPhone, где распознавание речи Safari недоступно */
+function canRecord() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder) && aiReady() && DB.settings.provider === 'gemini'; }
+function canMic() { return canRecord() || canListen(); }
+let rec = null;
+async function recStart(maxMs = 15000) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
+  const mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined), chunks = [];
+  mr.ondataavailable = e => e.data && e.data.size && chunks.push(e.data);
+  const done = new Promise(res => { mr.onstop = () => { stream.getTracks().forEach(t => t.stop()); res(new Blob(chunks, { type: mr.mimeType || type || 'audio/mp4' })); }; });
+  stopSpeech(); mr.start();
+  rec = { mr, done, timer: setTimeout(() => recStop(), maxMs) };
+  return rec;
+}
+function recStop() { if (!rec) return null; const r = rec; rec = null; clearTimeout(r.timer); if (r.mr.state !== 'inactive') r.mr.stop(); return r.done; }
+/* Перекодируем запись в WAV 16 кГц моно: такой формат Gemini принимает гарантированно */
+async function toWav16(blob) {
+  actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+  const buf = await new Promise((res, rej) => { blob.arrayBuffer().then(ab => { const p = actx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }, rej); });
+  const rate = 16000, len = Math.max(1, Math.ceil(buf.duration * rate));
+  const off = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, len, rate);
+  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
+  const out = await off.startRendering(), ch = out.getChannelData(0), pcm = new Int16Array(ch.length);
+  for (let i = 0; i < ch.length; i++) pcm[i] = Math.max(-1, Math.min(1, ch[i])) * 0x7fff;
+  const wav = await pcmToWav(new Uint8Array(pcm.buffer), rate).arrayBuffer(), bytes = new Uint8Array(wav);
+  let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return { b64: btoa(bin), dur: buf.duration };
+}
+async function pronCheck(target, wav) {
+  return ai(teacher(), [{ role: 'user', audio: wav.b64, text: `The audio is a Russian-speaking learner reading this ${langInfo().target} phrase aloud: "${target}".
+Listen carefully like a strict but kind pronunciation coach. Judge pronunciation (sounds, word stress, rhythm, intonation), not the accent itself: a light foreign accent is fine if every word is clear to a native.
+If the audio is silent or a different phrase, say so.
+JSON: {"heard":"what you actually heard","score":0-100,"feedback_ru":"1-2 short warm sentences in Russian","issues":[{"word":"word from the phrase","tip_ru":"what was wrong and how to fix it, very concrete (mouth, tongue, stress)"}] (0-3 items)}` }], { fast: true, temperature: 0.2, timeout: 40000 });
+}
+async function transcribe(wav) {
+  const r = await ai('Transcribe speech exactly. Answer with JSON only.', [{ role: 'user', audio: wav.b64, text: `Transcribe this audio. The speaker is learning ${langInfo().target} and may mix in Russian. Keep their mistakes, do not correct. JSON: {"text":""}` }], { fast: true, temperature: 0, timeout: 30000 });
+  return (r.text || '').trim();
+}
+/* Кнопка записи: первое нажатие начинает, второе заканчивает. Возвращает WAV или null */
+async function recToggle(btn, statusEl) {
+  if (rec) { btn.classList.remove('rec'); const blob = await recStop(); if (statusEl) statusEl.textContent = 'Слушаю запись…'; return toWav16(blob); }
+  await recStart(); btn.classList.add('rec'); if (statusEl) statusEl.textContent = 'Говори… нажми ещё раз, когда закончишь';
+  return null;
+}
+function pronHtml(r) {
+  const sc = Math.round(r.score || 0);
+  return `<div class="pron-res ${sc >= 80 ? 'ok' : sc >= 55 ? 'mid' : 'bad'}"><b>${sc >= 80 ? '✅' : sc >= 55 ? '🟡' : '🔴'} ${sc}/100</b> · <span class="muted">услышал: «${esc(r.heard || '')}»</span>
+    <div>${esc(r.feedback_ru || '')}</div>${(r.issues || []).map(i => `<div class="small">• <b>${esc(i.word)}</b>: ${esc(i.tip_ru)}</div>`).join('')}</div>`;
+}
 function listen() {
   return new Promise((resolve, reject) => {
     const R = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -358,7 +407,7 @@ async function ai(system, messages, opts = {}) {
       const think = /gemini-[3-9]/.test(model) ? { thinkingLevel: opts.fast ? 'minimal' : 'low' } : /2\.5-flash/.test(model) ? { thinkingBudget: 0 } : null;
       const body = cfg => JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
-        contents: messages.map(m => ({ role: m.role === 'model' ? 'model' : 'user', parts: [{ text: m.text }] })),
+        contents: messages.map(m => ({ role: m.role === 'model' ? 'model' : 'user', parts: m.audio ? [{ inlineData: { mimeType: 'audio/wav', data: m.audio } }, { text: m.text }] : [{ text: m.text }] })),
         generationConfig: cfg,
       });
       const url = `${GEMINI}/models/${model}:generateContent`, hd = Object.assign({ 'Content-Type': 'application/json' }, keyHeaders(s.key));
@@ -860,8 +909,8 @@ function renderExercise() {
   } else if (ex.type === 'speak') {
     body = `<div class="q-title">Скажи вслух</div>
       <div class="prompt-row">${mascot('happy', 64)}<div class="bubble"><span onclick="A.say(${attr(ex.answer)})" style="cursor:pointer">🔊 <b>${esc(ex.answer)}</b></span><div class="small muted">${esc(ex.ru || '')}</div></div></div>
-      ${canListen() ? `<button class="mic" id="mic" onclick="A.speakEx()">🎤</button><p class="center small muted" id="heard">Нажми и прочитай фразу</p>` : `<p class="center muted">Микрофон в этом браузере недоступен. Прочитай фразу вслух сам и нажми «Проверить».</p>`}`;
-    canCheck = !canListen();
+      ${canMic() ? `<button class="mic" id="mic" onclick="A.speakEx()">🎤</button><p class="center small muted" id="heard">Нажми и прочитай фразу</p>` : `<p class="center muted">Микрофон в этом браузере недоступен. Прочитай фразу вслух сам и нажми «Проверить».</p>`}`;
+    canCheck = !canMic();
   } else if (ex.type === 'match') {
     body = `<div class="q-title">Найди пары</div><div class="match">
       <div>${ex.left.map(x => `<button class="tile" data-side="L" data-i="${x.i}" onclick="A.match('L',${x.i},this)">${esc(x.t)}</button>`).join('<div style="height:10px"></div>')}</div>
@@ -911,6 +960,18 @@ A.match = (side, i, el) => {
 };
 A.speakEx = async () => {
   const d = view.data, ex = d.lesson.exercises[d.i], b = $('#mic');
+  if (canRecord()) {
+    try {
+      const wav = await recToggle(b, $('#heard')); if (!wav) return;
+      if (wav.dur < 0.4) { $('#heard').textContent = 'Запись слишком короткая, попробуй ещё раз'; return; }
+      b.disabled = true;
+      const r = await pronCheck(ex.answer, wav); b.disabled = false;
+      d.speech = { t: r.heard || '', score: (r.score || 0) / 100, fb: [r.feedback_ru, ...(r.issues || []).map(i => `${i.word}: ${i.tip_ru}`)].filter(Boolean).join('\n') };
+      $('#heard').innerHTML = pronHtml(r) + '<div class="small muted" style="margin-top:6px">Можно записать ещё раз или нажать «Проверить»</div>';
+      $('#check').disabled = false;
+    } catch (e) { b.disabled = false; b.classList.remove('rec'); rec = null; $('#heard').textContent = /NotAllowed|Permission/i.test(e.name + e.message) ? 'Разреши доступ к микрофону в настройках Safari или нажми «Не могу говорить»' : 'Не получилось: ' + (e.message || e); }
+    return;
+  }
   b.classList.add('rec'); $('#heard').textContent = 'Слушаю…';
   try {
     const t = await listen();
@@ -939,7 +1000,7 @@ A.check = async () => {
   }
   if (ex.type === 'speak') {
     const sc = d.speech ? d.speech.score : 1;
-    return result(sc >= 0.7, ex.answer, sc >= 0.7 ? (d.speech ? 'Произношение распознано 👍' : '') : 'Попробуй медленнее и чётче. Нажми 🔊, послушай и повтори.', null);
+    return result(sc >= 0.7, ex.answer, d.speech && d.speech.fb ? d.speech.fb : sc >= 0.7 ? (d.speech ? 'Произношение распознано 👍' : '') : 'Попробуй медленнее и чётче. Нажми 🔊, послушай и повтори.', null);
   }
   if (ex.type === 'translate') {
     const val = ($('#ans').value || '').trim(); if (!val) return;
@@ -1238,7 +1299,7 @@ function drawTalk() {
     ${!d.busy && last?.sugg?.length ? `<div class="row wrap">${last.sugg.map(s => `<button class="btn sm ghost" onclick="A.useSugg(${attr(s)})">💡 ${esc(s)}</button>`).join('')}</div>` : ''}
     ${d.error ? errorCard(d.error, 'A.retryTalk()') : ''}
     <div class="composer">
-      ${canListen() ? `<button class="btn ghost" onclick="A.mic()" id="micb">🎤</button>` : ''}
+      ${canMic() ? `<button class="btn ghost" onclick="A.mic()" id="micb">🎤</button>` : ''}
       <textarea id="say" placeholder="Ответь на ${langInfo().prep}…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();A.send()}"></textarea>
       <button class="btn" onclick="A.send()" ${d.busy ? 'disabled' : ''}>➤</button>
     </div>`);
@@ -1246,7 +1307,15 @@ function drawTalk() {
 }
 A.useSugg = s => { $('#say').value = s; $('#say').focus(); };
 A.mic = async () => {
-  const b = $('#micb'); b.textContent = '⏺'; b.classList.add('bad');
+  const b = $('#micb');
+  if (canRecord()) {
+    try {
+      if (!rec) { await recStart(30000); b.textContent = '⏹'; b.classList.add('bad'); $('#say').placeholder = 'Говори… нажми ⏹, когда закончишь'; return; }
+      b.textContent = '…'; b.classList.remove('bad'); const blob = await recStop(); const wav = await toWav16(blob);
+      const t = await transcribe(wav); if (t) $('#say').value = ($('#say').value + ' ' + t).trim();
+    } catch (e) { rec = null; toast('Микрофон недоступен. Используй диктовку на клавиатуре 🎤'); }
+    b.textContent = '🎤'; b.classList.remove('bad'); $('#say').placeholder = `Ответь на ${langInfo().prep}…`; return;
+  } b.textContent = '⏺'; b.classList.add('bad');
   try { const t = await listen(); if (t) { $('#say').value = ($('#say').value + ' ' + t).trim(); } }
   catch { toast('Микрофон недоступен. Используй диктовку на клавиатуре 🎤'); }
   b.textContent = '🎤'; b.classList.remove('bad');
@@ -1761,13 +1830,23 @@ JSON: {"title_ru":"","rule_ru":"the core rule, 3-5 sentences","how_ru":"step-by-
     <div class="card"><h3>🔊 Послушай</h3>${(t.examples || []).map(e => `<div class="list-item"><div><b>${esc(e.t)}</b> <span class="muted small">${esc(e.ipa || '')}</span><div class="small muted">${esc(e.ru)}</div></div><div class="row"><button class="icon-btn" onclick="${sp(e.t)}">🔊</button><button class="icon-btn" onclick="${sp(e.t, 1)}">🐢</button></div></div>`).join('')}</div>
     ${(t.pairs || []).length ? `<div class="card"><h3>👂 Услышь разницу</h3><div class="row wrap">${t.pairs.map(pr => `<button class="btn sm ghost" onclick="${sp(pr[0])}">${esc(pr[0])}</button><span class="muted">vs</span><button class="btn sm ghost" onclick="${sp(pr[1])}">${esc(pr[1])}</button><span style="width:100%"></span>`).join('')}</div></div>` : ''}
     ${(t.real_speech || []).length ? `<div class="card"><h3>⚡ Как это звучит в живой речи</h3>${t.real_speech.map(r => `<div class="list-item"><div><span class="small muted">Медленно:</span> ${esc(r.slow)}<br><span class="small muted">Быстро:</span> <b>${esc(r.fast)}</b><div class="small muted">${esc(r.note_ru)}</div></div><button class="icon-btn" onclick="${sp(r.slow)}">🔊</button></div>`).join('')}</div>` : ''}
-    <div class="card"><h3>🎤 Скажи вслух</h3>${(t.practice || []).map((x, j) => `<div class="list-item"><div class="grow"><b>${esc(x)}</b><div class="small muted" id="pr${j}"></div></div><div class="row"><button class="icon-btn" onclick="${sp(x)}">🔊</button>${canListen() ? `<button class="icon-btn" onclick="A.pronTry(${j})">🎤</button>` : ''}</div></div>`).join('')}
+    <div class="card"><h3>🎤 Скажи вслух</h3>${(t.practice || []).map((x, j) => `<div class="list-item"><div class="grow"><b>${esc(x)}</b><div class="small muted" id="pr${j}"></div></div><div class="row"><button class="icon-btn" onclick="${sp(x)}">🔊</button>${canMic() ? `<button class="icon-btn" id="prb${j}" onclick="A.pronTry(${j})">🎤</button>` : ''}</div></div>`).join('')}
       ${t.twister ? `<p style="margin-top:12px">🌀 Скороговорка: <b onclick="${sp(t.twister)}" style="cursor:pointer">${esc(t.twister)}</b></p>` : ''}</div>`);
   window.__say = say;
 }
 A.slowById = id => A.slow(window.__say[id]);
 A.pronTry = async j => {
-  const want = window.__pron[j], el = $('#pr' + j); el.textContent = 'Слушаю…';
+  const want = window.__pron[j], el = $('#pr' + j);
+  if (canRecord()) {
+    const b = $('#prb' + j);
+    try {
+      const wav = await recToggle(b, el); if (!wav) return;
+      const r = await pronCheck(want, wav); el.innerHTML = pronHtml(r);
+      if ((r.score || 0) >= 80) { sfx('ok'); addXP(2); } else sfx('no');
+    } catch (e) { rec = null; b.classList.remove('rec'); el.textContent = 'Микрофон недоступен'; }
+    return;
+  }
+  el.textContent = 'Слушаю…';
   try {
     const t = await listen(); if (!t) { el.textContent = 'Не расслышал, ещё раз'; return; }
     const w = tokens(deaccent(want.toLowerCase())), got = new Set(tokens(deaccent(t.toLowerCase())));

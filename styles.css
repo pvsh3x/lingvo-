@@ -295,3 +295,7 @@ button,a,.opt,.tile{touch-action:manipulation}
 .soft-note{background:color-mix(in srgb,var(--lang) 9%,var(--card));border-color:color-mix(in srgb,var(--lang) 30%,var(--line));font-size:15px}
 .task.rescue{border-color:#ff8a00;background:color-mix(in srgb,#ff8a00 8%,var(--card))}
 .task.resume{border-color:var(--lang)}
+.icon-btn.rec{background:var(--bad);color:#fff;animation:pulse2 1s infinite}
+.pron-res{margin-top:6px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--lang) 8%,var(--card));text-align:left;font-size:15px;line-height:1.45}
+.pron-res.ok{background:color-mix(in srgb,var(--good,#22c55e) 12%,var(--card))}
+.pron-res.bad{background:color-mix(in srgb,var(--bad,#ef4444) 10%,var(--card))}
