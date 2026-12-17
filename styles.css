@@ -251,3 +251,7 @@ details.admin>summary::after{content:" ▾";color:var(--muted)}
 details.admin .card{margin:12px 0;border-width:2px}
 
 :root[data-theme=dark] body.sweet .node.locked,body.sweet .node.locked{filter:grayscale(.4)}
+
+.greet{display:flex;align-items:flex-end;gap:8px;margin:6px 0 0}
+.greet .bubble{font-size:15px;padding:10px 12px;flex:1}
+.greet .bubble::before{top:auto;bottom:14px}

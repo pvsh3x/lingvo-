@@ -324,6 +324,33 @@ function mascot(mood = 'happy', size = 80, cls = '') {
 }
 const CHEERS = ['Отлично!', 'Супер!', 'Так держать!', 'Точно!', 'Великолепно!', 'Браво!', 'Идеально!'];
 const CHEERS_S = ['Умничка! ✨', 'Чудесно! 💖', 'Ты солнышко! ☀️', 'Восторг! 🌸', 'Прелесть! 💕'];
+/* Голос маскота. Для розового стиля: тёплая поддержка и нежные обращения, но в меру */
+const PET = ['солнышко', 'зайка', 'милая', 'умничка', 'котёнок'];
+const withPet = (t, p = 0.35) => Math.random() < p ? t.replace(/([!.?]?)(\s*[\p{Extended_Pictographic}\u200d\ufe0f]*)$/u, (m, q, e) => `, ${pick(PET)}${q || '!'}${e}`) : t;
+const VOICE = {
+  sweet: {
+    ok: ['Да! Именно так', 'Умница, всё верно', 'Ты так хорошо справляешься', 'Красиво ответила', 'Я горжусь тобой', 'Вот это да, идеально'],
+    combo: ['Ты сегодня в ударе! 🔥', 'Серия! Ничто тебя не остановит', 'Так держать, у тебя отлично получается'],
+    no: ['Ничего страшного, это совсем рядом', 'Ошибки — это нормально, так мы и учимся', 'Почти получилось! Запомним вместе', 'Не переживай, в следующий раз точно получится', 'Ты молодец, что пробуешь'],
+    skip: ['Хорошо, вернёмся к этому позже 💕'],
+  },
+  classic: {
+    ok: ['Отлично!', 'Точно!', 'Чисто сделано', 'Верно!', 'Так держать!'],
+    combo: ['Серия! 🔥', 'Ты в ударе!'],
+    no: ['Почти! Запомним', 'Ошибка — это опыт', 'Бывает. Дальше будет легче'],
+    skip: ['Пропустим пока'],
+  },
+};
+function voice(kind) { const v = VOICE[sweet() ? 'sweet' : 'classic']; const t = pick(v[kind]); return sweet() && kind !== 'skip' ? withPet(t, kind === 'no' ? 0.3 : 0.35) : t; }
+function homeGreeting() {
+  const p = me(), h = new Date().getHours(), xp = dayXP(p, todayKey()), st = streak(p);
+  if (!sweet()) return xp >= p.goal ? 'Цель на сегодня выполнена. Можно ещё чуть-чуть 😉' : st > 1 ? `${st} дней подряд! Не прерывай серию` : 'Начнём? Один урок — 7 минут';
+  if (xp >= p.goal) return withPet('Ты сегодня всё сделала, я тобой очень горжусь 💖', 0.6);
+  if (st > 1) return withPet(`Уже ${st} дня подряд! Ты такая молодец`, 0.5);
+  if (h < 12) return withPet('Доброе утро! Небольшой урок за чашкой кофе? ☕', 0.5);
+  if (h >= 21) return withPet('Привет! Совсем чуть-чуть перед сном, и можно отдыхать 🌙', 0.5);
+  return withPet('Привет! Я так рада тебя видеть. Позанимаемся вместе? 🌸', 0.5);
+}
 const OOPS = ['Почти!', 'Не совсем', 'Ошибка — это опыт', 'Запомним!'];
 const pick = a => a[Math.random() * a.length | 0];
 
@@ -407,6 +434,7 @@ function renderHome() {
   const offs = [0, 62, 88, 62, 0, -62, -88, -62];
   let html = topbar();
   if (!aiReady()) html += `<a class="card task" href="#help" style="border-color:var(--warn)"><div class="ico">🔑</div><div><b>Подключи ИИ</b><div class="small muted">2 минуты, бесплатно. Без него работают только карточки.</div></div></a>`;
+  html += `<div class="greet">${mascot('talk', 54)}<div class="bubble">${esc(homeGreeting())}</div></div>`;
   us.forEach((u, ui) => {
     const first = ui * NODES.length, unitDone = cur >= first + NODES.length, locked = cur < first;
     html += `<div class="unit ${unitDone ? 'done' : locked ? 'locked' : ''}"><small>Юнит ${ui + 1} · ${s.level}</small><b>${u[4]} ${esc(u[0])}</b><div class="g">📐 ${esc(me().lang === 'es' ? u[3] : u[2])}</div><button class="unit-theory" onclick="A.theory(${ui})">📖 Теория</button></div><div class="path">`;
@@ -706,10 +734,11 @@ function result(ok, right, explain, mistake, neutral) {
   else { d.combo = 0; if (mistake) d.mistakes.push(mistake); d.lesson.exercises.push(Object.assign({}, d.lesson.exercises[d.i], { retry: true })); }
   if (ok) sfx(d.combo > 0 && d.combo % 5 === 0 ? 'combo' : 'ok'); else if (ok === false && !neutral) sfx('no');
   const cls = ok === null ? '' : ok || neutral ? 'ok' : 'no';
-  const head = ok === null ? '⏭ Пропустим пока' : ok ? `✅ ${pick(sweet() ? CHEERS_S : CHEERS)}${d.combo >= 3 ? ` · 🔥 ${d.combo} подряд` : ''}` : neutral ? '🙂 Готово' : `❌ ${pick(OOPS)}`;
+  const head = ok === null ? voice('skip') : ok ? `${d.combo >= 3 && d.combo % 3 === 0 ? voice('combo') : voice('ok')}` : neutral ? 'Все пары найдены' : voice('no');
+  const mood = ok === null ? 'happy' : ok ? (d.combo >= 3 ? 'wow' : 'happy') : neutral ? 'happy' : 'sad';
   window.__say = [right];
   $('#foot').className = 'footer slide-up ' + cls;
-  $('#foot').innerHTML = `<div class="inner"><h3>${head}</h3>
+  $('#foot').innerHTML = `<div class="inner"><div class="row" style="align-items:center;gap:10px;margin-bottom:6px">${mascot(sweet() && ok === false ? 'happy' : mood, 46)}<h3 style="margin:0">${esc(head)}</h3></div>
     ${right && (ok === false || explain) ? `<div class="ans">${ok === false ? 'Правильно: ' : ''}${esc(right)} <button class="icon-btn" onclick="A.sayById(0)">🔊</button></div>` : ''}
     ${explain ? `<div class="exp">${esc(explain)}</div>` : ''}
     <button class="btn block ${ok === false && !neutral ? 'bad' : ok ? 'good' : ''}" onclick="A.nextEx()">Продолжить</button></div>`;
@@ -735,11 +764,19 @@ function finishLesson() {
   sfx('done'); confetti();
   renderLesson();
 }
+function doneLine(acc) {
+  if (!sweet()) return acc >= 90 ? 'Почти без ошибок, мощно!' : acc >= 70 ? 'Хороший результат. Ошибки уже в повторении.' : 'Тяжёлый урок, но ты его прошёл. Это и есть прогресс.';
+  const name = me().name;
+  if (acc >= 90) return withPet(`${name}, это было великолепно! Я тобой горжусь 💖`, 0.5);
+  if (acc >= 70) return withPet('Ты отлично поработала! Ошибки я сохранила, повторим их вместе', 0.5);
+  return withPet('Этот урок был непростым, а ты всё равно дошла до конца. Это правда здорово 🌸', 0.5);
+}
 function renderDone() {
   const d = view.data;
   setView(`
     <div class="center" style="margin-top:30px">${mascot('wow', 130, 'bounce')}</div>
     <h1 class="center" style="color:var(--gold-d)">${d.boss ? 'Юнит покорён! 👑' : d.practice ? 'Тренировка завершена! ⚡' : 'Урок пройден!'}</h1>
+    <p class="center">${esc(doneLine(d.acc))}</p>
     <div class="result-stats">
       <div style="border-color:var(--gold)"><small style="background:var(--gold)">Очки</small><b>⚡ ${d.xp}</b></div>
       <div style="border-color:var(--good)"><small style="background:var(--good)">Точность</small><b>🎯 ${d.acc}%</b></div>
