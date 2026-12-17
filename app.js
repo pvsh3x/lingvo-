@@ -1037,6 +1037,7 @@ function renderSettings() {
         <p class="small muted">Подойдёт OpenRouter, Groq, OpenAI, DeepSeek и любой сервис с OpenAI-совместимым API.</p>`}
       <button class="btn block" style="margin-top:12px" onclick="A.saveKey()">Сохранить и проверить</button>
       <p id="keyres" class="small"></p>
+      ${st.provider === 'gemini' && st.key ? `<button class="btn ghost block sm" onclick="A.diag()">🩺 Диагностика связи с Google</button><pre id="diag" class="small" style="white-space:pre-wrap;margin:8px 0 0"></pre>` : ''}
     </div>
     <div class="card"><b>👥 Профили на этом телефоне</b>
       ${DB.profiles.map(x => `<div class="list-item"><span>${x.avatar} ${esc(x.name)} ${x.id === p.id ? '<span class="pill">сейчас</span>' : ''}</span>${x.id !== p.id ? `<button class="btn sm ghost" onclick="A.switchProfile('${x.id}')">Переключиться</button>` : ''}</div>`).join('')}
@@ -1048,6 +1049,21 @@ function renderSettings() {
 }
 A.setP = (k, v) => { me()[k] = v; save(); };
 A.setLvl = (l, v) => { me().langs[l].level = v; save(); toast('Уровень: ' + v); };
+/* Проверка запросов разного размера: помогает найти проблемы VPN (MTU) и блокировки DNS */
+A.diag = async () => {
+  const out = $('#diag'), st = DB.settings, log = t => { out.textContent += t + '\n'; };
+  out.textContent = '';
+  if (!st.model) { try { await pickGeminiModel(); } catch (e) { return log('❌ Список моделей: ' + e.message); } }
+  log('Модель: ' + st.model);
+  for (const kb of [0.3, 2, 6, 20]) {
+    const t0 = Date.now();
+    try {
+      const r = await tfetch(`${GEMINI}/models/${st.model}:countTokens`, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, keyHeaders(st.key)), body: JSON.stringify({ contents: [{ parts: [{ text: 'Привет hola '.repeat(Math.round(kb * 1024 / 18)) }] }] }) }, 20000);
+      log(`${r.ok ? '✅' : '⚠️ HTTP ' + r.status} запрос ${kb} КБ · ${Date.now() - t0} мс`);
+    } catch (e) { log(`❌ запрос ${kb} КБ: ${e.message.replace('NETWORK: ', '')} · ${Date.now() - t0} мс`); }
+  }
+  log('\nЕсли маленькие запросы проходят, а большие падают, скорее всего дело в MTU у VPN-туннеля.');
+};
 A.setStyle = v => { me().style = v; save(); route(); toast(v === 'sweet' ? 'Привет! Я зайка Моти 🌸' : 'Привет! Я лисёнок Лео 🦊'); };
 A.setTheme = t => { DB.settings.theme = t; save(); applyTheme(); renderSettings(); };
 A.setMute = m => { DB.settings.mute = m; save(); };
