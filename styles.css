@@ -285,3 +285,13 @@ button,a,.opt,.tile{touch-action:manipulation}
 .wb-ex{display:flex;flex-direction:column;gap:6px;margin-top:10px}
 .wb-exb{display:flex;gap:10px;align-items:flex-start;text-align:left;width:100%;padding:10px 12px;border-radius:12px;border:0;background:color-mix(in srgb,var(--lang) 7%,var(--card));color:var(--ink);font:inherit;cursor:pointer;touch-action:manipulation}
 .wb-exb:active{transform:scale(.98)}
+/* Цель дня, серия */
+.chip .frz{font-size:13px;margin-left:4px;color:#38bdf8}
+.quests .quest{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:2px solid var(--line)}
+.quests .quest:first-of-type{border-top:0;margin-top:6px}
+.quests .qc{width:24px;height:24px;border-radius:8px;border:2px solid var(--line2);display:grid;place-items:center;font-weight:900;font-size:14px;flex:none;color:#fff;transition:background .2s,border-color .2s}
+.quests .quest.ok .qc{background:var(--good,#22c55e);border-color:var(--good,#22c55e)}
+.quests .quest.ok .grow{color:var(--muted);text-decoration:line-through}
+.soft-note{background:color-mix(in srgb,var(--lang) 9%,var(--card));border-color:color-mix(in srgb,var(--lang) 30%,var(--line));font-size:15px}
+.task.rescue{border-color:#ff8a00;background:color-mix(in srgb,#ff8a00 8%,var(--card))}
+.task.resume{border-color:var(--lang)}

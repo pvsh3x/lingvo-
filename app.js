@@ -24,7 +24,14 @@ function freshDB() {
 let DB;
 try { DB = Object.assign(freshDB(), JSON.parse(localStorage.getItem(STORE) || '{}')); } catch { DB = freshDB(); }
 DB.settings = Object.assign(freshDB().settings, DB.settings || {});
-function save() { localStorage.setItem(STORE, JSON.stringify(DB)); }
+function save() {
+  const json = JSON.stringify(DB);
+  try { localStorage.setItem(STORE, json); return; } catch { }
+  // хранилище переполнено: чистим кэши (их можно перескачать), прогресс важнее
+  ['lingvo-prefetch2', 'lingvo-theory', 'lingvo-pron', 'lingvo-session'].forEach(k => { try { localStorage.removeItem(k); } catch { } });
+  try { localStorage.setItem(STORE, json); } catch { setTimeout(() => toast('⚠️ Память браузера заполнена, прогресс не сохранился. Сделай резервную копию в Профиле'), 0); }
+}
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch { } }
 
 function newLangState(level) { return { level, xp: 0, days: {}, cards: [], lessons: 0, chats: 0, writings: 0, topics: [] }; }
 function me() { return DB.profiles.find(p => p.id === DB.current); }
@@ -50,16 +57,54 @@ function spinner(text) { return `<div class="card center"><div class="spinner"><
 function addXP(n) {
   const p = me(), s = L(), k = todayKey();
   const before = dayXP(p, k);
-  s.xp += n; s.days[k] = (s.days[k] || 0) + n; save();
+  s.xp += n; s.days[k] = (s.days[k] || 0) + n;
+  if (before < 10 && dayXP(p, k) >= 10) { delete p.lostStreak; awardFreeze(p); }
+  save();
   const after = dayXP(p, k);
   if (before < p.goal && after >= p.goal) { setTimeout(() => { confetti(); toast('🎉 Дневная цель выполнена!'); }, 300); }
 }
 function dayXP(p, k) { return Object.values(p.langs).reduce((a, s) => a + (s.days[k] || 0), 0); }
+const dayOk = (p, k) => dayXP(p, k) >= 10 || (p.frozen || []).includes(k);
 function streak(p) {
   let n = 0, d = new Date();
-  if (dayXP(p, todayKey(d)) < 10) d = new Date(d - DAY); // сегодня ещё можно успеть
-  while (dayXP(p, todayKey(d)) >= 10) { n++; d = new Date(d - DAY); }
+  if (!dayOk(p, todayKey(d))) d = new Date(d - DAY); // сегодня ещё можно успеть
+  while (dayOk(p, todayKey(d))) { if (dayXP(p, todayKey(d)) >= 10) n++; d = new Date(d - DAY); }
   return n;
+}
+/* Заморозка: пропущенный день не обнуляет серию. 1 заморозка за каждые 7 дней подряд, максимум 2 */
+function applyFreezes(p) {
+  if (!p) return;
+  p.frozen = (p.frozen || []).filter(k => k > todayKey(new Date(Date.now() - 90 * DAY)));
+  const missed = []; let d = new Date(Date.now() - DAY);
+  while (!dayOk(p, todayKey(d)) && missed.length < 60) { missed.push(todayKey(d)); d = new Date(d - DAY); }
+  if (!missed.length || missed.length >= 60) return;
+  const before = (() => { let n = 0, x = new Date(d); while (dayOk(p, todayKey(x))) { if (dayXP(p, todayKey(x)) >= 10) n++; x = new Date(x - DAY); } return n; })();
+  if (!before) return;
+  if ((p.freezes || 0) >= missed.length) {
+    p.freezes -= missed.length; p.frozen.push(...missed); p.freezeNote = missed.length; save();
+  } else if (p.lostChecked !== todayKey()) { p.lostStreak = before; p.lostChecked = todayKey(); save(); }
+}
+function awardFreeze(p) {
+  const st = streak(p);
+  if (st > 0 && st % 7 === 0 && p.freezeAwardDay !== todayKey()) {
+    p.freezeAwardDay = todayKey();
+    if ((p.freezes || 0) < 2) { p.freezes = (p.freezes || 0) + 1; setTimeout(() => toast(`🧊 ${st} дней подряд! Ты получаешь заморозку серии`), 1200); }
+  }
+}
+/* Цель дня: три коротких задания */
+const QUEST_3 = [['talk', 'Поговори: 3 реплики', 3], ['words', 'Возьми 5 новых слов из базы', 5], ['talk', 'Поговори: 3 реплики', 3], ['words', 'Возьми 5 новых слов из базы', 5]];
+function quests(p) {
+  const k = todayKey();
+  if (!p.daily || p.daily.k !== k) p.daily = { k, cards: 0, lessons: 0, talk: 0, words: 0, bonus: false };
+  const third = QUEST_3[new Date().getDate() % QUEST_3.length];
+  return [['cards', 'Повтори 5 карточек', 5], ['lessons', 'Пройди урок или тренировку', 1], third].map(([key, t, need]) => ({ key, t, need, have: Math.min(need, p.daily[key] || 0) }));
+}
+function questTick(key, n = 1) {
+  const p = me(); if (!p) return;
+  const qs = quests(p); p.daily[key] = (p.daily[key] || 0) + n;
+  const done = quests(p).every(q => q.have >= q.need);
+  if (done && !p.daily.bonus) { p.daily.bonus = true; addXP(10); setTimeout(() => { confetti(); sfx('done'); toast(sweet() ? withPet('Все задания дня выполнены! +10 очков 💖', 0.6) : '🏅 Все задания дня выполнены! +10 очков'); }, 600); }
+  save();
 }
 
 /* ---------- Интервальное повторение (SM-2) ---------- */
@@ -487,6 +532,19 @@ const VOICE = {
   },
 };
 function voice(kind) { const v = VOICE[sweet() ? 'sweet' : 'classic']; const t = pick(v[kind]); return sweet() && kind !== 'skip' ? withPet(t, kind === 'no' ? 0.3 : 0.35) : t; }
+function homeBanners(p) {
+  let h = '';
+  const sess = sessionGet();
+  if (sess) h += `<a class="card task resume" onclick="A.resumeLesson()"><div class="ico">▶️</div><div class="grow"><b>Продолжить урок</b><div class="small muted">${esc(sess.title)} · задание ${sess.i + 1} из ${sess.n}</div></div></a>`;
+  if (p.freezeNote) { h += `<div class="card soft-note">🧊 Вчера ты пропустила день, но заморозка сохранила серию. Осталось заморозок: ${p.freezes || 0}</div>`.replace('пропустила', sweet() ? 'пропустила' : 'пропустил'); delete p.freezeNote; save(); }
+  else if (p.lostStreak && dayXP(p, todayKey()) < 10) h += `<div class="card soft-note">${sweet() ? withPet(`С возвращением! Серия в ${p.lostStreak} дн. прервалась, но это совсем не страшно. Начнём с коротких 2 минут? 🌸`, 0.7) : `С возвращением! Серия в ${p.lostStreak} дн. прервалась, ничего страшного. Начнём заново с коротких 2 минут.`}</div>`;
+  const st = streak(p), hr = new Date().getHours();
+  if (st > 0 && dayXP(p, todayKey()) < 10 && hr >= 17) h += `<a class="card task rescue" onclick="A.rescue()"><div class="ico">🔥</div><div class="grow"><b>Серия ${st} дн. ждёт тебя сегодня</b><div class="small muted">Спаси её за 2 минуты: короткая тренировка без ИИ</div></div><span>›</span></a>`;
+  const qs = quests(p), nDone = qs.filter(q => q.have >= q.need).length;
+  h += `<div class="card quests"><div class="row"><b class="grow">🎯 Цель дня</b><span class="small muted">${nDone}/3${p.daily.bonus ? ' · +10 ✓' : ' · бонус +10'}</span></div>
+    ${qs.map(q => `<div class="quest ${q.have >= q.need ? 'ok' : ''}"><span class="qc">${q.have >= q.need ? '✓' : ''}</span><span class="grow">${q.t}</span><span class="small muted">${q.have}/${q.need}</span></div>`).join('')}</div>`;
+  return h;
+}
 function homeGreeting() {
   const p = me(), h = new Date().getHours(), xp = dayXP(p, todayKey()), st = streak(p);
   if (!sweet()) return xp >= p.goal ? 'Цель на сегодня выполнена. Можно ещё чуть-чуть 😉' : st > 1 ? `${st} дней подряд! Не прерывай серию` : 'Начнём? Один урок — 7 минут';
@@ -524,6 +582,11 @@ function route() {
 }
 addEventListener('hashchange', route);
 const A = window.A = {}; // обработчики из разметки
+A.rescue = () => {
+  if (practiceReady()) return A.quick();
+  if (L().cards.length) { location.hash = '#review'; return; }
+  A.openNode(prog());
+};
 
 /* ---------- Приветствие / профиль ---------- */
 function renderWelcome() {
@@ -564,7 +627,7 @@ function topbar() {
   const p = me(), xp = dayXP(p, todayKey());
   return `<div class="topbar">
     <button class="chip flag" onclick="A.toggleLang()" title="Сменить язык">${langInfo().flag} <span class="small">${L().level}</span> ⇄</button>
-    <span class="chip fire" title="Дней подряд">🔥 ${streak(p)}</span>
+    <span class="chip fire" title="Дней подряд">🔥 ${streak(p)}${p.freezes ? `<span class="frz" title="Заморозки серии">🧊${p.freezes > 1 ? p.freezes : ''}</span>` : ''}</span>
     <span class="chip bolt" title="Очки сегодня">${ring(xp / p.goal * 100)} ${xp}</span>
   </div>`;
 }
@@ -580,6 +643,7 @@ function renderHome() {
   let html = topbar();
   if (!aiReady()) html += `<a class="card task" href="#help" style="border-color:var(--warn)"><div class="ico">🔑</div><div><b>Подключи ИИ</b><div class="small muted">2 минуты, бесплатно. Без него работают только карточки.</div></div></a>`;
   html += `<div class="greet">${mascot('talk', 54)}<div class="bubble">${esc(homeGreeting())}</div></div>`;
+  html += homeBanners(p);
   us.forEach((u, ui) => {
     const first = ui * NODES.length, unitDone = cur >= first + NODES.length, locked = cur < first;
     html += `<div class="unit ${unitDone ? 'done' : locked ? 'locked' : ''}"><small>Юнит ${ui + 1} · ${s.level}</small><b>${u[4]} ${esc(u[0])}</b><div class="g">📐 ${esc(me().lang === 'es' ? u[3] : u[2])}</div><button class="unit-theory" onclick="A.theory(${ui})">📖 Теория</button></div><div class="path">`;
@@ -647,7 +711,9 @@ function completeNode() {
 
 /* ---------- Урок ---------- */
 function renderLesson() {
-  if (view.name !== 'lesson' || !view.data.lesson) { view.name = 'lesson'; view.data = {}; loadLesson(); return; }
+  if (view.resuming && view.data.lesson) { view.resuming = false; view.name = 'lesson'; }
+  else if (view.name !== 'lesson' || !view.data.lesson) { view.name = 'lesson'; view.data = {}; loadLesson(); return; }
+  sessionSave();
   const d = view.data;
   if (d.step === 'intro') return renderIntro();
   if (d.step === 'ex') return renderExercise();
@@ -669,11 +735,25 @@ function prefetchLesson(idx) {
   if (!aiReady() || idx >= units().length * NODES.length) return;
   const n = nodeInfo(idx); if (n.kind === 'talk' || (n.kind === 'practice' && practiceReady())) return prefetchLesson(idx + 1);
   const k = prefKey(idx); if (prefStore()[k] || pending[k]) return;
-  pending[k] = fetchLesson(n).then(ls => { const st = prefStore(); st[k] = ls; localStorage.setItem(PREF_KEY, JSON.stringify(st)); return ls; }).finally(() => setTimeout(() => delete pending[k], 0));
+  pending[k] = fetchLesson(n).then(ls => { const st = prefStore(); st[k] = ls; lsSet(PREF_KEY, JSON.stringify(st)); return ls; }).finally(() => setTimeout(() => delete pending[k], 0));
   pending[k].catch(() => { });
 }
-function takePrefetched(idx) { const st = prefStore(), k = prefKey(idx), ls = st[k]; if (ls) { delete st[k]; localStorage.setItem(PREF_KEY, JSON.stringify(st)); } return ls; }
+function takePrefetched(idx) { const st = prefStore(), k = prefKey(idx), ls = st[k]; if (ls) { delete st[k]; lsSet(PREF_KEY, JSON.stringify(st)); } return ls; }
+const SESS_KEY = 'lingvo-session';
+function sessionSave() {
+  const d = view.data; if (!d || !d.lesson || d.step === 'done') return;
+  const { matched, mSel, ...rest } = d;
+  lsSet(SESS_KEY, JSON.stringify({ pid: me().id, lang: me().lang, lvl: L().level, t: Date.now(), node: view.node, data: rest }));
+}
+function sessionClear() { try { localStorage.removeItem(SESS_KEY); } catch { } }
+function sessionGet() {
+  try { const o = JSON.parse(localStorage.getItem(SESS_KEY) || 'null'); if (o && o.pid === me().id && o.lang === me().lang && o.lvl === L().level && Date.now() - o.t < 3 * DAY) return { o, title: o.data.lesson.title_ru || o.data.lesson.topic || 'Урок', i: o.data.i || 0, n: o.data.lesson.exercises.length }; } catch { }
+  return null;
+}
+A.resumeLesson = () => { const s = sessionGet(); if (!s) return route(); view.node = s.o.node; view.data = s.o.data; view.name = 'lesson'; view.resuming = true; location.hash = '#lesson'; if (location.hash === '#lesson') renderLesson(); };
 async function loadLesson() {
+  const sv = sessionGet();
+  if (sv && (!view.node || (sv.o.node && sv.o.node.idx === view.node.idx)) && !view.quick) { view.node = sv.o.node; view.data = sv.o.data; view.name = 'lesson'; return renderLesson(); }
   const n = view.node || nodeInfo(prog());
   if (n.kind === 'practice' || view.quick) {
     view.quick = false;
@@ -789,7 +869,7 @@ function renderExercise() {
   }
   const skip = ex.type === 'speak' || ex.type === 'listen' ? `<button class="btn ghost" onclick="A.skipEx()" style="flex:0 0 auto">${ex.type === 'speak' ? 'Не могу говорить' : 'Не могу слушать'}</button>` : '';
   setView(`
-    <div class="lesson-top"><a href="#home" class="icon-btn" onclick="return confirm('Выйти? Прогресс урока пропадёт.')">✕</a><div class="bar grow"><i style="width:${d.i / n * 100}%"></i></div>${d.combo >= 3 ? `<span class="combo">🔥 ×${d.combo}</span>` : ''}</div>
+    <div class="lesson-top"><a href="#home" class="icon-btn" onclick="toast('Урок сохранён, продолжишь с этого места')">✕</a><div class="bar grow"><i style="width:${d.i / n * 100}%"></i></div>${d.combo >= 3 ? `<span class="combo">🔥 ×${d.combo}</span>` : ''}</div>
     ${d.boss ? '<p class="small" style="color:var(--gold-d);font-weight:800;margin:0">👑 ИСПЫТАНИЕ ЮНИТА</p>' : ''}
     <div class="slide-up">${body}</div>
     <div class="footer" id="foot"><div class="inner row">${skip}<button class="btn grow" id="check" onclick="A.check()" ${canCheck ? '' : 'disabled'}>Проверить</button></div></div>`);
@@ -877,12 +957,12 @@ function result(ok, right, explain, mistake, neutral) {
   const d = view.data; d.answered = true;
   if (ok === null) { d.combo = 0; }
   else if (ok) { d.correct++; d.combo++; d.best = Math.max(d.best, d.combo); }
-  else { d.combo = 0; if (mistake) d.mistakes.push(mistake); d.lesson.exercises.push(Object.assign({}, d.lesson.exercises[d.i], { retry: true })); }
+  else { const cur = d.lesson.exercises[d.i]; d.combo = 0; if (mistake && !cur.retry) d.mistakes.push(mistake); if (!cur.retry) d.lesson.exercises.push(Object.assign({}, cur, { retry: true })); }
   if (ok) sfx(d.combo > 0 && d.combo % 5 === 0 ? 'combo' : 'ok'); else if (ok === false && !neutral) sfx('no');
   const cls = ok === null ? '' : ok || neutral ? 'ok' : 'no';
   const head = ok === null ? voice('skip') : ok ? `${d.combo >= 3 && d.combo % 3 === 0 ? voice('combo') : voice('ok')}` : neutral ? 'Все пары найдены' : voice('no');
   const mood = ok === null ? 'happy' : ok ? (d.combo >= 3 ? 'wow' : 'happy') : neutral ? 'happy' : 'sad';
-  window.__say = [right];
+  window.__say = [right]; sessionSave();
   $('#foot').className = 'footer slide-up ' + cls;
   $('#foot').innerHTML = `<div class="inner"><div class="row" style="align-items:center;gap:10px;margin-bottom:6px">${mascot(sweet() && ok === false ? 'happy' : mood, 46)}<h3 style="margin:0">${esc(head)}</h3></div>
     ${right && (ok === false || explain) ? `<div class="ans">${ok === false ? 'Правильно: ' : ''}${esc(right)} <button class="icon-btn" onclick="A.sayById(0)">🔊</button></div>` : ''}
@@ -891,7 +971,7 @@ function result(ok, right, explain, mistake, neutral) {
   if (ok && right && view.data.lesson.exercises[d.i].type !== 'match') speak(right);
 }
 A.nextEx = () => {
-  const d = view.data; d.i++; d.speech = null; d.mErr = 0;
+  const d = view.data; d.i++; d.speech = null; d.mErr = 0; sessionSave();
   if (d.i < d.lesson.exercises.length) return renderExercise();
   finishLesson();
 };
@@ -905,7 +985,7 @@ function finishLesson() {
   d.xp = (d.boss ? 30 : d.practice ? 10 : 15) + Math.floor(d.best / 3) * 2 + (d.acc === 100 ? 5 : 0);
   d.mins = Math.max(1, Math.round((Date.now() - d.t0) / 60000));
   if (!d.practice) { s.lessons++; s.lastLesson = todayKey(); s.topics.push(d.lesson.topic || d.lesson.title_ru); s.topics = s.topics.slice(-30); }
-  d.added = added; d.step = 'done';
+  d.added = added; d.step = 'done'; sessionClear(); questTick('lessons');
   completeNode(); addXP(d.xp); save();
   sfx('done'); confetti();
   renderLesson();
@@ -996,7 +1076,7 @@ A.flip = () => {
 };
 A.grade = g => {
   const d = view.data, id = d.queue.shift(), card = L().cards.find(c => c.id === id); if (!card) return renderReview();
-  grade(card, g); if (g === 0) d.queue.push(card.id);
+  grade(card, g); if (g === 0) d.queue.push(card.id); else questTick('cards');
   d.done++; d.shown = false; addXP(2); save(); renderReview();
 };
 
@@ -1090,7 +1170,7 @@ async function renderWordTopic(lvl, ti) {
     <button class="btn ghost block" id="wbMore" onclick="A.wbMore()">➕ Ещё ${WB_SIZE} слов по теме</button>`;
   window.__say = say; setView(html);
 }
-function wbToCard(w) { return addCard({ front: w.w, back: w.tr, example: (w.ex || []).map(e => e.t).slice(0, 1).join(''), exs: w.ex || [] }); }
+function wbToCard(w) { const ok = addCard({ front: w.w, back: w.tr, example: (w.ex || []).map(e => e.t).slice(0, 1).join(''), exs: w.ex || [] }); if (ok) questTick('words'); return ok; }
 A.wbAdd = i => { const w = window.__wb.list[i]; if (wbToCard(w)) { save(); toast('Добавлено в карточки'); } renderWordTopic(window.__wb.lvl, window.__wb.ti); };
 A.wbAddAll = () => { let n = 0; window.__wb.list.forEach(w => { if (wbToCard(w)) n++; }); save(); toast(`Добавлено: ${n}`); renderWordTopic(window.__wb.lvl, window.__wb.ti); };
 A.wbLearn = () => {
@@ -1192,9 +1272,10 @@ Corrections and better are empty for your opening line.`;
       lastUser.fixes = (r.corrections || []).filter(f => f.wrong && f.right && norm(f.wrong) !== norm(f.right));
       lastUser.better = r.better && norm(r.better) !== norm(lastUser.text) ? r.better : '';
       d.fixes.push(...lastUser.fixes);
-      addXP(3);
+      lastUser.fixes.forEach(f => { if (addCard({ type: 'fix', front: f.wrong, back: f.right, example: f.explain_ru })) d.added = (d.added || 0) + 1; });
+      addXP(3); questTick('talk');
     }
-    (r.new_words || []).forEach(w => w.word && d.words.push(w));
+    (r.new_words || []).forEach(w => { if (w.word && w.translation && addCard({ front: w.word, back: w.translation })) d.added = (d.added || 0) + 1; });
     d.msgs.push({ role: 'model', text: r.reply, ru: r.reply_ru, sugg: r.suggestions || [] });
     d.busy = false; drawTalk(); speak(r.reply);
   } catch (e) { d.busy = false; d.error = e; drawTalk(); }
@@ -1211,7 +1292,7 @@ JSON: {"overall":"overall band/score as a short string","criteria":[{"name":"","
     } catch (e) { d.examResult = { overall: '—', criteria: [], summary_ru: 'Не удалось получить оценку: ' + e.message, tips_ru: [] }; }
   }
   const userTurns = d.msgs.filter(m => m.role === 'user').length;
-  let added = 0;
+  let added = d.added || 0;
   d.fixes.forEach(f => { if (addCard({ type: 'fix', front: f.wrong, back: f.right, example: f.explain_ru })) added++; });
   d.words.forEach(w => { if (addCard({ front: w.word, back: w.translation })) added++; });
   if (userTurns) { s.chats++; addXP(5); }
@@ -1590,7 +1671,7 @@ A.saveKeyHelp = async () => {
 /* ---------- Теория к юниту ---------- */
 const THEORY_KEY = 'lingvo-theory';
 function cacheGet(store, k) { try { return JSON.parse(localStorage.getItem(store) || '{}')[k]; } catch { return null; } }
-function cacheSet(store, k, v) { let o = {}; try { o = JSON.parse(localStorage.getItem(store) || '{}'); } catch { } o[k] = v; localStorage.setItem(store, JSON.stringify(o)); }
+function cacheSet(store, k, v) { let o = {}; try { o = JSON.parse(localStorage.getItem(store) || '{}'); } catch { } o[k] = v; lsSet(store, JSON.stringify(o)); }
 A.theory = ui => { view.name = ''; location.hash = '#theory/' + ui; };
 const theoryJobs = {};
 function fetchTheory(ui) {
@@ -1720,5 +1801,7 @@ A.examWrite = id => { const w = EXAMS[me().lang].writing.find(x => x[0] === id);
 /* ---------- Старт ---------- */
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 applySetupFromHash();
+if (me()) applyFreezes(me());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && me()) { applyFreezes(me()); if ((location.hash || '#home') === '#home') route(); } });
 applyTheme(); matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 route();
