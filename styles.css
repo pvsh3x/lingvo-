@@ -267,3 +267,5 @@ button,a,.opt,.tile{touch-action:manipulation}
 .voice-item .vplay{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--lang) 16%,transparent);color:var(--lang);font-weight:800;flex:none}
 .voice-item.on .vplay{background:var(--lang);color:#fff}
 .voice-item .tag{font-size:11px;padding:2px 6px;border-radius:8px;background:color-mix(in srgb,var(--lang) 14%,transparent);color:var(--lang);font-weight:700;white-space:nowrap}
+.voice-item.loading .vplay{animation:vpulse .8s ease-in-out infinite}
+@keyframes vpulse{50%{transform:scale(.8);opacity:.6}}

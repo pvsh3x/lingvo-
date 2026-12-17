@@ -116,10 +116,102 @@ function pickVoice(lang) {
   const x = list.find(x => x.lc === code && x.v.localService) || list.find(x => x.lc === code) || list[0];
   return x && x.v;
 }
-function speak(text, lang, forceVoice, rate) {
+/* ---------- Живые голоса: нейросетевая озвучка Gemini (TTS) ---------- */
+const AI_VOICES = [
+  ['Aoede', 'f', 'лёгкий, воздушный'], ['Leda', 'f', 'молодой, звонкий'], ['Zephyr', 'f', 'яркий'], ['Sulafat', 'f', 'тёплый'], ['Vindemiatrix', 'f', 'нежный'], ['Achernar', 'f', 'мягкий'],
+  ['Callirrhoe', 'f', 'непринуждённый'], ['Despina', 'f', 'плавный'], ['Laomedeia', 'f', 'весёлый'], ['Autonoe', 'f', 'бодрый'], ['Erinome', 'f', 'чёткий'], ['Kore', 'f', 'уверенный'], ['Gacrux', 'f', 'зрелый'], ['Pulcherrima', 'f', 'энергичный'],
+  ['Puck', 'm', 'жизнерадостный'], ['Achird', 'm', 'дружелюбный'], ['Zubenelgenubi', 'm', 'разговорный'], ['Umbriel', 'm', 'спокойный'], ['Algieba', 'm', 'бархатный'], ['Charon', 'm', 'как диктор'], ['Iapetus', 'm', 'чёткий'],
+  ['Sadachbia', 'm', 'живой'], ['Fenrir', 'm', 'эмоциональный'], ['Orus', 'm', 'твёрдый'], ['Schedar', 'm', 'ровный'], ['Enceladus', 'm', 'с придыханием'], ['Algenib', 'm', 'с хрипотцой'], ['Alnilam', 'm', 'решительный'], ['Rasalgethi', 'm', 'серьёзный'], ['Sadaltager', 'm', 'как лектор']];
+const TTS_ACCENTS = { en: [['en-US', '🇺🇸 Американский'], ['en-GB', '🇬🇧 Британский']], es: [['es-ES', '🇪🇸 Испания'], ['es-MX', '🇲🇽 Мексика']] };
+function ttsCfg(lang) { return Object.assign({ voice: lang === 'es' ? 'Leda' : 'Aoede', accent: LANGS[lang].tts }, ((DB.settings.tts || {})[lang]) || {}); }
+function ttsOn() { const s = DB.settings; return s.provider === 'gemini' && !!s.key && (s.tts || {}).mode !== 'system'; }
+const ttsMem = new Map(); let ttsBlockedUntil = 0, ttsWarned = 0, speakSeq = 0;
+const player = new Audio(); player.preload = 'auto';
+const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+function strHash(t) { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return h.toString(36) + t.length; }
+function pcmToWav(bytes, rate) {
+  const h = new DataView(new ArrayBuffer(44)), w = (o, str) => [...str].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); h.setUint32(4, 36 + bytes.length, true); w(8, 'WAVE'); w(12, 'fmt '); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true);
+  h.setUint32(24, rate, true); h.setUint32(28, rate * 2, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); w(36, 'data'); h.setUint32(40, bytes.length, true);
+  return new Blob([h.buffer, bytes], { type: 'audio/wav' });
+}
+async function ttsModels() {
+  const s = DB.settings;
+  if (s.ttsModels && s.ttsModels.length && s.ttsModelsAt > Date.now() - 7 * 864e5) return s.ttsModels;
+  const r = await tfetch(`${GEMINI}/models?pageSize=200`, { headers: keyHeaders(s.key) }, 15000);
+  if (!r.ok) throw new Error(await errText(r));
+  const names = ((await r.json()).models || []).map(m => m.name.replace('models/', '')).filter(n => /tts/.test(n));
+  const sc = n => parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]) * 10 + (/flash/.test(n) ? 50 : 0) - (/lite/.test(n) ? 20 : 0) - (/pro/.test(n) ? 40 : 0) - (/preview/.test(n) ? 3 : 0);
+  s.ttsModels = names.sort((a, b) => sc(b) - sc(a)); s.ttsModelsAt = Date.now(); save();
+  if (!s.ttsModels.length) throw new Error('NO_TTS');
+  return s.ttsModels;
+}
+async function ttsAudio(text, lang, cfg) {
+  const c = cfg || ttsCfg(lang), id = `${c.voice}|${c.accent}|${text}`;
+  if (ttsMem.has(id)) return ttsMem.get(id);
+  const url = 'https://tts.lingvo.local/' + strHash(id);
+  let cache; try { cache = await caches.open('lingvo-tts'); const hit = await cache.match(url); if (hit) { const b = await hit.blob(); ttsMem.set(id, b); return b; } } catch { }
+  if (Date.now() < ttsBlockedUntil) throw new Error('QUOTA');
+  let last;
+  for (const m of await ttsModels()) {
+    for (const withLang of [true, false]) {
+      const speechConfig = { voiceConfig: { prebuiltVoiceConfig: { voiceName: c.voice } } };
+      if (withLang) speechConfig.languageCode = c.accent;
+      const r = await tfetch(`${GEMINI}/models/${m}:generateContent`, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, keyHeaders(DB.settings.key)),
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig } }) }, 25000);
+      if (r.ok) {
+        const j = await r.json(), part = (j.candidates?.[0]?.content?.parts || []).find(x => x.inlineData);
+        if (!part) { last = new Error('NO_AUDIO'); break; }
+        const bin = atob(part.inlineData.data), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const mime = part.inlineData.mimeType || '';
+        const blob = /wav/i.test(mime) || (bytes[0] === 82 && bytes[1] === 73) ? new Blob([bytes], { type: 'audio/wav' }) : pcmToWav(bytes, +((mime.match(/rate=(\d+)/) || [])[1] || 24000));
+        ttsMem.set(id, blob);
+        try { cache && await cache.put(url, new Response(blob, { headers: { 'Content-Type': 'audio/wav' } })); } catch { }
+        return blob;
+      }
+      const msg = await errText(r);
+      last = new Error((r.status === 429 ? 'QUOTA ' : '') + msg);
+      if (r.status === 400 && withLang && /language/i.test(msg)) continue; // код акцента не принят — пробуем без него
+      break; // 429/404/прочее — следующая модель
+    }
+  }
+  if (/QUOTA/.test(last && last.message)) ttsBlockedUntil = Date.now() + 10 * 60e3;
+  throw last || new Error('NO_TTS');
+}
+async function playBlob(blob, rate) {
+  player.pause();
+  if (player._url) URL.revokeObjectURL(player._url);
+  player._url = URL.createObjectURL(blob); player.src = player._url;
+  player.preservesPitch = player.webkitPreservesPitch = true;
+  player.defaultPlaybackRate = player.playbackRate = rate;
+  try { await player.play(); player.playbackRate = rate; }
+  catch (e) { // iOS не дал включить <audio> — играем через WebAudio
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)(); await actx.resume();
+    const buf = await actx.decodeAudioData(await blob.arrayBuffer()), src = actx.createBufferSource();
+    src.buffer = buf; src.playbackRate.value = rate; src.connect(actx.destination); src.start();
+  }
+}
+function stopSpeech() { speakSeq++; try { player.pause(); } catch { } try { if (speechSynthesis.speaking) speechSynthesis.cancel(); } catch { } }
+function speak(text, lang, forceVoice, rate, quick) {
   rate = rate || DB.settings.rate || 0.95;
-  if (!('speechSynthesis' in window) || !text) return;
-  const ss = window.speechSynthesis, code = LANGS[lang || me().lang].tts;
+  if (!text) return;
+  const L = lang || me().lang;
+  if (!forceVoice && !quick && ttsOn() && Date.now() >= ttsBlockedUntil) {
+    stopSpeech(); const seq = speakSeq;
+    ttsAudio(String(text), L).then(b => seq === speakSeq && playBlob(b, rate / 0.95)).catch(e => {
+      if (seq !== speakSeq) return;
+      if (Date.now() - ttsWarned > 10 * 60e3) { ttsWarned = Date.now(); toast(/QUOTA/.test(e.message) ? 'Живые голоса отдыхают: лимит Google на сегодня. Пока говорит голос iPhone' : 'Живой голос не загрузился, говорит голос iPhone'); }
+      speak(text, L, null, rate, true);
+    });
+    return;
+  }
+  sysSpeak(text, L, forceVoice, rate);
+}
+function sysSpeak(text, lang, forceVoice, rate) {
+  try { player.pause(); } catch { }
+  if (!('speechSynthesis' in window)) return;
+  const ss = window.speechSynthesis, code = LANGS[lang].tts;
   if (!voices.length) loadVoices();
   const make = () => {
     const u = new SpeechSynthesisUtterance(text);
@@ -142,6 +234,7 @@ function speak(text, lang, forceVoice, rate) {
 /* iOS разрешает звук только после первого касания: «разблокируем» озвучку тихой фразой */
 document.addEventListener('touchend', function unlock() {
   try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { }
+  try { player.src = SILENT_WAV; player.play().catch(() => { }); } catch { }
   try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch { }
   document.removeEventListener('touchend', unlock);
 }, { passive: true });
@@ -706,7 +799,7 @@ A.sel = j => {
 A.tile = j => {
   const d = view.data, ex = d.lesson.exercises[d.i]; if (d.answered) return;
   const pos = d.built.indexOf(j);
-  if (pos >= 0) d.built.splice(pos, 1); else { d.built.push(j); if (ex.type === 'build') speak(ex.pieces[j]); else sfx('tap'); }
+  if (pos >= 0) d.built.splice(pos, 1); else { d.built.push(j); if (ex.type === 'build') speak(ex.pieces[j], null, null, null, true); else sfx('tap'); }
   $('#line').innerHTML = d.built.map(k => `<button class="tile" onclick="A.tile(${k})">${esc(ex.pieces[k])}</button>`).join('');
   document.querySelectorAll('#bank .tile').forEach(b => b.classList.toggle('used', d.built.includes(+b.dataset.j)));
   $('#check').disabled = !d.built.length;
@@ -1187,12 +1280,14 @@ function renderSettings() {
       <button class="btn ghost block" style="margin-top:12px" onclick="A.say('${p.lang === 'es' ? '¡Hola! ¿Qué tal?' : 'Hello! How are you today?'}')">🔊 Проверить голос</button>
     </div>
     <div class="card"><b>🎙 Голос озвучки</b>
-      <p class="small muted">Нажми на голос, чтобы послушать и выбрать его.</p>
+      ${DB.settings.provider === 'gemini' && DB.settings.key ? `<div class="seg" style="margin-top:10px"><button class="${ttsOn() ? 'on' : ''}" onclick="A.ttsMode('ai')">✨ Живые голоса</button><button class="${ttsOn() ? '' : 'on'}" onclick="A.ttsMode('system')">📱 Голоса iPhone</button></div>` : ''}
+      <p class="small muted">${ttsOn() ? 'Нейросетевые голоса Google звучат как живые люди. Нажми на голос, чтобы послушать и выбрать. Первый раз фраза грузится секунду-две, потом звучит сразу.' : 'Нажми на голос, чтобы послушать и выбрать его.'}</p>
       <div class="seg">${['en', 'es'].map(l => `<button class="${(view.voiceLang || p.lang) === l ? 'on' : ''}" onclick="A.voiceTab('${l}')">${LANGS[l].flag} ${LANGS[l].name}</button>`).join('')}</div>
+      ${ttsOn() ? `<div class="seg" style="margin-top:8px">${TTS_ACCENTS[view.voiceLang || p.lang].map(([k, t]) => `<button class="${ttsCfg(view.voiceLang || p.lang).accent === k ? 'on' : ''}" onclick="A.ttsAccent('${k}')">${t}</button>`).join('')}</div>` : ''}
       <div class="seg" style="margin-top:8px">${[['', 'Все'], ['f', 'Женские'], ['m', 'Мужские']].map(([k, t]) => `<button class="${(view.voiceG || '') === k ? 'on' : ''}" onclick="A.voiceG('${k}')">${t}</button>`).join('')}</div>
       <div id="voiceList" class="voice-list"></div>
-      <details class="small muted" style="margin-top:10px"><summary>Хочешь голоса ещё красивее?</summary>
-        <p>На iPhone можно бесплатно скачать улучшенные голоса: Настройки → Универсальный доступ → Устный контент → Голоса → English или Español. Выбери голос с пометкой «улучшенный» или «высокое качество» (например Ava, Zoe, Evan, Nathan, Mónica, Jorge, Paulina) и скачай. Потом полностью закрой и открой Lingvo, и голос появится в этом списке.</p></details>
+      ${ttsOn() ? `<p class="small muted" style="margin-top:10px">Бесплатный лимит Google на живые голоса небольшой. Всё, что уже прозвучало, сохраняется в телефоне и больше лимит не тратит. Если лимит закончится, на время включится голос iPhone.</p>` : `<details class="small muted" style="margin-top:10px"><summary>Хочешь голоса ещё красивее?</summary>
+        <p>На iPhone можно бесплатно скачать улучшенные голоса: Настройки → Универсальный доступ → Read &amp; Speak (Устный контент) → Голоса. Но Safari показывает приложениям не все голоса, поэтому лучше включить «✨ Живые голоса» выше.</p></details>`}
     </div>
     ${st.admin !== false ? `<details class="card admin" ${view.adminOpen ? 'open' : ''} ontoggle="view.adminOpen=this.open"><summary>🔧 Администратор</summary>
     <p class="small muted">Технические настройки. Вероника их не увидит, если настроить её телефон по ссылке ниже.</p>
@@ -1293,14 +1388,30 @@ const VOICE_SAMPLE = { en: "Hey! I'm so glad you're here. Let's practise a littl
 function fillVoiceList() {
   const box = document.getElementById('voiceList'); if (!box) return;
   const lang = view.voiceLang || me().lang, g = view.voiceG || '';
+  if (ttsOn()) {
+    const cur = ttsCfg(lang).voice;
+    box.innerHTML = AI_VOICES.filter(x => !g || x[1] === g).map(([n, gg, d]) => `<button class="voice-item ${cur === n ? 'on' : ''}" onclick="A.pickAiVoice('${n}')">
+      <span class="vg">${gg === 'f' ? '♀' : '♂'}</span><span class="grow"><b>${n}</b><br><span class="small muted">${d}</span></span>
+      <span class="vplay">${cur === n ? '✓' : '▶'}</span></button>`).join('');
+    return;
+  }
   const cur = pickVoice(lang), list = voicesFor(lang).filter(x => !g || x.g === g);
   window.__voices = list.map(x => x.v);
   box.innerHTML = list.length ? list.map((x, i) => `<button class="voice-item ${cur && cur.name === x.v.name ? 'on' : ''}" onclick="A.pickVoice(${i})">
       <span class="vg">${x.g === 'f' ? '♀' : x.g === 'm' ? '♂' : '🔈'}</span>
       <span class="grow"><b>${esc(x.name)}</b>${x.q ? ' <span class="tag">✨ высокое качество</span>' : ''}<br><span class="small muted">${esc(x.acc)}</span></span>
       <span class="vplay">${cur && cur.name === x.v.name ? '✓' : '▶'}</span></button>`).join('')
-    : `<p class="small muted">${voices.length ? 'Таких голосов на этом устройстве нет. Попробуй «Все» или скачай голоса (подсказка ниже).' : 'Голоса ещё загружаются… Если список не появится, закрой и снова открой приложение.'}</p>`;
+    : `<p class="small muted">${voices.length ? 'Таких голосов на этом устройстве нет. Попробуй «Все».' : 'Голоса ещё загружаются… Если список не появится, закрой и снова открой приложение.'}</p>`;
 }
+A.ttsMode = m => { DB.settings.tts = Object.assign({}, DB.settings.tts, { mode: m }); save(); renderSettings(); };
+function setTts(lang, patch) { const t = DB.settings.tts = Object.assign({}, DB.settings.tts); t[lang] = Object.assign({}, t[lang], patch); save(); }
+A.ttsAccent = k => { const lang = view.voiceLang || me().lang; setTts(lang, { accent: k }); renderSettings(); speak(VOICE_SAMPLE[lang], lang); };
+A.pickAiVoice = n => {
+  const lang = view.voiceLang || me().lang; setTts(lang, { voice: n }); fillVoiceList();
+  const el = [...document.querySelectorAll('.voice-item')].find(e => e.querySelector('b').textContent === n);
+  if (el) { el.classList.add('loading'); setTimeout(() => el.classList.remove('loading'), 2500); }
+  speak(VOICE_SAMPLE[lang], lang);
+};
 A.voiceTab = l => { view.voiceLang = l; renderSettings(); };
 A.voiceG = g => { view.voiceG = g; renderSettings(); };
 A.pickVoice = i => {
