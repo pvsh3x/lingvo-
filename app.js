@@ -956,7 +956,19 @@ function prepEx(e, beginner) {
   if (!['match', 'choice', 'build', 'listen', 'gap', 'translate', 'speak'].includes(e.type)) return null;
   return e;
 }
+/* Журнал ошибок для кнопки «Сообщить о баге» (последние 30 записей, только на телефоне) */
+const LOG_KEY = 'lingvo-log';
+function logErr(kind, msg) { try { const l = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); l.push({ t: new Date().toISOString(), k: kind, m: String(msg || '').slice(0, 400), h: location.hash }); localStorage.setItem(LOG_KEY, JSON.stringify(l.slice(-30))); } catch { } }
+window.addEventListener('error', e => logErr('js', `${e.message} @${(e.filename || '').split('/').pop()}:${e.lineno}`));
+window.addEventListener('unhandledrejection', e => logErr('promise', e.reason?.message || e.reason));
+A.bug = async () => {
+  const text = prompt('Что пошло не так? Опиши в двух словах (что нажимал(а), что ожидал(а)):'); if (text === null) return;
+  const body = { text, log: JSON.parse(localStorage.getItem(LOG_KEY) || '[]'), hash: location.hash, ua: navigator.userAgent, ver: (document.querySelector('script[src*="app.js"]')?.src || '').split('v=')[1] || '', lang: me()?.lang, level: me() ? L().level : '', model: DB.settings.model };
+  try { await syncApi('/api/bug', { method: 'POST', body: JSON.stringify(body) }); toast('Спасибо! Отчёт отправлен 💌'); }
+  catch (e) { try { await navigator.clipboard.writeText(JSON.stringify(body)); toast('Сервер недоступен, отчёт скопирован: перешли его Павлу'); } catch { toast('Не получилось отправить: ' + e.message); } }
+};
 function errorCard(e, retry) {
+  logErr('card', e?.message || e);
   return `<div class="card center">${mascot('sad', 90)}<h2>Не получилось</h2><p>${esc(e.message || e)}</p>
     <div class="row" style="justify-content:center"><button class="btn" onclick="${retry}">Ещё раз</button><a class="btn ghost" href="#settings">Настройки</a></div></div>`;
 }
@@ -1735,6 +1747,7 @@ function renderSettings() {
       <div class="row"><button class="btn ghost grow" onclick="A.backup()">Скачать</button><label class="btn ghost grow" style="margin:0">Восстановить<input type="file" accept=".json" style="display:none" onchange="A.restore(this)"></label></div></div>
     <button class="btn ghost block sm" onclick="A.hideAdmin()">Скрыть панель администратора на этом телефоне</button>
     </details>` : ''}
+    ${syncOn() ? `<button class="btn ghost block" onclick="A.bug()">🐞 Сообщить о баге</button>` : ''}
     <p class="center small muted" onclick="A.tapVer()" style="padding:12px">Lingvo · личная версия</p>
   `);
   fillVoiceList();

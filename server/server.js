@@ -176,6 +176,14 @@ const server = http.createServer(async (req, res) => {
       }
       saveState(); return send(res, 200, { ok: true, pushCount: U.push.length }, origin);
     }
+    if (p === '/api/bug' && req.method === 'POST') {
+      const b = await readBody(req, 200000);
+      const rec = { at: new Date().toISOString(), user: id, text: String(b.text || '').slice(0, 2000), hash: b.hash, ver: b.ver, ua: String(b.ua || '').slice(0, 200), lang: b.lang, level: b.level, model: b.model, log: (b.log || []).slice(-30) };
+      fs.appendFileSync(path.join(DATA, 'bugs.jsonl'), JSON.stringify(rec) + '\n');
+      const admin = 'pavel', lines = rec.log.slice(-8).map(x => `${String(x.t).slice(11, 19)} ${x.k} ${x.h || ''}: ${x.m}`).join('\n');
+      await say(admin, `🐞 <b>Баг от ${esc(USERS[id].name)}</b>\n${esc(rec.text || '(без описания)')}\n\n<i>${esc(rec.hash || '')} · ${esc(rec.lang || '')} ${esc(rec.level || '')} · v${esc(rec.ver || '')} · ${esc(rec.model || '')}</i>\n<pre>${esc(lines || 'ошибок в журнале нет').slice(0, 3000)}</pre>`);
+      return send(res, 200, { ok: true }, origin);
+    }
     if (p === '/api/settings' && req.method === 'POST') {
       const b = await readBody(req, 10000);
       if (typeof b.remindAt === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(b.remindAt)) U.remindAt = b.remindAt;
