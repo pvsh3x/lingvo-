@@ -39,7 +39,7 @@ const syncOn = () => !!(syncCfg().url && syncCfg().token && me());
 let syncTimer = null, syncBusy = false, syncMute = false;
 function scheduleSync(ms = 15000) { if (syncMute || !syncOn()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(), ms); }
 async function syncApi(path, opts = {}) {
-  const c = syncCfg(), r = await fetch(c.url.replace(/\/+$/, '') + path, Object.assign({ cache: 'no-store', signal: AbortSignal.timeout?.(15000) }, opts, {
+  const c = syncCfg(), r = await fetch(c.url.replace(/\/+$/, '') + path, Object.assign({ cache: 'no-store', signal: AbortSignal.timeout?.(opts.timeout || 15000) }, opts, {
     headers: Object.assign({ Authorization: 'Bearer ' + c.token }, opts.body ? { 'Content-Type': 'application/json' } : {}),
   }));
   if (r.status === 401) throw new Error('Неверный токен сервера');
@@ -896,10 +896,10 @@ async function loadLesson() {
     ls.exercises = ls.exercises.map(e => prepEx(e, beginner)).filter(Boolean);
     view.data = { lesson: ls, step: boss ? 'ex' : 'intro', i: 0, correct: 0, combo: 0, best: 0, mistakes: [], boss, t0: Date.now() };
     renderLesson();
-    prefetchLesson(n.idx + 1); setTimeout(() => prefetchLesson(n.idx + 2), 20000);
+    prefetchLesson(n.idx + 1); setTimeout(() => prefetchLesson(n.idx + 2), 20000); setTimeout(() => srvQueueAhead(n.idx + 1), 3000);
   } catch (e) { setView(errorCard(e, 'A.retryLesson()')); }
 }
-async function fetchLesson(n) {
+function lessonPrompt(n) {
   const u = units()[n.ui], s = L(), lang = me().lang, boss = n.kind === 'boss';
   const lenByLevel = { A0: 30, A1: 55, A2: 85, B1: 130, B2: 170, C1: 220, C2: 250 }[s.level];
   const focus = boss ? `This is the UNIT CHALLENGE: review everything from the unit (theme + grammar) plus the learner's recent mistakes; make it a bit harder, 12 exercises, no intro text needed but still give words and grammar summary.`
@@ -924,11 +924,29 @@ JSON schema:
   gap: {"type":"gap","q":"target sentence with ___ for one missing word","answer":"missing word","options":["the answer + 3 plausible wrong words"],"hint_ru":"Russian translation of the sentence","explain_ru":""}
   translate: {"type":"translate","ru":"Russian sentence","answer":"best target-language translation","explain_ru":""}
   speak: {"type":"speak","answer":"target-language sentence to read aloud, 3-10 words","ru":"Russian translation"}]}`;
+  return prompt + LESSON_RULE;
+}
+/* Готовые уроки с сервера на хабе: он генерирует, проверяет и хранит их. Если сервер недоступен — урок пишет телефон */
+const lessonKey = n => `${prefKey(n.idx)}:${n.kind}:${n.part || 0}:v1`;
+const srvLessons = () => syncOn() && !(DB.syncInfo?.noLessonsUntil > Date.now());
+async function srvLesson(n, wait) {
+  try {
+    const j = await syncApi('/api/lesson', { method: 'POST', timeout: wait ? 125000 : 10000, body: JSON.stringify({ key: lessonKey(n), system: teacher(), prompt: lessonPrompt(n), wait }) });
+    return j.lesson && !lessonHasRussianInTarget(j.lesson) ? j.lesson : null;
+  } catch (e) { if (/503/.test(e.message)) { DB.syncInfo = Object.assign(DB.syncInfo || {}, { noLessonsUntil: Date.now() + 3600e3 }); } logErr('srvlesson', e.message); return null; }
+}
+function srvQueueAhead(idx) { // сервер заранее готовит ещё 3 урока, даже если телефон потом закроют
+  if (!srvLessons()) return;
+  for (let i = idx; i < idx + 3 && i < units().length * NODES.length; i++) { const n = nodeInfo(i); if (n.kind === 'lesson' || n.kind === 'boss' || (n.kind === 'practice' && !practiceReady())) srvLesson(Object.assign(n, n.kind === 'practice' ? { kind: 'lesson', part: 5 } : {}), false); }
+}
+async function fetchLesson(n) {
+  if (srvLessons()) { const ls = await srvLesson(n, true); if (ls) return ls; }
+  const prompt = lessonPrompt(n);
   // fast: лёгкая модель с минимальным «обдумыванием» — урок готов в 2–4 раза быстрее; при сбое ai() сам переключится на другие модели
-  const ls = await ai(teacher(), prompt + LESSON_RULE, { temperature: 0.9, timeout: 90000, fast: true });
+  const ls = await ai(teacher(), prompt, { temperature: 0.9, timeout: 90000, fast: true });
   if (!lessonHasRussianInTarget(ls)) return ls;
   // лёгкая модель вставила русские слова в испанский/английский текст — переделываем умной моделью
-  const ls2 = await ai(teacher(), prompt + LESSON_RULE, { temperature: 0.7, timeout: 120000 });
+  const ls2 = await ai(teacher(), prompt, { temperature: 0.7, timeout: 120000 });
   return lessonHasRussianInTarget(ls2) ? fixRussianInTarget(ls2) : ls2;
 }
 const LESSON_RULE = `\nSTRICT: every target-language field ("text", "word", "example", "t", "answer", "q", "pieces", "extra", "options" of target-language questions, first element of match pairs) must be 100% in the target language, never a single Russian word inside. Russian goes only into *_ru fields, "translation", "ru" and the second element of match pairs.`;

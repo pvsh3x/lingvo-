@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import * as webpush from 'web-push';
 import { phraseOfDay } from './phrases.js';
+import { createLessons } from './lessons.js';
 
 const ENV = process.env;
 const PORT = +(ENV.PORT || 8080);
@@ -35,6 +36,8 @@ const STATE_FILE = path.join(DATA, 'state.json');
 let S = { users: {}, tgOffset: 0 };
 try { S = Object.assign(S, JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'))); } catch { }
 for (const id of Object.keys(USERS)) S.users[id] = Object.assign({ remindAt: '19:00', remind2: true, muted: false, sent: {} }, S.users[id] || {});
+const LESSONS = createLessons({ dataDir: DATA, key: ENV.GEMINI_KEY || '', models: ENV.GEMINI_MODELS });
+
 /* ---------- Веб-пуш (iPhone и др.): ключи VAPID создаются сами при первом запуске ---------- */
 const VAPID_FILE = path.join(DATA, 'vapid.json');
 let VAPID;
@@ -132,7 +135,7 @@ const server = http.createServer(async (req, res) => {
     } : {});
     return res.end();
   }
-  if (p === '/health') return send(res, 200, { ok: true, time: parts() }, origin);
+  if (p === '/health') return send(res, 200, { ok: true, time: parts(), lessons: LESSONS.enabled ? LESSONS.stats : 'off' }, origin);
   const id = auth(req);
   if (!id) return send(res, 401, { error: 'unauthorized' }, origin);
   const U = S.users[id];
@@ -141,7 +144,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, {
         user: id, name: USERS[id].name, partner: publicSummary(USERS[id].partner), pairStreak: pairStreak(),
         bot: bot.username ? { username: bot.username, link: `https://t.me/${bot.username}?start=${linkCode(id)}`, linked: !!U.chatId } : null,
-        remindAt: U.remindAt, muted: U.muted, backupAt: U.profileAt || null, pushKey: VAPID.publicKey, pushCount: (U.push || []).length,
+        remindAt: U.remindAt, muted: U.muted, lessons: LESSONS.enabled, backupAt: U.profileAt || null, pushKey: VAPID.publicKey, pushCount: (U.push || []).length,
       }, origin);
     }
     if (p === '/api/sync' && req.method === 'PUT') {
@@ -175,6 +178,14 @@ const server = http.createServer(async (req, res) => {
         if (b.test) push(id, sweet(id) ? 'Ура, пуш-уведомления работают! 💕' : 'Пуш-уведомления работают ✅').catch(() => { });
       }
       saveState(); return send(res, 200, { ok: true, pushCount: U.push.length }, origin);
+    }
+    if (p === '/api/lesson' && req.method === 'POST') {
+      if (!LESSONS.enabled) return send(res, 503, { error: 'lessons off' }, origin);
+      const b = await readBody(req, 300000);
+      if (typeof b.key !== 'string' || b.key.length > 200 || (!b.drop && (typeof b.prompt !== 'string' || typeof b.system !== 'string'))) return send(res, 400, { error: 'bad lesson request' }, origin);
+      if (b.drop) { LESSONS.drop(id + '|' + b.key); return send(res, 200, { ok: true }, origin); }
+      try { return send(res, b.wait ? 200 : 202, await LESSONS.request({ key: id + '|' + b.key, system: b.system, prompt: b.prompt, wait: !!b.wait }), origin); }
+      catch (e) { return send(res, 502, { error: e.message }, origin); }
     }
     if (p === '/api/bug' && req.method === 'POST') {
       const b = await readBody(req, 200000);
