@@ -1,0 +1,66 @@
+/* Программа курса: по 6 юнитов на уровень. [название, тема для ИИ, грамматика EN, грамматика ES, эмодзи, сценарий разговора] */
+const CURRICULUM = {
+  A0: [
+    ['Привет!', 'greetings and introducing yourself', 'to be: I am / you are; hello, my name is', 'ser y llamarse: soy, me llamo; saludos', '👋', 'meeting a new friend'],
+    ['Семья и друзья', 'family members and friends', 'my/your, this is, plurals -s', 'artículos el/la, mi/tu, plural -s', '👨‍👩‍👧', 'showing family photos to a friend'],
+    ['Еда и напитки', 'basic food and drinks, ordering', 'I want / I like, a/an', 'quiero / me gusta, un/una', '☕', 'ordering in a café'],
+    ['Числа и время', 'numbers, prices, telling the time', 'numbers 1-100, what time is it', 'números 1-100, ¿qué hora es?', '🕒', 'buying something at a market'],
+    ['Мой дом', 'home, rooms and things', 'there is / there are, in/on/under', 'hay, está + en/encima de/debajo de', '🏠', 'showing your flat to a guest'],
+    ['Мой день', 'daily routine basics', 'present simple I/you, every day', 'presente regular -ar (yo/tú)', '🌅', 'talking about your day with a friend'],
+  ],
+  A1: [
+    ['Кто я', 'jobs, countries, personal info', 'present simple he/she -s, questions with do/does', 'presente -ar/-er/-ir, preguntas', '🪪', 'filling a form at a reception'],
+    ['Город', 'places in town and directions', 'imperatives, prepositions of place', 'imperativo básico, estar + lugar', '🗺', 'asking for directions'],
+    ['Покупки', 'shopping, clothes, colours, sizes', 'how much / how many, this/that', 'adjetivos y concordancia, este/ese', '🛍', 'buying clothes in a shop'],
+    ['Свободное время', 'hobbies and free time', 'like + -ing, adverbs of frequency', 'gustar + infinitivo, frecuencia', '🎸', 'chatting about hobbies'],
+    ['Еда дома', 'cooking, recipes, meals', 'countable/uncountable, some/any', 'tener que, cantidades', '🍳', 'cooking together with a friend'],
+    ['Сейчас', 'what is happening now', 'present continuous', 'estar + gerundio', '📱', 'a video call with a friend'],
+  ],
+  A2: [
+    ['Выходные', 'last weekend and past events', 'past simple regular/irregular', 'pretérito indefinido regular', '🎉', 'telling a friend about your weekend'],
+    ['Путешествия', 'travel, transport, hotels', 'going to, future plans', 'ir a + infinitivo', '✈️', 'checking into a hotel'],
+    ['Здоровье', 'body, health, at the doctor', 'should / have to', 'tener que, deber, doler', '🩺', 'visiting a doctor'],
+    ['Сравнения', 'comparing places, people, things', 'comparatives and superlatives', 'comparativos y superlativos', '⚖️', 'choosing a flat to rent'],
+    ['Опыт', 'life experiences', 'present perfect: ever/never', 'pretérito perfecto', '🌍', 'a conversation at a party about experiences'],
+    ['Работа и учёба', 'work, study and routines', 'past continuous vs past simple', 'pretérito imperfecto (introducción)', '💼', 'small talk with a new colleague'],
+  ],
+  B1: [
+    ['Истории', 'telling stories and anecdotes', 'narrative tenses, past perfect', 'indefinido vs imperfecto', '📖', 'telling a funny story to friends'],
+    ['Будущее', 'plans, predictions, ambitions', 'will / going to / present continuous for future', 'futuro simple, condicional básico', '🔮', 'talking about life plans'],
+    ['Отношения', 'relationships and feelings', 'first and second conditional', 'si + presente / si + imperfecto de subjuntivo (intro)', '💞', 'giving advice to a friend'],
+    ['Медиа и кино', 'films, series, books, opinions', 'relative clauses, giving opinions', 'oraciones de relativo, opinar', '🎬', 'discussing a series'],
+    ['Проблемы', 'complaints and solving problems', 'passive voice, polite requests', 'pasiva con se, peticiones corteses', '😤', 'complaining about a delivery'],
+    ['Мир вокруг', 'environment, cities, modern life', 'used to, would for habits', 'presente de subjuntivo (deseos, opiniones)', '🌱', 'a debate about city life'],
+  ],
+  B2: [
+    ['Работа мечты', 'careers, job interviews', 'mixed conditionals, wish/if only', 'subjuntivo en oraciones temporales', '🚀', 'a job interview'],
+    ['Технологии', 'technology and its impact', 'reported speech', 'estilo indirecto', '🤖', 'arguing about AI with a friend'],
+    ['Культура', 'cultural differences and travel', 'modals of deduction (must have, can\'t be)', 'futuro y condicional de probabilidad', '🎎', 'explaining your culture to a foreigner'],
+    ['Деньги', 'money, shopping habits, economy', 'causative have/get something done', 'perífrasis verbales', '💸', 'negotiating a price'],
+    ['Наука и здоровье', 'science, health trends', 'advanced passives, it is said that', 'pluscuamperfecto de subjuntivo', '🧬', 'discussing a health myth'],
+    ['Мнения', 'controversial topics, debating', 'linking words, discourse markers', 'conectores del discurso', '🗣', 'a structured debate'],
+  ],
+  C1: [
+    ['Нюансы', 'subtle meaning, tone and register', 'inversion for emphasis, cleft sentences', 'registro formal vs coloquial', '🎭', 'a formal meeting'],
+    ['Идиомы', 'idioms and phrasal verbs in context', 'phrasal verbs, idiomatic expressions', 'expresiones idiomáticas y modismos', '🧩', 'chatting with native friends'],
+    ['Убеждение', 'persuasion and presentations', 'hedging, softening language', 'subjuntivo en concesivas (aunque)', '📊', 'pitching an idea'],
+    ['Общество', 'society, politics, ethics (neutral)', 'participle clauses, nominalisation', 'oraciones de participio y gerundio', '🏛', 'discussing a news story'],
+    ['Искусство', 'art, literature, criticism', 'advanced collocations, descriptive language', 'colocaciones y lenguaje descriptivo', '🎨', 'reviewing an exhibition'],
+    ['Юмор', 'humour, sarcasm, wordplay', 'ellipsis and substitution in speech', 'ironía, diminutivos y matices', '😂', 'banter with friends'],
+  ],
+  C2: [
+    ['Как носитель', 'native-like fluency and spontaneity', 'subtle tense/aspect choices', 'matices de tiempos y aspectos', '🌟', 'a spontaneous late-night conversation'],
+    ['Академический стиль', 'academic and professional writing', 'complex noun phrases, formal register', 'registro académico', '🎓', 'defending a thesis'],
+    ['Диалекты', 'accents, dialects, regional variants', 'regional and colloquial variants', 'variantes de España y Latinoamérica', '🗺', 'talking with people from different regions'],
+    ['Риторика', 'rhetoric, speeches, debate', 'rhetorical devices', 'recursos retóricos', '🎤', 'giving a toast at a wedding'],
+    ['Литература', 'literature and creative writing', 'literary tenses and style', 'estilo literario', '📚', 'discussing a novel'],
+    ['Свобода', 'any topic, fluency maintenance', 'error-free precision in all structures', 'precisión en todas las estructuras', '🦅', 'a deep conversation about life'],
+  ],
+};
+const NODES = [
+  { k: 'lesson', e: '📘', t: 'Урок 1' },
+  { k: 'lesson', e: '📗', t: 'Урок 2' },
+  { k: 'talk', e: '💬', t: 'Разговор' },
+  { k: 'lesson', e: '📙', t: 'Урок 3' },
+  { k: 'boss', e: '👑', t: 'Испытание' },
+];

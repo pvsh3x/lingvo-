@@ -1,0 +1,1052 @@
+/* Lingvo — личное приложение для английского и испанского. Без сервера: данные в браузере, ИИ через ключ пользователя. */
+'use strict';
+
+/* ---------- Константы ---------- */
+const LANGS = {
+  en: { name: 'Английский', prep: 'английском', short: 'EN', flag: '🇬🇧', target: 'English', tts: 'en-US' },
+  es: { name: 'Испанский', prep: 'испанском', short: 'ES', flag: '🇪🇸', target: 'Spanish (Spain, but mention Latin American variants when useful)', tts: 'es-ES' },
+};
+const LEVELS = ['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+const PRESETS = [
+  { name: 'Павел', avatar: '🧔', levels: { en: 'A2', es: 'A0' } },
+  { name: 'Вероника', avatar: '👩', levels: { en: 'B1', es: 'A2' } },
+];
+const STORE = 'lingvo-v1';
+const DAY = 86400000;
+
+/* ---------- Хранилище ---------- */
+function freshDB() {
+  return {
+    v: 1, current: null, profiles: [], partners: {},
+    settings: { provider: 'gemini', key: '', model: '', models: [], baseUrl: 'https://openrouter.ai/api/v1', oaKey: '', oaModel: '', rate: 0.95, theme: 'auto', mute: false },
+  };
+}
+let DB;
+try { DB = Object.assign(freshDB(), JSON.parse(localStorage.getItem(STORE) || '{}')); } catch { DB = freshDB(); }
+DB.settings = Object.assign(freshDB().settings, DB.settings || {});
+function save() { localStorage.setItem(STORE, JSON.stringify(DB)); }
+
+function newLangState(level) { return { level, xp: 0, days: {}, cards: [], lessons: 0, chats: 0, writings: 0, topics: [] }; }
+function me() { return DB.profiles.find(p => p.id === DB.current); }
+function L() { const p = me(); return p.langs[p.lang]; }
+function langInfo() { return LANGS[me().lang]; }
+
+/* ---------- Утилиты ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const attr = s => esc(JSON.stringify(s));
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const todayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const norm = s => String(s || '').toLowerCase().replace(/[¿¡.,!?;:"'«»“”’()\-–—]/g, ' ').replace(/\s+/g, ' ').trim();
+const deaccent = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[a[i], a[j]] = [a[j], a[i]]; } return a; };
+function toast(msg, ms = 2400) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
+  setTimeout(() => t.remove(), ms);
+}
+function spinner(text) { return `<div class="card center"><div class="spinner"></div><p class="muted">${esc(text || 'ИИ готовит задание…')}</p></div>`; }
+
+/* ---------- Очки, серии ---------- */
+function addXP(n) {
+  const p = me(), s = L(), k = todayKey();
+  const before = dayXP(p, k);
+  s.xp += n; s.days[k] = (s.days[k] || 0) + n; save();
+  const after = dayXP(p, k);
+  if (before < p.goal && after >= p.goal) { setTimeout(() => { confetti(); toast('🎉 Дневная цель выполнена!'); }, 300); }
+}
+function dayXP(p, k) { return Object.values(p.langs).reduce((a, s) => a + (s.days[k] || 0), 0); }
+function streak(p) {
+  let n = 0, d = new Date();
+  if (dayXP(p, todayKey(d)) < 10) d = new Date(d - DAY); // сегодня ещё можно успеть
+  while (dayXP(p, todayKey(d)) >= 10) { n++; d = new Date(d - DAY); }
+  return n;
+}
+
+/* ---------- Интервальное повторение (SM-2) ---------- */
+function addCard(c) {
+  const s = L();
+  const key = norm(c.front);
+  if (!key || s.cards.some(x => norm(x.front) === key)) return false;
+  s.cards.push(Object.assign({ id: uid(), type: 'word', back: '', example: '', due: Date.now(), interval: 0, ease: 2.5, reps: 0, lapses: 0, created: Date.now() }, c));
+  return true;
+}
+function dueCards() { const now = Date.now(); return L().cards.filter(c => c.due <= now).sort((a, b) => a.due - b.due); }
+function grade(card, g) { // 0 снова, 1 трудно, 2 хорошо, 3 легко
+  if (g === 0) { card.lapses++; card.reps = 0; card.interval = 0; card.ease = Math.max(1.3, card.ease - 0.2); card.due = Date.now() + 60 * 1000; return; }
+  card.reps++;
+  if (card.reps === 1) card.interval = g === 3 ? 3 : 1;
+  else if (card.reps === 2) card.interval = g === 1 ? 2 : g === 3 ? 6 : 4;
+  else card.interval = Math.round(card.interval * (g === 1 ? 1.2 : g === 3 ? card.ease * 1.3 : card.ease));
+  card.ease = Math.max(1.3, card.ease + (g === 1 ? -0.15 : g === 3 ? 0.15 : 0));
+  card.due = Date.now() + card.interval * DAY;
+}
+function intervalLabel(card, g) {
+  const c = Object.assign({}, card); grade(c, g);
+  const d = (c.due - Date.now()) / DAY;
+  return d < 0.01 ? '1 мин' : d < 1 ? '<1 дн' : `${Math.round(d)} дн`;
+}
+
+/* ---------- Озвучка и микрофон ---------- */
+let voices = [];
+function loadVoices() { voices = speechSynthesis.getVoices(); }
+if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+function speak(text, lang) {
+  if (!('speechSynthesis' in window) || !text) return;
+  const code = LANGS[lang || me().lang].tts;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = code; u.rate = DB.settings.rate || 0.95;
+  const pref = voices.filter(v => v.lang.replace('_', '-').startsWith(code.slice(0, 2)));
+  u.voice = pref.find(v => v.lang.replace('_', '-') === code && /enhanced|premium|natural/i.test(v.name)) || pref.find(v => v.lang.replace('_', '-') === code) || pref[0] || null;
+  speechSynthesis.speak(u);
+}
+function canListen() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
+function listen() {
+  return new Promise((resolve, reject) => {
+    const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!R) return reject(new Error('no'));
+    const r = new R(); r.lang = langInfo().tts; r.interimResults = false; r.maxAlternatives = 1;
+    r.onresult = e => resolve(e.results[0][0].transcript);
+    r.onerror = e => reject(e); r.onend = () => resolve('');
+    r.start();
+  });
+}
+
+/* ---------- ИИ ---------- */
+const GEMINI = 'https://generativelanguage.googleapis.com/v1beta';
+function aiReady() { const s = DB.settings; return s.provider === 'gemini' ? !!s.key : !!(s.oaKey && s.oaModel); }
+
+async function geminiModels(key) {
+  const r = await fetch(`${GEMINI}/models?pageSize=200&key=${encodeURIComponent(key)}`);
+  if (!r.ok) throw new Error(await errText(r));
+  const j = await r.json();
+  const names = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace('models/', ''));
+  return names.filter(n => /^gemini/.test(n) && !/(image|tts|audio|live|embedding|vision|robotics|computer|thinking-exp|learnlm)/.test(n));
+}
+function rankModels(names) {
+  const ver = n => parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]);
+  const score = n => {
+    let s = ver(n) * 10;
+    if (/flash/.test(n)) s += 100;
+    if (/lite/.test(n)) s -= 30;
+    if (/pro/.test(n)) s -= 60; // у Pro маленькие бесплатные лимиты
+    if (/preview|exp/.test(n)) s -= 15;
+    if (/latest/.test(n)) s += 5;
+    if (/-\d{3,}$/.test(n)) s -= 5; // датированные снимки
+    return s;
+  };
+  return names.slice().sort((a, b) => score(b) - score(a));
+}
+async function errText(r) {
+  try { const j = await r.json(); return (j.error && (j.error.message || j.error.status)) || r.statusText; } catch { return r.status + ' ' + r.statusText; }
+}
+function parseJSON(text) {
+  let t = String(text || '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+  try { return JSON.parse(t); } catch { }
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a >= 0 && b > a) return JSON.parse(t.slice(a, b + 1));
+  throw new Error('ИИ ответил не в том формате, попробуй ещё раз');
+}
+/* messages: [{role:'user'|'model', text}] */
+async function ai(system, messages, opts = {}) {
+  if (typeof messages === 'string') messages = [{ role: 'user', text: messages }];
+  const s = DB.settings;
+  if (!aiReady()) { location.hash = '#settings'; throw new Error('Сначала добавь ключ ИИ в настройках'); }
+  const temperature = opts.temperature ?? 0.8;
+  if (s.provider === 'gemini') {
+    if (!s.model) await pickGeminiModel();
+    const order = [s.model, ...(s.models || []).filter(m => m !== s.model)].slice(0, 4);
+    let lastErr;
+    for (const model of order) {
+      const r = await fetch(`${GEMINI}/models/${model}:generateContent?key=${encodeURIComponent(s.key)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents: messages.map(m => ({ role: m.role === 'model' ? 'model' : 'user', parts: [{ text: m.text }] })),
+          generationConfig: { responseMimeType: 'application/json', temperature },
+        }),
+      });
+      if (r.ok) {
+        const j = await r.json();
+        const parts = (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought);
+        return parseJSON(parts.map(p => p.text || '').join(''));
+      }
+      lastErr = await errText(r);
+      if (![429, 404, 500, 503].includes(r.status)) break; // ошибка ключа и т.п. — другие модели не помогут
+    }
+    throw new Error(humanError(lastErr));
+  }
+  const r = await fetch(s.baseUrl.replace(/\/$/, '') + '/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.oaKey },
+    body: JSON.stringify({
+      model: s.oaModel, temperature,
+      messages: [{ role: 'system', content: system + '\nReply with a single JSON object only.' }, ...messages.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text }))],
+    }),
+  });
+  if (!r.ok) throw new Error(humanError(await errText(r)));
+  const j = await r.json();
+  return parseJSON(j.choices?.[0]?.message?.content);
+}
+function humanError(e) {
+  e = String(e || '');
+  if (/API key not valid|API_KEY_INVALID|401|invalid.*key/i.test(e)) return 'Ключ не подходит. Проверь его в настройках.';
+  if (/location|region|not supported/i.test(e)) return 'Google не пускает из этой страны. Включи VPN или выбери другого провайдера в настройках.';
+  if (/quota|exhausted|rate|429/i.test(e)) return 'Лимит бесплатных запросов исчерпан на сегодня или на минуту. Подожди минуту и попробуй снова.';
+  return 'Ошибка ИИ: ' + e;
+}
+async function pickGeminiModel() {
+  const names = rankModels(await geminiModels(DB.settings.key));
+  if (!names.length) throw new Error('Не нашёл доступных моделей Gemini для этого ключа');
+  DB.settings.models = names.slice(0, 8); DB.settings.model = names[0]; save();
+}
+function teacher() {
+  const p = me(), s = L();
+  const lvl = s.level === 'A0' ? 'A0 (absolute beginner, knows almost nothing)' : s.level;
+  return `You are a brilliant, warm and witty ${langInfo().target} teacher for a Russian-speaking adult learner named ${p.name}, current CEFR level ${lvl}. Long-term goal: C1–C2. ` +
+    `Use proven methods: comprehensible input slightly above level (i+1), active recall, high-frequency useful language, real-life context. ` +
+    `All explanations and translations for the learner are in Russian. Learner interests: ${p.interests || 'путешествия, кино и сериалы, еда, отношения, работа, повседневная жизнь'}. ` +
+    `Always answer with valid JSON only, exactly in the requested schema.`;
+}
+function recentMistakes(n = 8) {
+  return L().cards.filter(c => c.type === 'fix').slice(-n).map(c => `${c.front} → ${c.back}`).join('; ') || 'none yet';
+}
+
+/* ---------- Звуки ---------- */
+let actx;
+function sfx(kind) {
+  if (DB.settings.mute) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const seq = { ok: [[660, .09], [990, .16]], no: [[240, .12], [180, .22]], done: [[523, .1], [659, .1], [784, .1], [1047, .3]], tap: [[520, .04]], combo: [[784, .07], [988, .07], [1319, .18]] }[kind];
+    let t = actx.currentTime;
+    seq.forEach(([f, d]) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = kind === 'no' ? 'triangle' : 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g).connect(actx.destination); o.start(t); o.stop(t + d + 0.02); t += d * 0.85;
+    });
+  } catch { }
+  if (navigator.vibrate) navigator.vibrate(kind === 'no' ? [30, 40, 30] : 15);
+}
+
+/* ---------- Конфетти ---------- */
+function confetti() {
+  const c = document.createElement('canvas'); c.className = 'confetti'; c.width = innerWidth; c.height = innerHeight; document.body.appendChild(c);
+  const x = c.getContext('2d'), colors = ['#5b5bf0', '#ff6a3d', '#22b55e', '#ffc83d', '#c35bf0'];
+  const ps = Array.from({ length: 140 }, () => ({ x: innerWidth / 2, y: innerHeight / 3, vx: (Math.random() - .5) * 13, vy: Math.random() * -13 - 2, c: colors[Math.random() * 5 | 0], r: Math.random() * 7 + 3, a: Math.random() * 6 }));
+  let t = 0; (function f() { x.clearRect(0, 0, c.width, c.height); ps.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += .35; p.a += .2; x.save(); x.translate(p.x, p.y); x.rotate(p.a); x.fillStyle = p.c; x.fillRect(-p.r / 2, -p.r / 4, p.r, p.r * .5); x.restore(); }); if (++t < 120) requestAnimationFrame(f); else c.remove(); })();
+}
+
+/* ---------- Маскот Болтик: облачко-собеседник ---------- */
+function mascot(mood = 'happy', size = 80, cls = '') {
+  const col = me() && me().lang === 'es' ? '#ff6a3d' : '#5b5bf0';
+  const mouth = {
+    happy: '<path d="M38 57 Q50 70 62 57" stroke="#fff" stroke-width="4.5" fill="none" stroke-linecap="round"/>',
+    wow: '<ellipse cx="50" cy="61" rx="6" ry="7.5" fill="#fff"/>',
+    sad: '<path d="M39 65 Q50 55 61 65" stroke="#fff" stroke-width="4.5" fill="none" stroke-linecap="round"/>',
+    talk: '<path d="M39 57 Q50 74 61 57 Z" fill="#fff"/>',
+  }[mood] || '';
+  const look = mood === 'sad' ? 3 : mood === 'wow' ? -2 : 0;
+  return `<svg class="mascot ${cls}" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true">
+    <path d="M50 8C77 8 93 24 93 45C93 66 77 80 53 80H42L25 93L28 77C14 71 7 59 7 45C7 24 23 8 50 8Z" fill="${col}"/>
+    <path d="M50 8C77 8 93 24 93 45C93 50 92 54 90 58C84 40 70 30 50 30C30 30 16 40 10 58C8 54 7 50 7 45C7 24 23 8 50 8Z" fill="#fff" opacity=".12"/>
+    <circle cx="35" cy="41" r="10" fill="#fff"/><circle cx="65" cy="41" r="10" fill="#fff"/>
+    <circle cx="${37 + look * 0}" cy="${43 + look}" r="5" fill="#1f1d2b"/><circle cx="${67}" cy="${43 + look}" r="5" fill="#1f1d2b"/>
+    <circle cx="39" cy="40" r="1.8" fill="#fff"/><circle cx="69" cy="40" r="1.8" fill="#fff"/>
+    <circle cx="23" cy="56" r="5" fill="#ff9db0" opacity=".7"/><circle cx="77" cy="56" r="5" fill="#ff9db0" opacity=".7"/>
+    ${mouth}</svg>`;
+}
+const CHEERS = ['Отлично!', 'Супер!', 'Так держать!', 'Точно!', 'Великолепно!', 'Браво!', 'Идеально!'];
+const OOPS = ['Почти!', 'Не совсем', 'Ошибка — это опыт', 'Запомним!'];
+const pick = a => a[Math.random() * a.length | 0];
+
+/* ---------- Каркас и роутер ---------- */
+const view = { name: '', data: {} };
+let lastHash = null;
+function setView(html) { const app = $('#app'); app.classList.toggle('noanim', lastHash === location.hash); lastHash = location.hash; app.innerHTML = html; }
+function tabs(active) {
+  const items = [['home', '🏠', 'Путь'], ['cards', '🗂', 'Слова'], ['chat', '💬', 'Разговор'], ['progress', '🏆', 'Прогресс'], ['settings', '⚙️', 'Профиль']];
+  $('#tabs').innerHTML = items.map(([h, i, t]) => `<a href="#${h}" class="${h === active ? 'on' : ''}"><span>${i}</span>${t}</a>`).join('');
+  $('#tabs').style.display = '';
+}
+function route() {
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  const h = (location.hash || '#home').slice(1).split('/')[0];
+  document.body.classList.toggle('es', !!me() && me().lang === 'es');
+  document.body.classList.toggle('immersive', ['lesson', 'review', 'placement'].includes(h));
+  if (!me()) { $('#tabs').style.display = 'none'; return renderWelcome(); }
+  const map = { home: renderHome, cards: renderCards, review: renderReview, chat: renderChatList, talk: renderTalk, lesson: renderLesson, write: renderWrite, progress: renderProgress, settings: renderSettings, placement: renderPlacement, help: renderHelp };
+  tabs({ review: 'cards', talk: 'chat', lesson: 'home', write: 'home', placement: 'home', help: 'settings' }[h] || h);
+  (map[h] || renderHome)();
+  window.scrollTo(0, 0);
+}
+addEventListener('hashchange', route);
+const A = window.A = {}; // обработчики из разметки
+
+/* ---------- Приветствие / профиль ---------- */
+function renderWelcome() {
+  setView(`
+    <div class="center" style="margin-top:20px">${mascot('talk', 120, 'bounce')}</div>
+    <h1 class="center">Привет! Я Болтик 👋</h1>
+    <p class="muted center">Помогу вам заговорить по-английски и по-испански. Кто учится на этом телефоне?</p>
+    <div class="profile-pick" style="margin-top:18px">
+      ${PRESETS.map((p, i) => `<button onclick="A.createProfile(${i})"><span class="av">${p.avatar}</span>${esc(p.name)}<div class="small muted">EN ${p.levels.en} · ES ${p.levels.es}</div></button>`).join('')}
+    </div>
+    <button class="btn ghost block" style="margin-top:14px" onclick="A.createProfile(-1)">Другой человек</button>
+    ${DB.profiles.length ? `<h2>Уже есть профили</h2>${DB.profiles.map(p => `<button class="opt" onclick="A.switchProfile('${p.id}')">${p.avatar} ${esc(p.name)}</button>`).join('')}` : ''}
+  `);
+}
+A.createProfile = i => {
+  let preset = PRESETS[i];
+  if (!preset) {
+    const name = prompt('Как тебя зовут?'); if (!name) return;
+    preset = { name, avatar: '🙂', levels: { en: 'A1', es: 'A0' } };
+  }
+  const p = { id: uid(), name: preset.name, avatar: preset.avatar, lang: 'en', goal: 50, interests: '', langs: { en: newLangState(preset.levels.en), es: newLangState(preset.levels.es) } };
+  DB.profiles.push(p); DB.current = p.id; save();
+  location.hash = aiReady() ? '#home' : '#help'; route();
+};
+A.switchProfile = id => { DB.current = id; save(); location.hash = '#home'; route(); };
+A.setLang = l => { me().lang = l; save(); route(); };
+A.toggleLang = () => A.setLang(me().lang === 'en' ? 'es' : 'en');
+
+function langSwitch() {
+  const p = me();
+  return `<div class="seg">${Object.entries(LANGS).map(([k, v]) => `<button class="${p.lang === k ? 'on' : ''}" onclick="A.setLang('${k}')">${v.flag} ${v.name} · ${p.langs[k].level}</button>`).join('')}</div>`;
+}
+function ring(pct, size = 26) {
+  const r = 10, c = 2 * Math.PI * r;
+  return `<svg class="ring" width="${size}" height="${size}" viewBox="0 0 26 26"><circle cx="13" cy="13" r="${r}" fill="none" stroke="var(--line2)" stroke-width="4"/><circle cx="13" cy="13" r="${r}" fill="none" stroke="${pct >= 100 ? 'var(--good)' : 'var(--lang)'}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.min(1, pct / 100))}"/></svg>`;
+}
+function topbar() {
+  const p = me(), xp = dayXP(p, todayKey());
+  return `<div class="topbar">
+    <button class="chip flag" onclick="A.toggleLang()" title="Сменить язык">${langInfo().flag} <span class="small">${L().level}</span> ⇄</button>
+    <span class="chip fire" title="Дней подряд">🔥 ${streak(p)}</span>
+    <span class="chip bolt" title="Очки сегодня">${ring(xp / p.goal * 100)} ${xp}</span>
+  </div>`;
+}
+
+/* ---------- Путь (главная) ---------- */
+function prog() { const s = L(); s.prog = s.prog || {}; return s.prog[s.level] || 0; }
+function setProg(i) { const s = L(); s.prog = s.prog || {}; s.prog[s.level] = Math.max(s.prog[s.level] || 0, i); save(); }
+function units() { return CURRICULUM[L().level]; }
+function renderHome() {
+  const p = me(), s = L(), cur = prog(), us = units(), due = dueCards().length;
+  const total = us.length * NODES.length;
+  const offs = [0, 62, 88, 62, 0, -62, -88, -62];
+  let html = topbar();
+  if (!aiReady()) html += `<a class="card task" href="#help" style="border-color:var(--warn)"><div class="ico">🔑</div><div><b>Подключи ИИ</b><div class="small muted">2 минуты, бесплатно. Без него работают только карточки.</div></div></a>`;
+  us.forEach((u, ui) => {
+    const first = ui * NODES.length, unitDone = cur >= first + NODES.length, locked = cur < first;
+    html += `<div class="unit ${unitDone ? 'done' : locked ? 'locked' : ''}"><small>Юнит ${ui + 1} · ${s.level}</small><b>${u[4]} ${esc(u[0])}</b><div class="g">📐 ${esc(me().lang === 'es' ? u[3] : u[2])}</div></div><div class="path">`;
+    NODES.forEach((n, ni) => {
+      const idx = first + ni, st = idx < cur ? 'done' : idx === cur ? 'cur' : 'locked';
+      const off = offs[(ui * 5 + ni) % offs.length];
+      html += `<button class="node ${st}" style="transform:translateX(${off}px)" onclick="A.openNode(${idx})" aria-label="${n.t}">${st === 'done' ? '⭐' : n.e}${st === 'cur' ? `<span class="start">${idx === 0 ? 'НАЧАТЬ' : n.t.toUpperCase()}</span>` : ''}</button>`;
+    });
+    if (ui === Math.min(Math.floor(cur / NODES.length), us.length - 1)) {
+      const off = offs[(ui * 5 + 2) % offs.length];
+      html += `<div class="mascot-side" style="top:110px;${off > 0 ? 'left:4%' : 'right:4%'}">${mascot(unitDone ? 'happy' : 'talk', 90, 'bounce')}</div>`;
+    }
+    html += `</div>`;
+  });
+  if (cur >= total) {
+    const next = LEVELS[LEVELS.indexOf(s.level) + 1];
+    html += `<div class="card center">${mascot('wow', 90)}<h2>Уровень ${s.level} пройден!</h2>
+      ${next ? `<p class="muted">Готов к ${next}? Можно сначала пройти тест уровня.</p><button class="btn block" onclick="A.levelUp()">Перейти на ${next}</button><a class="btn ghost block" style="margin-top:10px" href="#placement">Тест уровня</a>` : '<p>Это C2. Ты великолепен! Продолжай общаться и читать.</p>'}</div>`;
+  }
+  html += `<h2>Практика</h2>
+    <a class="card task ${due ? '' : 'done'}" href="#review"><div class="ico">🔁</div><div class="grow"><b>Повторение слов</b><div class="small muted">${due ? `${due} карточек ждут — самое полезное за 5 минут` : 'Всё повторено ✓'}</div></div></a>
+    <a class="card task" href="#write"><div class="ico">✍️</div><div class="grow"><b>Письмо</b><div class="small muted">Напиши текст — разбор как на экзамене</div></div></a>
+    <a class="card task" href="#chat"><div class="ico">🎭</div><div class="grow"><b>Ролевые диалоги</b><div class="small muted">Любая ситуация, исправление ошибок</div></div></a>
+    <a class="card task" href="#placement"><div class="ico">🎯</div><div class="grow"><b>Тест уровня</b><div class="small muted">18 вопросов, A1–C2</div></div></a>`;
+  setView(html);
+  const curNode = document.querySelector('.node.cur');
+  if (curNode && cur > 2) setTimeout(() => curNode.scrollIntoView({ block: 'center' }), 50);
+}
+A.levelUp = () => { const s = L(); const next = LEVELS[LEVELS.indexOf(s.level) + 1]; if (next) { s.level = next; save(); confetti(); sfx('done'); route(); } };
+A.openNode = idx => {
+  const cur = prog();
+  if (idx > cur && !confirm('Этот шаг ещё закрыт. Перепрыгнуть сюда? (Пройденные шаги до него засчитаются)')) return;
+  const ui = Math.floor(idx / NODES.length), node = NODES[idx % NODES.length];
+  view.node = { idx, ui, kind: node.k, part: NODES.slice(0, idx % NODES.length + 1).filter(n => n.k === 'lesson').length };
+  if (node.k === 'talk') { view.name = ''; location.hash = '#talk/unit'; return; }
+  view.name = ''; location.hash = '#lesson';
+};
+function completeNode() {
+  const n = view.node; if (!n) return;
+  setProg(n.idx + 1); view.node = null;
+}
+
+/* ---------- Урок ---------- */
+function renderLesson() {
+  if (view.name !== 'lesson' || !view.data.lesson) { view.name = 'lesson'; view.data = {}; loadLesson(); return; }
+  const d = view.data;
+  if (d.step === 'intro') return renderIntro();
+  if (d.step === 'ex') return renderExercise();
+  if (d.step === 'done') return renderDone();
+}
+A.say = t => speak(t);
+A.sayById = id => speak(window.__say[id]);
+A.retryLesson = () => { view.name = ''; renderLesson(); };
+async function loadLesson() {
+  const n = view.node || { ui: Math.min(Math.floor(prog() / NODES.length), units().length - 1), kind: 'lesson', part: 1 };
+  view.node = view.node || null;
+  const u = units()[n.ui], s = L(), lang = me().lang, boss = n.kind === 'boss';
+  setView(`<div class="center" style="margin-top:60px">${mascot('talk', 110, 'bounce')}<p class="muted"><b>${boss ? 'Готовлю испытание юнита…' : 'Готовлю урок…'}</b><br>${esc(u[0])}</p><div class="spinner"></div></div>`);
+  const lenByLevel = { A0: 30, A1: 55, A2: 85, B1: 130, B2: 170, C1: 220, C2: 250 }[s.level];
+  const focus = boss ? `This is the UNIT CHALLENGE: review everything from the unit (theme + grammar) plus the learner's recent mistakes; make it a bit harder, 12 exercises, no intro text needed but still give words and grammar summary.`
+    : n.part === 1 ? 'Part 1 of 3: focus on NEW VOCABULARY for this theme (introduce 6-8 key words/phrases), grammar only lightly.'
+      : n.part === 2 ? 'Part 2 of 3: focus on the GRAMMAR point, with plenty of examples; reuse vocabulary from the theme.'
+        : 'Part 3 of 3: a fun STORY or DIALOGUE that uses the theme vocabulary and the grammar; listening and speaking practice.';
+  const beginner = s.level === 'A0' || s.level === 'A1';
+  const prompt = `Create a lesson for the course unit "${u[1]}" (grammar: ${lang === 'es' ? u[3] : u[2]}). ${focus}
+Recent learner mistakes — weave in practice for them: ${recentMistakes()}.
+Known words to recycle sometimes: ${s.cards.filter(c => c.type === 'word').slice(-25).map(c => c.front).join(', ') || 'none'}.
+The text must be about ${lenByLevel} words, lively and memorable (mini-story, dialogue, surprising facts), at the learner's level with a little stretch.${beginner ? ' Learner is a beginner: very short simple sentences, most frequent words, explanations very simple.' : ''}${/C1|C2/.test(s.level) ? ' Use idioms, collocations, nuanced grammar and register.' : ''}
+JSON schema:
+{"title_ru":"catchy lesson title in Russian","topic":"2-4 word English label",
+"text":"text in the target language","text_ru":"Russian translation",
+"words":[{"word":"word or phrase","translation":"Russian","example":"short example in target language"}] (6-8),
+"grammar":{"title_ru":"","explanation_ru":"clear, friendly, 3-6 sentences, with a memory trick if possible","examples":[{"t":"target sentence","ru":"Russian"}]} (2-3 examples),
+"exercises":[${boss ? 12 : 10} items in this order: ${boss ? 'match, choice, build, listen, gap, translate, speak, build, choice, listen, translate, gap' : 'match, choice, build, listen, gap, translate, speak, build, choice, listen'}.
+  match: {"type":"match","pairs":[["target word","Russian"]] (5 pairs)}
+  choice: {"type":"choice","q":"question (may be Russian or target)","options":["4 options"],"answer":index,"explain_ru":""}
+  build: {"type":"build","ru":"Russian sentence","answer":"its translation in the target language, 3-9 words","extra":["3 distractor words in target language"],"explain_ru":""}
+  listen: {"type":"listen","answer":"a target-language sentence, 3-8 words","ru":"Russian translation","extra":["3 distractor words"]}
+  gap: {"type":"gap","q":"target sentence with ___ for one missing word","answer":"missing word","options":["the answer + 3 plausible wrong words"],"hint_ru":"Russian translation of the sentence","explain_ru":""}
+  translate: {"type":"translate","ru":"Russian sentence","answer":"best target-language translation","explain_ru":""}
+  speak: {"type":"speak","answer":"target-language sentence to read aloud, 3-10 words","ru":"Russian translation"}]}`;
+  try {
+    const ls = await ai(teacher(), prompt, { temperature: 0.9 });
+    if (!ls.exercises?.length) throw new Error('Пустой урок, попробуй ещё раз');
+    ls.exercises = ls.exercises.map(e => prepEx(e, beginner)).filter(Boolean);
+    view.data = { lesson: ls, step: boss ? 'ex' : 'intro', i: 0, correct: 0, combo: 0, best: 0, mistakes: [], boss, t0: Date.now() };
+    renderLesson();
+  } catch (e) { setView(errorCard(e, 'A.retryLesson()')); }
+}
+const tokens = s => String(s).replace(/[.!?¡¿,;:"«»]/g, '').split(/\s+/).filter(Boolean);
+function prepEx(e, beginner) {
+  if (e.type === 'order') e.type = 'build';
+  if (e.type === 'translate' && beginner) e.type = 'build';
+  if (e.type === 'choice') { if (!Array.isArray(e.options) || !e.options[e.answer]) return null; const r = e.options[e.answer]; e.options = shuffle(e.options); e.answer = e.options.indexOf(r); }
+  if (e.type === 'gap') { const w = String(e.answer); let o = [...new Set([w, ...(e.options || []).map(String)])].slice(0, 4); e.options = shuffle(o); e.answer = e.options.indexOf(w); }
+  if (e.type === 'build' || e.type === 'listen') { if (!e.answer) return null; e.pieces = shuffle([...tokens(e.answer), ...(e.extra || []).slice(0, 3).flatMap(tokens)]); }
+  if (e.type === 'match') { if (!Array.isArray(e.pairs) || e.pairs.length < 2) return null; e.pairs = e.pairs.slice(0, 5); e.left = shuffle(e.pairs.map((p, i) => ({ t: p[0], i }))); e.right = shuffle(e.pairs.map((p, i) => ({ t: p[1], i }))); }
+  if (!['match', 'choice', 'build', 'listen', 'gap', 'translate', 'speak'].includes(e.type)) return null;
+  return e;
+}
+function errorCard(e, retry) {
+  return `<div class="card center">${mascot('sad', 90)}<h2>Не получилось</h2><p>${esc(e.message || e)}</p>
+    <div class="row" style="justify-content:center"><button class="btn" onclick="${retry}">Ещё раз</button><a class="btn ghost" href="#settings">Настройки</a></div></div>`;
+}
+function renderIntro() {
+  const ls = view.data.lesson;
+  window.__say = [ls.text, ...(ls.words || []).map(w => w.word), ...(ls.grammar?.examples || []).map(e => e.t)];
+  setView(`
+    <div class="lesson-top"><a href="#home" class="icon-btn">✕</a><span class="pill ${me().lang}">${langInfo().flag} ${L().level}</span></div>
+    <h1>${esc(ls.title_ru || ls.topic)}</h1>
+    <div class="card"><div class="row"><b class="grow">📖 Прочитай и послушай</b><button class="btn sm soft" onclick="A.sayById(0)">🔊</button></div>
+      <p style="font-size:19px;white-space:pre-wrap;-webkit-user-select:text;user-select:text">${esc(ls.text)}</p>
+      <details><summary class="muted">Перевод</summary><p class="muted" style="white-space:pre-wrap">${esc(ls.text_ru)}</p></details></div>
+    <div class="card"><b>✨ Новые слова</b>
+      ${(ls.words || []).map((w, i) => `<div class="list-item" onclick="A.sayById(${i + 1})" style="cursor:pointer"><div><b>${esc(w.word)}</b> <span class="muted">— ${esc(w.translation)}</span><div class="small muted">${esc(w.example || '')}</div></div><span>🔊</span></div>`).join('')}</div>
+    ${ls.grammar ? `<div class="card"><b>📐 ${esc(ls.grammar.title_ru)}</b><p>${esc(ls.grammar.explanation_ru)}</p>
+      ${(ls.grammar.examples || []).map((e, i) => `<p onclick="A.sayById(${1 + (ls.words || []).length + i})" style="cursor:pointer">🔊 <b>${esc(e.t)}</b><br><span class="small muted">${esc(e.ru)}</span></p>`).join('')}</div>` : ''}
+    <div class="footer"><div class="inner"><button class="btn block" onclick="A.lessonStart()">Поехали!</button></div></div>`);
+}
+A.lessonStart = () => { view.data.step = 'ex'; renderLesson(); };
+
+function renderExercise() {
+  const d = view.data, ex = d.lesson.exercises[d.i], n = d.lesson.exercises.length;
+  d.sel = null; d.built = []; d.answered = false; d.matched = new Set(); d.mSel = null;
+  window.__say = [ex.answer || ''];
+  let body = '', canCheck = false;
+  if (ex.type === 'choice') {
+    body = `<div class="q-title">${esc(ex.q)}</div>` + ex.options.map((o, j) => `<button class="opt" data-j="${j}" onclick="A.sel(${j})">${esc(o)}</button>`).join('');
+  } else if (ex.type === 'gap') {
+    body = `<div class="q-title">Вставь пропущенное слово</div>
+      <div class="prompt-row">${mascot('happy', 64)}<div class="bubble">${esc(ex.q).replace('___', '<b id="gapw" style="border-bottom:3px solid var(--lang);padding:0 18px">&nbsp;</b>')}<div class="small muted" style="margin-top:4px">${esc(ex.hint_ru || '')}</div></div></div>
+      ${ex.options.map((o, j) => `<button class="opt" data-j="${j}" onclick="A.sel(${j})">${esc(o)}</button>`).join('')}`;
+  } else if (ex.type === 'build' || ex.type === 'listen') {
+    const listen = ex.type === 'listen';
+    body = `<div class="q-title">${listen ? 'Напиши, что услышал' : 'Переведи предложение'}</div>
+      ${listen ? `<div class="big-audio"><button onclick="A.say(${attr(ex.answer)})">🔊</button><button class="slow" onclick="A.slow(${attr(ex.answer)})">🐢</button></div>` : `<div class="prompt-row">${mascot('talk', 64)}<div class="bubble">${esc(ex.ru)}</div></div>`}
+      <div class="answer-line" id="line"></div><div class="bank" id="bank">${ex.pieces.map((w, j) => `<button class="tile" data-j="${j}" onclick="A.tile(${j})">${esc(w)}</button>`).join('')}</div>`;
+  } else if (ex.type === 'translate') {
+    body = `<div class="q-title">Напиши по-${me().lang === 'es' ? 'испански' : 'английски'}</div>
+      <div class="prompt-row">${mascot('talk', 64)}<div class="bubble">${esc(ex.ru)}</div></div>
+      <textarea id="ans" style="min-height:110px" autocapitalize="sentences" autocorrect="off" spellcheck="false" placeholder="Твой перевод" oninput="A.typed(this.value)"></textarea>`;
+  } else if (ex.type === 'speak') {
+    body = `<div class="q-title">Скажи вслух</div>
+      <div class="prompt-row">${mascot('happy', 64)}<div class="bubble"><span onclick="A.say(${attr(ex.answer)})" style="cursor:pointer">🔊 <b>${esc(ex.answer)}</b></span><div class="small muted">${esc(ex.ru || '')}</div></div></div>
+      ${canListen() ? `<button class="mic" id="mic" onclick="A.speakEx()">🎤</button><p class="center small muted" id="heard">Нажми и прочитай фразу</p>` : `<p class="center muted">Микрофон в этом браузере недоступен. Прочитай фразу вслух сам и нажми «Проверить».</p>`}`;
+    canCheck = !canListen();
+  } else if (ex.type === 'match') {
+    body = `<div class="q-title">Найди пары</div><div class="match">
+      <div>${ex.left.map(x => `<button class="tile" data-side="L" data-i="${x.i}" onclick="A.match('L',${x.i},this)">${esc(x.t)}</button>`).join('<div style="height:10px"></div>')}</div>
+      <div>${ex.right.map(x => `<button class="tile" data-side="R" data-i="${x.i}" onclick="A.match('R',${x.i},this)">${esc(x.t)}</button>`).join('<div style="height:10px"></div>')}</div></div>`;
+  }
+  const skip = ex.type === 'speak' || ex.type === 'listen' ? `<button class="btn ghost" onclick="A.skipEx()" style="flex:0 0 auto">${ex.type === 'speak' ? 'Не могу говорить' : 'Не могу слушать'}</button>` : '';
+  setView(`
+    <div class="lesson-top"><a href="#home" class="icon-btn" onclick="return confirm('Выйти? Прогресс урока пропадёт.')">✕</a><div class="bar grow"><i style="width:${d.i / n * 100}%"></i></div>${d.combo >= 3 ? `<span class="combo">🔥 ×${d.combo}</span>` : ''}</div>
+    ${d.boss ? '<p class="small" style="color:var(--gold-d);font-weight:800;margin:0">👑 ИСПЫТАНИЕ ЮНИТА</p>' : ''}
+    <div class="slide-up">${body}</div>
+    <div class="footer" id="foot"><div class="inner row">${skip}<button class="btn grow" id="check" onclick="A.check()" ${canCheck ? '' : 'disabled'}>Проверить</button></div></div>`);
+  if (ex.type === 'listen') setTimeout(() => speak(ex.answer), 300);
+  if (ex.type === 'match') $('#check').style.display = 'none';
+}
+A.slow = t => { const r = DB.settings.rate; DB.settings.rate = 0.6; speak(t); DB.settings.rate = r; };
+A.sel = j => {
+  const d = view.data, ex = d.lesson.exercises[d.i]; if (d.answered) return;
+  d.sel = j; sfx('tap');
+  document.querySelectorAll('.opt').forEach(b => b.classList.toggle('sel', +b.dataset.j === j));
+  if (ex.type === 'gap') $('#gapw').textContent = ex.options[j];
+  $('#check').disabled = false;
+};
+A.tile = j => {
+  const d = view.data, ex = d.lesson.exercises[d.i]; if (d.answered) return;
+  const pos = d.built.indexOf(j);
+  if (pos >= 0) d.built.splice(pos, 1); else { d.built.push(j); if (ex.type === 'build') speak(ex.pieces[j]); else sfx('tap'); }
+  $('#line').innerHTML = d.built.map(k => `<button class="tile" onclick="A.tile(${k})">${esc(ex.pieces[k])}</button>`).join('');
+  document.querySelectorAll('#bank .tile').forEach(b => b.classList.toggle('used', d.built.includes(+b.dataset.j)));
+  $('#check').disabled = !d.built.length;
+};
+A.typed = v => { $('#check').disabled = !v.trim(); };
+A.match = (side, i, el) => {
+  const d = view.data, ex = d.lesson.exercises[d.i];
+  if (side === 'L') speak(ex.pairs[i][0]); else sfx('tap');
+  if (!d.mSel || d.mSel.side === side) {
+    document.querySelectorAll(`.match .tile[data-side="${side}"]`).forEach(b => b.classList.remove('sel'));
+    el.classList.add('sel'); d.mSel = { side, i, el }; return;
+  }
+  if (d.mSel.i === i) {
+    el.classList.add('ok'); d.mSel.el.classList.add('ok'); el.classList.remove('sel'); d.mSel.el.classList.remove('sel');
+    d.matched.add(i); d.mSel = null; sfx('ok');
+    if (d.matched.size === ex.pairs.length) { d.mErr ? result(false, 'Все пары найдены', '', null, true) : result(true, '', ''); }
+  } else {
+    const a = d.mSel.el; [a, el].forEach(b => { b.classList.add('bad'); setTimeout(() => b.classList.remove('bad', 'sel'), 400); });
+    d.mSel = null; d.mErr = (d.mErr || 0) + 1; sfx('no');
+  }
+};
+A.speakEx = async () => {
+  const d = view.data, ex = d.lesson.exercises[d.i], b = $('#mic');
+  b.classList.add('rec'); $('#heard').textContent = 'Слушаю…';
+  try {
+    const t = await listen();
+    b.classList.remove('rec');
+    if (!t) { $('#heard').textContent = 'Не расслышал, попробуй ещё раз'; return; }
+    const want = tokens(deaccent(ex.answer.toLowerCase())), got = new Set(tokens(deaccent(t.toLowerCase())));
+    const score = want.filter(w => got.has(w)).length / want.length;
+    d.speech = { t, score };
+    $('#heard').innerHTML = `Ты сказал: «${esc(t)}» · совпадение ${Math.round(score * 100)}%`;
+    $('#check').disabled = false;
+  } catch { b.classList.remove('rec'); $('#heard').textContent = 'Микрофон недоступен — нажми «Не могу говорить»'; }
+};
+A.skipEx = () => { const d = view.data; d.answered = true; d.skipped = (d.skipped || 0) + 1; result(null, '', ''); };
+A.check = async () => {
+  const d = view.data, ex = d.lesson.exercises[d.i]; if (d.answered) return;
+  if (ex.type === 'choice' || ex.type === 'gap') {
+    const ok = d.sel === ex.answer;
+    document.querySelectorAll('.opt').forEach(b => { const k = +b.dataset.j; b.classList.remove('sel'); if (k === ex.answer) b.classList.add('right'); else if (k === d.sel) b.classList.add('wrong'); });
+    const right = ex.options[ex.answer];
+    return result(ok, ex.type === 'gap' ? ex.q.replace('___', right) : right, ex.explain_ru, ok ? null : { front: ex.type === 'gap' ? ex.q : ex.q + ' → ' + ex.options[d.sel], back: right, example: ex.explain_ru || ex.hint_ru || '' });
+  }
+  if (ex.type === 'build' || ex.type === 'listen') {
+    const got = d.built.map(k => ex.pieces[k]).join(' ');
+    const ok = deaccent(norm(got)) === deaccent(norm(ex.answer));
+    return result(ok, ex.answer, ex.type === 'listen' ? ex.ru : ex.explain_ru, ok ? null : { front: ex.type === 'listen' ? '🎧 ' + ex.answer : ex.ru, back: ex.answer, example: ex.type === 'listen' ? ex.ru : (ex.explain_ru || '') });
+  }
+  if (ex.type === 'speak') {
+    const sc = d.speech ? d.speech.score : 1;
+    return result(sc >= 0.7, ex.answer, sc >= 0.7 ? (d.speech ? 'Произношение распознано 👍' : '') : 'Попробуй медленнее и чётче. Нажми 🔊, послушай и повтори.', null);
+  }
+  if (ex.type === 'translate') {
+    const val = ($('#ans').value || '').trim(); if (!val) return;
+    d.answered = true; $('#check').disabled = true; $('#check').textContent = 'Проверяю…';
+    if (norm(val) === norm(ex.answer)) return result(true, ex.answer, ex.explain_ru);
+    try {
+      const r = await ai(teacher(), `Russian sentence: "${ex.ru}". Reference translation: "${ex.answer}". Learner's translation: "${val}".
+Judge if the learner's translation is correct and natural enough (a different but valid wording is correct; tiny typos or missing accents count as correct but mention them).
+JSON: {"correct":true|false,"corrected":"learner's sentence with minimal fixes","explain_ru":"short explanation in Russian of mistakes, or a tip"}`, { temperature: 0.2 });
+      return result(!!r.correct, r.correct ? (r.corrected || val) : (r.corrected || ex.answer), r.explain_ru, r.correct ? null : { front: val, back: r.corrected || ex.answer, example: r.explain_ru || '' });
+    } catch { const near = deaccent(norm(val)) === deaccent(norm(ex.answer)); return result(near, ex.answer, '', null); }
+  }
+};
+function result(ok, right, explain, mistake, neutral) {
+  const d = view.data; d.answered = true;
+  if (ok === null) { d.combo = 0; }
+  else if (ok) { d.correct++; d.combo++; d.best = Math.max(d.best, d.combo); }
+  else { d.combo = 0; if (mistake) d.mistakes.push(mistake); d.lesson.exercises.push(Object.assign({}, d.lesson.exercises[d.i], { retry: true })); }
+  if (ok) sfx(d.combo > 0 && d.combo % 5 === 0 ? 'combo' : 'ok'); else if (ok === false && !neutral) sfx('no');
+  const cls = ok === null ? '' : ok || neutral ? 'ok' : 'no';
+  const head = ok === null ? '⏭ Пропустим пока' : ok ? `✅ ${pick(CHEERS)}${d.combo >= 3 ? ` · 🔥 ${d.combo} подряд` : ''}` : neutral ? '🙂 Готово' : `❌ ${pick(OOPS)}`;
+  window.__say = [right];
+  $('#foot').className = 'footer slide-up ' + cls;
+  $('#foot').innerHTML = `<div class="inner"><h3>${head}</h3>
+    ${right && (ok === false || explain) ? `<div class="ans">${ok === false ? 'Правильно: ' : ''}${esc(right)} <button class="icon-btn" onclick="A.sayById(0)">🔊</button></div>` : ''}
+    ${explain ? `<div class="exp">${esc(explain)}</div>` : ''}
+    <button class="btn block ${ok === false && !neutral ? 'bad' : ok ? 'good' : ''}" onclick="A.nextEx()">Продолжить</button></div>`;
+  if (ok && right && view.data.lesson.exercises[d.i].type !== 'match') speak(right);
+}
+A.nextEx = () => {
+  const d = view.data; d.i++; d.speech = null; d.mErr = 0;
+  if (d.i < d.lesson.exercises.length) return renderExercise();
+  finishLesson();
+};
+function finishLesson() {
+  const d = view.data, s = L(); let added = 0;
+  (d.lesson.words || []).forEach(w => { if (addCard({ front: w.word, back: w.translation, example: w.example || '' })) added++; });
+  d.mistakes.forEach(m => { if (addCard({ type: 'fix', front: m.front, back: m.back, example: m.example })) added++; });
+  const firstTry = d.lesson.exercises.filter(e => !e.retry).length;
+  const firstOk = Math.max(0, firstTry - d.mistakes.length - (d.skipped || 0));
+  d.acc = Math.round(firstOk / Math.max(1, firstTry) * 100);
+  d.xp = (d.boss ? 30 : 15) + Math.floor(d.best / 3) * 2 + (d.acc === 100 ? 5 : 0);
+  d.mins = Math.max(1, Math.round((Date.now() - d.t0) / 60000));
+  s.lessons++; s.lastLesson = todayKey(); s.topics.push(d.lesson.topic || d.lesson.title_ru); s.topics = s.topics.slice(-30);
+  d.added = added; d.step = 'done';
+  completeNode(); addXP(d.xp); save();
+  sfx('done'); confetti();
+  renderLesson();
+}
+function renderDone() {
+  const d = view.data;
+  setView(`
+    <div class="center" style="margin-top:30px">${mascot('wow', 130, 'bounce')}</div>
+    <h1 class="center" style="color:var(--gold-d)">${d.boss ? 'Юнит покорён! 👑' : 'Урок пройден!'}</h1>
+    <div class="result-stats">
+      <div style="border-color:var(--gold)"><small style="background:var(--gold)">Очки</small><b>⚡ ${d.xp}</b></div>
+      <div style="border-color:var(--good)"><small style="background:var(--good)">Точность</small><b>🎯 ${d.acc}%</b></div>
+      <div style="border-color:var(--lang)"><small style="background:var(--lang)">Время</small><b>⏱ ${d.mins} м</b></div>
+    </div>
+    <p class="center muted">${d.added} новых карточек в повторении${d.best >= 3 ? ` · лучшая серия 🔥 ${d.best}` : ''}</p>
+    ${d.mistakes.length ? `<div class="card"><b>Работа над ошибками</b>${d.mistakes.map(m => `<div class="list-item"><div><span class="muted">${esc(m.front)}</span><br><b style="color:var(--good-d)">${esc(m.back)}</b><div class="small muted">${esc(m.example)}</div></div></div>`).join('')}</div>` : ''}
+    <div class="footer"><div class="inner"><a class="btn block" href="#home">Продолжить</a></div></div>`);
+}
+
+/* ---------- Карточки ---------- */
+function renderCards() {
+  const s = L(), due = dueCards().length;
+  const q = view.data.cq || '';
+  const list = s.cards.filter(c => !q || norm(c.front + ' ' + c.back).includes(norm(q))).slice().reverse();
+  view.name = 'cards';
+  setView(`
+    <h1>Карточки</h1>${langSwitch()}
+    <div class="card center"><b style="font-size:32px">${due}</b><p class="muted">к повторению сейчас · всего ${s.cards.length}</p>
+      <a class="btn block ${due ? '' : 'ghost'}" href="#review">${due ? 'Повторить' : 'Повторить заранее'}</a></div>
+    <div class="card"><b>Добавить слово</b>
+      <div class="row" style="margin-top:8px"><input type="text" id="nw" placeholder="Слово или фраза на ${langInfo().prep} или по-русски" onkeydown="if(event.key==='Enter')A.addWord()">
+      <button class="btn" onclick="A.addWord()">＋</button></div>
+      <p class="small muted">ИИ сам добавит перевод и пример.</p></div>
+    <input type="text" placeholder="🔎 Поиск" value="${esc(q)}" oninput="A.cq(this.value)" id="cq">
+    <div class="card" id="clist">${list.slice(0, 200).map(c => `<div class="list-item"><div class="grow"><b>${c.type === 'fix' ? '🛠 ' : ''}${esc(c.front)}</b><div class="small muted">${esc(c.back)}</div></div>
+      <div class="row"><button class="icon-btn" onclick="A.say(${attr(c.type === 'fix' ? c.back : c.front)})">🔊</button><button class="icon-btn" onclick="A.delCard('${c.id}')">🗑</button></div></div>`).join('') || '<p class="muted">Пока пусто. Карточки появятся после уроков, разговоров и письма.</p>'}</div>
+  `);
+}
+A.cq = v => { view.data.cq = v; renderCards(); const i = $('#cq'); i.focus(); i.setSelectionRange(v.length, v.length); };
+A.delCard = id => { if (!confirm('Удалить карточку?')) return; const s = L(); s.cards = s.cards.filter(c => c.id !== id); save(); renderCards(); };
+A.addWord = async () => {
+  const v = $('#nw').value.trim(); if (!v) return;
+  if (!aiReady()) { const back = prompt('Перевод:'); if (back) { addCard({ front: v, back }); save(); renderCards(); } return; }
+  $('#nw').value = '…'; $('#nw').disabled = true;
+  try {
+    const r = await ai(teacher(), `The learner wants to add "${v}" to flashcards. If it is Russian, translate it into the target language. JSON: {"word":"in target language (with article/gender for nouns if relevant)","translation":"Russian","example":"natural example sentence in target language at learner level"}`, { temperature: 0.3 });
+    toast(addCard({ front: r.word, back: r.translation, example: r.example }) ? `Добавлено: ${r.word}` : 'Такая карточка уже есть'); save();
+  } catch (e) { toast(e.message); }
+  renderCards();
+};
+function renderReview() {
+  if (view.name !== 'review') { view.name = 'review'; const due = dueCards(); view.data = { queue: (due.length ? due : L().cards.slice().sort((a, b) => a.due - b.due).slice(0, 15)).slice(0, 40).map(c => c.id), shown: false, done: 0 }; }
+  const d = view.data, s = L();
+  const card = s.cards.find(c => c.id === d.queue[0]);
+  if (!card) {
+    view.name = '';
+    setView(`<div class="card center"><div style="font-size:56px">✨</div><h1>Готово!</h1><p class="muted">Повторено: ${d.done}. Следующие карточки появятся, когда подойдёт их время.</p>
+      <a class="btn block" href="#home">На главную</a></div>`);
+    if (d.done) confetti(); return;
+  }
+  const reverse = card.type === 'word' && card.reps >= 2 && card.reps % 2 === 0; // вспомни слово по переводу
+  const front = card.type === 'fix' ? `<div class="small muted">Как правильно?</div><div class="front" style="font-size:22px">${esc(card.front)}</div>` : `<div class="front">${esc(reverse ? card.back : card.front)}</div>${reverse ? '<div class="small muted">вспомни на ' + langInfo().prep + '</div>' : ''}`;
+  const back = card.type === 'fix' ? `<div class="back"><b>${esc(card.back)}</b><div class="small muted">${esc(card.example)}</div></div>` : `<div class="back"><b>${esc(reverse ? card.front : card.back)}</b><div class="small muted" style="margin-top:6px">${esc(card.example)}</div></div>`;
+  setView(`
+    <div class="row"><a href="#cards" class="icon-btn">✕</a><div class="grow small muted">Осталось ${d.queue.length}</div></div>
+    <div class="card flash" onclick="A.flip()">${front}${d.shown ? back : '<p class="small muted" style="margin-top:20px">нажми, чтобы увидеть ответ</p>'}</div>
+    ${d.shown ? `<div class="grades">
+      <button class="btn bad" onclick="A.grade(0)">Снова<small>${intervalLabel(card, 0)}</small></button>
+      <button class="btn warn" onclick="A.grade(1)">Трудно<small>${intervalLabel(card, 1)}</small></button>
+      <button class="btn good" onclick="A.grade(2)">Хорошо<small>${intervalLabel(card, 2)}</small></button>
+      <button class="btn" onclick="A.grade(3)">Легко<small>${intervalLabel(card, 3)}</small></button></div>` : `<button class="btn block" onclick="A.flip()">Показать ответ</button>`}
+  `);
+  if (!reverse && !d.shown && card.type === 'word') speak(card.front);
+}
+A.flip = () => {
+  const d = view.data; if (d.shown) return; d.shown = true;
+  const card = L().cards.find(c => c.id === d.queue[0]);
+  renderReview(); speak(card.type === 'fix' ? card.back : card.front);
+};
+A.grade = g => {
+  const d = view.data, card = L().cards.find(c => c.id === d.queue.shift());
+  grade(card, g); if (g === 0) d.queue.push(card.id);
+  d.done++; d.shown = false; addXP(2); save(); renderReview();
+};
+
+/* ---------- Разговор ---------- */
+const SCENARIOS = [
+  { id: 'cafe', e: '☕', t: 'В кафе', role: 'a friendly barista in a cozy café', min: 'A0' },
+  { id: 'meet', e: '👋', t: 'Знакомство', role: 'a friendly person the learner just met at a party', min: 'A0' },
+  { id: 'hotel', e: '🏨', t: 'Отель', role: 'a hotel receptionist; the learner is checking in and has a small problem', min: 'A1' },
+  { id: 'shop', e: '🛍', t: 'Магазин одежды', role: 'a shop assistant in a clothing store', min: 'A1' },
+  { id: 'doctor', e: '🩺', t: 'У врача', role: 'a doctor; the learner feels unwell', min: 'A2' },
+  { id: 'travel', e: '✈️', t: 'Путешествие', role: 'a local who gives travel tips about their city', min: 'A2' },
+  { id: 'date', e: '🍷', t: 'Свидание', role: 'a charming date at a restaurant, asking about hobbies and plans', min: 'A2' },
+  { id: 'movie', e: '🎬', t: 'Обсудить фильм', role: 'a film-loving friend discussing movies and series', min: 'B1' },
+  { id: 'job', e: '💼', t: 'Собеседование', role: 'a job interviewer for a job the learner wants', min: 'B1' },
+  { id: 'complain', e: '😤', t: 'Жалоба', role: 'a customer-service agent; the learner has a problem with an order', min: 'B1' },
+  { id: 'debate', e: '⚖️', t: 'Спор', role: 'a sharp but polite debate partner who takes the opposite view on a topic the learner picks', min: 'B2' },
+  { id: 'free', e: '🗣', t: 'Свободный разговор', role: 'a curious friend chatting about anything', min: 'A0' },
+];
+function renderChatList() {
+  const lvl = LEVELS.indexOf(L().level);
+  view.name = 'chatlist';
+  setView(`
+    <h1>Разговор</h1>${langSwitch()}
+    <p class="muted">Выбери ситуацию. ИИ играет роль и мягко исправляет ошибки. Можно писать или говорить в микрофон.</p>
+    ${SCENARIOS.map(s => `<a class="card task ${LEVELS.indexOf(s.min) > lvl + 1 ? 'done' : ''}" href="#talk/${s.id}"><div class="ico">${s.e}</div><div class="grow"><b>${s.t}</b><div class="small muted">от ${s.min}</div></div></a>`).join('')}
+    <div class="card"><b>Своя ситуация</b><input type="text" id="own" placeholder="Например: торгуюсь на рынке в Барселоне" style="margin-top:8px">
+      <button class="btn block" style="margin-top:8px" onclick="A.ownScenario()">Начать</button></div>
+  `);
+}
+A.ownScenario = () => { const v = $('#own').value.trim(); if (!v) return; view.data = { ownRole: v }; location.hash = '#talk/own'; };
+function renderTalk() {
+  const id = location.hash.split('/')[1];
+  if (view.name !== 'talk' || view.data.id !== id) {
+    let sc;
+    if (id === 'unit') { const n = view.node || { ui: Math.min(Math.floor(prog() / NODES.length), units().length - 1) }; const u = units()[n.ui];
+      sc = { id: 'unit', e: u[4], t: u[0], role: `a character in this situation: ${u[5]}. Steer the talk to the unit theme "${u[1]}" and naturally make the learner use: ${me().lang === 'es' ? u[3] : u[2]}` }; }
+    else sc = id === 'own' ? { id: 'own', e: '🎭', t: 'Своя ситуация', role: `a fitting character in this situation described by the learner (in Russian): "${view.data.ownRole || 'free chat'}"` } : SCENARIOS.find(s => s.id === id) || SCENARIOS[0];
+    view.name = 'talk'; view.data = { id, sc, msgs: [], fixes: [], words: [], busy: true, goal: id === 'unit' ? 6 : 0 };
+    drawTalk(); talkTurn(null); return;
+  }
+  drawTalk();
+}
+function drawTalk() {
+  const d = view.data;
+  const msgs = d.msgs.map((m, i) => m.role === 'user'
+    ? `<div class="msg me">${esc(m.text)}</div>${(m.fixes || []).map(f => `<div class="fix"><s>${esc(f.wrong)}</s> → <b>${esc(f.right)}</b><br><span class="muted">${esc(f.explain_ru)}</span></div>`).join('')}${m.better ? `<div class="fix">💡 Естественнее: <b>${esc(m.better)}</b></div>` : ''}`
+    : `<div class="msg ai" id="m${i}" onclick="this.classList.toggle('show-tr')">${esc(m.text)}<div class="tr">${esc(m.ru || '')}</div><div class="small" style="margin-top:6px"><button class="btn sm soft" onclick="event.stopPropagation();A.say(${attr(m.text)})">🔊</button> <span class="muted">нажми — перевод</span></div></div>`).join('');
+  const last = [...d.msgs].reverse().find(m => m.role === 'model');
+  setView(`
+    <div class="row"><a href="#chat" class="icon-btn">←</a><b class="grow">${d.sc.e} ${esc(d.sc.t)}${d.goal ? `<div class="small muted">реплик ${Math.min(d.goal, d.msgs.filter(m => m.role === 'user').length)}/${d.goal}</div>` : ''}</b><button class="btn sm ghost" onclick="A.endTalk()">Завершить</button></div>
+    <div class="chat">${msgs}${d.busy ? '<div class="msg ai"><div class="spinner" style="margin:0;width:20px;height:20px"></div></div>' : ''}</div>
+    ${!d.busy && last?.sugg?.length ? `<div class="row wrap">${last.sugg.map(s => `<button class="btn sm ghost" onclick="A.useSugg(${attr(s)})">💡 ${esc(s)}</button>`).join('')}</div>` : ''}
+    ${d.error ? errorCard(d.error, 'A.retryTalk()') : ''}
+    <div class="composer">
+      ${canListen() ? `<button class="btn ghost" onclick="A.mic()" id="micb">🎤</button>` : ''}
+      <textarea id="say" placeholder="Ответь на ${langInfo().prep}… (можно и по-русски, ИИ подскажет)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();A.send()}"></textarea>
+      <button class="btn" onclick="A.send()" ${d.busy ? 'disabled' : ''}>➤</button>
+    </div>`);
+  window.scrollTo(0, document.body.scrollHeight);
+}
+A.useSugg = s => { $('#say').value = s; $('#say').focus(); };
+A.mic = async () => {
+  const b = $('#micb'); b.textContent = '⏺'; b.classList.add('bad');
+  try { const t = await listen(); if (t) { $('#say').value = ($('#say').value + ' ' + t).trim(); } }
+  catch { toast('Микрофон недоступен. Используй диктовку на клавиатуре 🎤'); }
+  b.textContent = '🎤'; b.classList.remove('bad');
+};
+A.send = () => {
+  const d = view.data, t = $('#say').value.trim(); if (!t || d.busy) return;
+  d.msgs.push({ role: 'user', text: t }); d.busy = true; d.error = null; drawTalk(); talkTurn(t);
+};
+A.retryTalk = () => { const d = view.data; d.error = null; d.busy = true; drawTalk(); talkTurn(d.msgs.length ? d.msgs[d.msgs.length - 1].text : null); };
+async function talkTurn(userText) {
+  const d = view.data, s = L();
+  const lenRule = { A0: '1 very short simple sentence (max 8 words), then a simple question', A1: '1-2 short simple sentences', A2: '2 simple sentences', B1: '2-3 sentences', B2: '2-4 natural sentences', C1: 'up to 4 rich, idiomatic sentences', C2: 'up to 5 sophisticated sentences, native-like' }[s.level];
+  const sys = teacher() + `\nNow you are in a spoken role-play. Your role: ${d.sc.role}. Stay in character, be fun, warm, a bit playful; ask one follow-up question each time so the learner keeps talking. Reply length: ${lenRule}. Use vocabulary the learner can understand at their level, adding at most one new useful word.
+Check every learner message for mistakes (grammar, word choice, unnatural phrasing, spelling). If the learner writes in Russian or mixes languages, give the target-language version in "better" and continue.
+JSON: {"reply":"your in-character reply in the target language","reply_ru":"Russian translation of your reply","corrections":[{"wrong":"exact wrong fragment from the learner","right":"corrected fragment","explain_ru":"very short reason in Russian"}],"better":"a more natural version of the learner's whole last message, or empty string if it was already natural","suggestions":["2 short possible next answers for the learner, in the target language, at their level"],"new_words":[{"word":"","translation":""}]}
+Corrections and better are empty for your opening line.`;
+  const history = d.msgs.map(m => ({ role: m.role === 'user' ? 'user' : 'model', text: m.role === 'user' ? m.text : JSON.stringify({ reply: m.text }) }));
+  if (!history.length) history.push({ role: 'user', text: '(Start the role-play: greet me and open the conversation with your first line.)' });
+  try {
+    const r = await ai(sys, history, { temperature: 0.9 });
+    const lastUser = [...d.msgs].reverse().find(m => m.role === 'user');
+    if (userText && lastUser) {
+      lastUser.fixes = (r.corrections || []).filter(f => f.wrong && f.right && norm(f.wrong) !== norm(f.right));
+      lastUser.better = r.better && norm(r.better) !== norm(lastUser.text) ? r.better : '';
+      d.fixes.push(...lastUser.fixes);
+      addXP(3);
+    }
+    (r.new_words || []).forEach(w => w.word && d.words.push(w));
+    d.msgs.push({ role: 'model', text: r.reply, ru: r.reply_ru, sugg: r.suggestions || [] });
+    d.busy = false; drawTalk(); speak(r.reply);
+  } catch (e) { d.busy = false; d.error = e; drawTalk(); }
+}
+A.endTalk = () => {
+  const d = view.data, s = L();
+  const userTurns = d.msgs.filter(m => m.role === 'user').length;
+  let added = 0;
+  d.fixes.forEach(f => { if (addCard({ type: 'fix', front: f.wrong, back: f.right, example: f.explain_ru })) added++; });
+  d.words.forEach(w => { if (addCard({ front: w.word, back: w.translation })) added++; });
+  if (userTurns) { s.chats++; addXP(5); }
+  let nodeMsg = '';
+  if (d.goal) { if (userTurns >= d.goal) { completeNode(); addXP(10); nodeMsg = '<p><b style="color:var(--good-d)">⭐ Шаг пути пройден!</b></p>'; } else nodeMsg = `<p class="muted">Чтобы засчитать шаг пути, нужно ${d.goal} реплик. Не хватило ${d.goal - userTurns}.</p>`; }
+  save(); view.name = '';
+  setView(`<div class="card center">${mascot(userTurns >= 3 ? 'wow' : 'happy', 100)}<h1>Хороший разговор!</h1>${nodeMsg}
+    <p>Твоих реплик: <b>${userTurns}</b> · исправлений: <b>${d.fixes.length}</b></p>
+    <p class="muted">${added} карточек добавлено в повторение</p></div>
+    ${d.fixes.length ? `<div class="card"><b>Разбор ошибок</b>${d.fixes.map(f => `<div class="list-item"><div><s class="muted">${esc(f.wrong)}</s> → <b>${esc(f.right)}</b><div class="small muted">${esc(f.explain_ru)}</div></div></div>`).join('')}</div>` : ''}
+    <a class="btn block" href="#home">На главную</a><a class="btn ghost block" style="margin-top:12px" href="#chat">Ещё разговор</a>`);
+  if (userTurns >= 5) { confetti(); sfx('done'); }
+};
+
+/* ---------- Письмо ---------- */
+function renderWrite() {
+  if (view.name !== 'write') { view.name = 'write'; view.data = {}; return newWriteTask(); }
+  const d = view.data;
+  if (d.result) {
+    const r = d.result;
+    setView(`
+      <div class="row"><a href="#home" class="icon-btn">←</a><b class="grow">Разбор текста</b></div>
+      <div class="card center"><b style="font-size:40px">${esc(r.score)}</b><span class="muted">/100</span><p>Уровень текста: <span class="pill ${me().lang}">${esc(r.cefr)}</span></p><p>${esc(r.comment_ru)}</p></div>
+      ${(r.mistakes || []).length ? `<div class="card"><b>Ошибки (${r.mistakes.length})</b>${r.mistakes.map(m => `<div class="list-item"><div><s class="muted">${esc(m.wrong)}</s> → <b>${esc(m.right)}</b><div class="small muted">${esc(m.explain_ru)}</div></div></div>`).join('')}</div>` : ''}
+      <div class="card"><b>Исправленный текст</b><p style="white-space:pre-wrap">${esc(r.corrected)}</p></div>
+      <div class="card"><div class="row"><b class="grow">Как сказал бы носитель</b><button class="btn sm soft" onclick="A.say(${attr(r.better)})">🔊</button></div><p style="white-space:pre-wrap">${esc(r.better)}</p></div>
+      ${(r.words || []).length ? `<div class="card"><b>Полезные слова (уже в карточках)</b>${r.words.map(w => `<div class="list-item"><div><b>${esc(w.word)}</b> <span class="muted">— ${esc(w.translation)}</span></div></div>`).join('')}</div>` : ''}
+      <button class="btn block" onclick="A.newWrite()">Новое задание</button>`);
+    return;
+  }
+  if (!d.task) return;
+  setView(`
+    <div class="row"><a href="#home" class="icon-btn">←</a><b class="grow">✍️ Письмо</b><button class="btn sm ghost" onclick="A.newWrite()">🎲 Другая тема</button></div>
+    <div class="card"><p><b>${esc(d.task.task_ru)}</b></p><p class="small muted">${esc(d.task.task)}</p>
+      ${(d.task.useful || []).length ? `<p class="small">Можно использовать: ${d.task.useful.map(esc).join(', ')}</p>` : ''}</div>
+    <textarea id="txt" style="min-height:220px" placeholder="Пиши здесь… (${esc(d.task.min_words || 50)}+ слов)" oninput="A.wc(this)">${esc(d.draft || '')}</textarea>
+    <p class="small muted" id="wc">0 слов</p>
+    <button class="btn block" onclick="A.checkWrite()">Проверить</button>`);
+}
+A.wc = t => { view.data.draft = t.value; $('#wc').textContent = (t.value.trim().split(/\s+/).filter(Boolean).length) + ' слов'; };
+A.newWrite = () => { view.data = {}; newWriteTask(); };
+async function newWriteTask() {
+  setView(spinner('Придумываю тему…'));
+  const s = L();
+  try {
+    view.data.task = await ai(teacher(), `Give the learner one engaging writing task that fits their level and interests (e.g. message to a friend, review, story, opinion, email — vary it). JSON: {"task_ru":"the task in Russian, 1-2 sentences","task":"the same task in the target language","min_words":number appropriate for level (A0:15, A1:30, A2:50, B1:90, B2:140, C1:180, C2:220),"useful":["3-5 useful words or phrases in target language"]}`, { temperature: 1 });
+    renderWrite();
+  } catch (e) { setView(errorCard(e, 'A.newWrite()')); }
+}
+A.checkWrite = async () => {
+  const d = view.data, text = ($('#txt').value || '').trim();
+  if (text.split(/\s+/).length < 3) return toast('Напиши хотя бы пару предложений');
+  d.draft = text; setView(spinner('Проверяю как экзаменатор…'));
+  try {
+    const r = await ai(teacher(), `Writing task: "${d.task.task}". Learner's text:\n"""${text}"""\nEvaluate it like a kind but rigorous examiner. JSON: {"score":0-100 for this level,"cefr":"CEFR level this text demonstrates","comment_ru":"2-3 sentences: what's good and the single most important thing to improve","mistakes":[{"wrong":"exact fragment","right":"corrected","explain_ru":"short reason"}],"corrected":"full text with minimal corrections","better":"rewrite of the text one CEFR level higher, natural and native-like","words":[{"word":"","translation":""}] (3-5 useful words or phrases for this topic, slightly above level)}`, { temperature: 0.3 });
+    d.result = r;
+    (r.mistakes || []).forEach(m => addCard({ type: 'fix', front: m.wrong, back: m.right, example: m.explain_ru }));
+    (r.words || []).forEach(w => addCard({ front: w.word, back: w.translation }));
+    L().writings++; addXP(15); save(); renderWrite();
+  } catch (e) { setView(errorCard(e, 'A.checkWrite2()')); }
+};
+A.checkWrite2 = () => { view.data.result = null; renderWrite(); };
+
+/* ---------- Тест уровня ---------- */
+function renderPlacement() {
+  if (view.name !== 'placement' || !view.data.qs) {
+    view.name = 'placement'; view.data = {};
+    setView(`<div class="row"><a href="#home" class="icon-btn">←</a></div><h1>🎯 Тест уровня</h1>${langSwitch()}
+      <div class="card"><p>18 вопросов от A1 до C2. Минут 5–7. Если не знаешь — честно выбирай «Не знаю», так результат будет точнее.</p>
+      <p class="muted small">Сейчас в профиле: ${L().level}</p><button class="btn block" onclick="A.startTest()">Начать</button></div>`);
+    return;
+  }
+  const d = view.data;
+  if (d.i >= d.qs.length) return finishTest();
+  const q = d.qs[d.i];
+  setView(`<div class="row"><a href="#home" class="icon-btn">✕</a><div class="bar grow"><i style="width:${d.i / d.qs.length * 100}%"></i></div><span class="small muted">${d.i + 1}/${d.qs.length}</span></div>
+    <div class="card"><p style="font-size:19px;white-space:pre-wrap">${esc(q.q)}</p>
+    ${q.options.map((o, j) => `<button class="opt" onclick="A.testAns(${j})">${esc(o)}</button>`).join('')}
+    <button class="opt muted" onclick="A.testAns(-1)">🤷 Не знаю</button></div>`);
+}
+A.startTest = async () => {
+  setView(spinner('Составляю тест…'));
+  try {
+    const r = await ai(`You are an expert ${langInfo().target} examiner. Answer with JSON only.`, `Create a placement test: exactly 18 multiple-choice questions, 3 for each CEFR level A1, A2, B1, B2, C1, C2, in that order of difficulty. Mix grammar, vocabulary, collocations and short reading comprehension. Questions in the target language (for A1 you may add a Russian instruction). Exactly one correct option each, plausible distractors. JSON: {"questions":[{"level":"A1","q":"","options":["4 options"],"answer":index}]}`, { temperature: 0.7 });
+    const qs = (r.questions || []).map(q => { const right = q.options[q.answer]; const o = shuffle(q.options); return { ...q, options: o, answer: o.indexOf(right) }; });
+    if (qs.length < 12) throw new Error('Тест получился неполным, попробуй ещё раз');
+    view.data = { qs, i: 0, res: [] }; renderPlacement();
+  } catch (e) { setView(errorCard(e, 'A.startTest()')); }
+};
+A.testAns = j => { const d = view.data; d.res.push({ level: d.qs[d.i].level, ok: j === d.qs[d.i].answer }); d.i++; renderPlacement(); };
+function finishTest() {
+  const d = view.data;
+  let level = 'A0';
+  for (const lv of ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']) {
+    const rs = d.res.filter(r => r.level === lv); const ok = rs.filter(r => r.ok).length;
+    if (rs.length && ok >= Math.ceil(rs.length * 2 / 3)) level = lv; else break;
+  }
+  const total = d.res.filter(r => r.ok).length;
+  view.name = '';
+  setView(`<div class="card center"><div style="font-size:56px">🎯</div><h1>Твой уровень: ${level}</h1>
+    <p class="muted">Правильных ответов: ${total} из ${d.res.length}. Сейчас в профиле: ${L().level}.</p>
+    <button class="btn block" onclick="A.setLevel('${level}')">Поставить ${level}</button>
+    <a class="btn ghost block" style="margin-top:8px" href="#home">Оставить как есть</a></div>`);
+  addXP(10);
+}
+A.setLevel = lv => { L().level = lv; save(); toast('Уровень обновлён: ' + lv); location.hash = '#home'; };
+
+/* ---------- Прогресс ---------- */
+function shareCode(p) {
+  const data = { n: p.name, a: p.avatar, st: streak(p), t: Date.now(), w: {} };
+  for (const k of Object.keys(LANGS)) {
+    const s = p.langs[k];
+    data.w[k] = { l: s.level, xp: s.xp, c: s.cards.length, m: s.cards.filter(c => c.reps >= 3).length, wk: last7(s) };
+  }
+  return 'LNG1:' + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+}
+function last7(s) { let n = 0; for (let i = 0; i < 7; i++) n += s.days[todayKey(new Date(Date.now() - i * DAY))] || 0; return n; }
+function renderProgress() {
+  const p = me();
+  const days = Array.from({ length: 14 }, (_, i) => { const dt = new Date(Date.now() - (13 - i) * DAY); return { d: dt, xp: dayXP(p, todayKey(dt)) }; });
+  const max = Math.max(p.goal, ...days.map(x => x.xp));
+  const others = DB.profiles.filter(x => x.id !== p.id).map(x => JSON.parse(decodeURIComponent(escape(atob(shareCode(x).slice(5))))));
+  const partners = [...others, ...Object.values(DB.partners).filter(x => !others.some(o => o.n === x.n))];
+  setView(`
+    <h1>Прогресс</h1>
+    <div class="card"><div class="row"><div class="stat"><b>🔥 ${streak(p)}</b><span class="small muted">дней подряд</span></div>
+      <div class="stat"><b>${Object.values(p.langs).reduce((a, s) => a + s.xp, 0)}</b><span class="small muted">всего очков</span></div></div>
+      <div class="row" style="align-items:flex-end;height:110px;margin-top:14px;gap:4px">${days.map(x => `<div style="flex:1;text-align:center"><div style="height:${Math.max(3, x.xp / max * 90)}px;background:${x.xp >= p.goal ? 'var(--good)' : 'var(--accent)'};border-radius:4px;opacity:${x.xp ? 1 : .25}"></div><div class="small muted" style="font-size:10px">${x.d.getDate()}</div></div>`).join('')}</div>
+      <p class="small muted center">Последние 14 дней · зелёный = цель выполнена</p></div>
+    ${Object.entries(LANGS).map(([k, v]) => { const s = p.langs[k]; const learned = s.cards.filter(c => c.reps >= 3).length; const li = LEVELS.indexOf(s.level);
+    return `<div class="card"><div class="row"><b class="grow">${v.flag} ${v.name}</b><span class="pill ${k}">${s.level}</span></div>
+      <div class="row small muted" style="margin:6px 0"><span>${s.xp} очков · ${s.cards.length} карточек · ${learned} выучено · ${s.lessons} уроков · ${s.chats} разговоров · ${s.writings} текстов</span></div>
+      <div class="row small"><span>A0</span><div class="bar grow"><i style="width:${li / 6 * 100}%"></i></div><span>C2</span></div></div>`; }).join('')}
+    <h2>💞 Вместе</h2>
+    ${partners.map(o => `<div class="card"><b>${esc(o.a || '🙂')} ${esc(o.n)}</b> <span class="small muted">🔥 ${o.st} дн.</span>
+      ${Object.entries(o.w).map(([k, w]) => `<div class="small">${LANGS[k].flag} ${w.l} · ${w.wk} очков за неделю · ${w.m} слов выучено</div>`).join('')}
+      ${o.t ? `<div class="small muted">обновлено ${new Date(o.t).toLocaleDateString('ru')}</div>` : ''}</div>`).join('') || '<p class="muted">Пока никого. Обменяйтесь кодами прогресса, чтобы видеть друг друга.</p>'}
+    <div class="card"><b>Обмен прогрессом</b><p class="small muted">У каждого своё приложение на своём телефоне. Отправь свой код партнёру в мессенджере, а его код вставь сюда.</p>
+      <button class="btn block soft" onclick="A.shareMine()">📤 Отправить мой прогресс</button>
+      <input type="text" id="pcode" placeholder="Вставь код партнёра LNG1:…" style="margin-top:8px">
+      <button class="btn block ghost" style="margin-top:8px" onclick="A.addPartner()">Добавить</button></div>
+  `);
+}
+A.shareMine = async () => {
+  const code = shareCode(me());
+  const text = `Мой прогресс в Lingvo 💪 Вставь код в «Прогресс → Обмен прогрессом»:\n${code}`;
+  if (navigator.share) { try { await navigator.share({ text }); return; } catch { } }
+  try { await navigator.clipboard.writeText(text); toast('Код скопирован'); } catch { prompt('Скопируй код:', code); }
+};
+A.addPartner = () => {
+  try {
+    const m = ($('#pcode').value.match(/LNG1:([A-Za-z0-9+/=]+)/) || [])[1];
+    const o = JSON.parse(decodeURIComponent(escape(atob(m))));
+    DB.partners[o.n] = o; save(); toast('Готово!'); renderProgress();
+  } catch { toast('Не похоже на код прогресса'); }
+};
+
+/* ---------- Настройки ---------- */
+function renderSettings() {
+  const p = me(), st = DB.settings;
+  setView(`
+    <h1>Настройки</h1>
+    <div class="card"><b>${p.avatar} Профиль</b>
+      <label>Имя</label><input type="text" value="${esc(p.name)}" onchange="A.setP('name',this.value)">
+      <div class="row"><div class="grow"><label>Английский</label><select onchange="A.setLvl('en',this.value)">${LEVELS.map(l => `<option ${p.langs.en.level === l ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="grow"><label>Испанский</label><select onchange="A.setLvl('es',this.value)">${LEVELS.map(l => `<option ${p.langs.es.level === l ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+      <label>Интересы (уроки и темы подстроятся)</label><input type="text" value="${esc(p.interests)}" placeholder="футбол, психология, IT, кулинария…" onchange="A.setP('interests',this.value)">
+      <label>Дневная цель</label><select onchange="A.setP('goal',+this.value)">${[[30, 'Легко · 30'], [50, 'Нормально · 50'], [80, 'Серьёзно · 80'], [120, 'Интенсив · 120']].map(([v, t]) => `<option value="${v}" ${p.goal === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <label>Тема</label><div class="seg">${[['light', '☀️ Светлая'], ['dark', '🌙 Тёмная'], ['auto', '📱 Авто']].map(([k, t]) => `<button class="${st.theme === k ? 'on' : ''}" onclick="A.setTheme('${k}')">${t}</button>`).join('')}</div>
+      <label class="row" style="justify-content:space-between">Звуки в уроках <input type="checkbox" ${st.mute ? '' : 'checked'} onchange="A.setMute(!this.checked)" style="width:24px;height:24px"></label>
+      <label>Скорость озвучки</label><input type="range" min="0.6" max="1.2" step="0.05" value="${st.rate}" style="width:100%" onchange="A.setRate(this.value)">
+      <button class="btn ghost block" style="margin-top:12px" onclick="A.say('${p.lang === 'es' ? '¡Hola! ¿Qué tal?' : 'Hello! How are you today?'}')">🔊 Проверить голос</button>
+    </div>
+    <div class="card"><b>🔑 Искусственный интеллект</b>
+      <div class="seg" style="margin-top:10px"><button class="${st.provider === 'gemini' ? 'on' : ''}" onclick="A.setProv('gemini')">Google Gemini</button><button class="${st.provider === 'openai' ? 'on' : ''}" onclick="A.setProv('openai')">Другой (OpenAI-совм.)</button></div>
+      ${st.provider === 'gemini' ? `
+        <label>Ключ Gemini API</label><input type="password" id="key" value="${esc(st.key)}" placeholder="AIza…" autocomplete="off">
+        <p class="small muted">Как получить ключ — <a href="#help">инструкция</a>. Ключ хранится только на этом телефоне.</p>
+        ${st.models?.length ? `<label>Модель</label><select onchange="A.setModel(this.value)">${st.models.map(m => `<option ${m === st.model ? 'selected' : ''}>${m}</option>`).join('')}</select>` : ''}
+      ` : `
+        <label>Адрес API</label><input type="text" id="base" value="${esc(st.baseUrl)}">
+        <label>Ключ</label><input type="password" id="okey" value="${esc(st.oaKey)}" autocomplete="off">
+        <label>Модель</label><input type="text" id="omodel" value="${esc(st.oaModel)}" placeholder="например, deepseek/deepseek-chat:free">
+        <p class="small muted">Подойдёт OpenRouter, Groq, OpenAI, DeepSeek и любой сервис с OpenAI-совместимым API.</p>`}
+      <button class="btn block" style="margin-top:12px" onclick="A.saveKey()">Сохранить и проверить</button>
+      <p id="keyres" class="small"></p>
+    </div>
+    <div class="card"><b>👥 Профили на этом телефоне</b>
+      ${DB.profiles.map(x => `<div class="list-item"><span>${x.avatar} ${esc(x.name)} ${x.id === p.id ? '<span class="pill">сейчас</span>' : ''}</span>${x.id !== p.id ? `<button class="btn sm ghost" onclick="A.switchProfile('${x.id}')">Переключиться</button>` : ''}</div>`).join('')}
+      <button class="btn ghost block" style="margin-top:8px" onclick="A.addProfile()">＋ Добавить профиль</button></div>
+    <div class="card"><b>💾 Резервная копия</b><p class="small muted">Все данные хранятся только на этом устройстве. Иногда сохраняй копию — например, перед сменой телефона.</p>
+      <div class="row"><button class="btn ghost grow" onclick="A.backup()">Скачать</button><label class="btn ghost grow" style="margin:0">Восстановить<input type="file" accept=".json" style="display:none" onchange="A.restore(this)"></label></div></div>
+    <p class="center small muted">Lingvo · личная версия · <a href="#help">помощь</a></p>
+  `);
+}
+A.setP = (k, v) => { me()[k] = v; save(); };
+A.setLvl = (l, v) => { me().langs[l].level = v; save(); toast('Уровень: ' + v); };
+A.setTheme = t => { DB.settings.theme = t; save(); applyTheme(); renderSettings(); };
+A.setMute = m => { DB.settings.mute = m; save(); };
+function applyTheme() {
+  const t = DB.settings.theme || 'auto';
+  if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
+  const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.querySelector('meta[name=theme-color]').content = dark ? '#16151d' : '#fbfaf6';
+}
+A.setRate = v => { DB.settings.rate = +v; save(); };
+A.setProv = v => { DB.settings.provider = v; save(); renderSettings(); };
+A.setModel = v => { DB.settings.model = v; save(); toast('Модель: ' + v); };
+A.saveKey = async () => {
+  const st = DB.settings, res = $('#keyres');
+  if (st.provider === 'gemini') { const k = $('#key').value.trim(); if (k !== st.key) { st.key = k; st.model = ''; st.models = []; } }
+  else { st.baseUrl = $('#base').value.trim(); st.oaKey = $('#okey').value.trim(); st.oaModel = $('#omodel').value.trim(); }
+  save(); res.textContent = 'Проверяю…';
+  try {
+    const r = await ai('Answer with JSON only.', 'Say hello to a language learner in Spanish. JSON: {"text":"..."}', { temperature: 0.5 });
+    res.innerHTML = `✅ Работает! ИИ говорит: «${esc(r.text)}»`; if (st.provider === 'gemini') setTimeout(renderSettings, 1500);
+  } catch (e) { res.textContent = '❌ ' + e.message; }
+};
+A.addProfile = () => { DB.current = null; save(); route(); };
+A.backup = () => {
+  const blob = new Blob([JSON.stringify(Object.assign({}, DB, { settings: Object.assign({}, DB.settings, { key: '', oaKey: '' }) }))], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `lingvo-${todayKey()}.json`; a.click();
+};
+A.restore = inp => {
+  const f = inp.files[0]; if (!f) return;
+  f.text().then(t => {
+    const d = JSON.parse(t); if (!d.profiles) throw 0;
+    if (!confirm('Заменить все данные на этом телефоне данными из файла?')) return;
+    const keep = DB.settings; DB = Object.assign(freshDB(), d); DB.settings = Object.assign(keep, { rate: d.settings?.rate || keep.rate }); save(); toast('Восстановлено'); route();
+  }).catch(() => toast('Файл не подходит'));
+};
+
+/* ---------- Помощь ---------- */
+function renderHelp() {
+  setView(`
+    <div class="row"><a href="#settings" class="icon-btn">←</a></div>
+    <h1>🔑 Подключить ИИ (бесплатно)</h1>
+    <div class="card"><ol class="steps">
+      <li>Открой <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> и войди в любой Google-аккаунт.</li>
+      <li>Нажми <b>Create API key</b> (если спросит про проект — создай новый).</li>
+      <li>Скопируй ключ, он начинается на <code>AIza</code>.</li>
+      <li>Вставь его ниже и нажми «Сохранить».</li></ol>
+      <input type="password" id="key" placeholder="AIza…" value="${esc(DB.settings.key)}" autocomplete="off">
+      <button class="btn block" style="margin-top:10px" onclick="A.helpKey()">Сохранить</button><p id="keyres" class="small"></p>
+      <p class="small muted">Карту привязывать не нужно. Бесплатного лимита хватает на обычные занятия. Если Google пишет, что страна не поддерживается, — нужен VPN при получении ключа и во время занятий, либо другой провайдер в настройках.</p></div>
+    <h2>📱 Установить на iPhone</h2>
+    <div class="card"><ol class="steps"><li>Открой это приложение в <b>Safari</b>.</li><li>Нажми «Поделиться» ⬆️ → <b>«На экран Домой»</b>.</li><li>Готово: иконка как у обычного приложения, работает на весь экран.</li></ol></div>
+    <h2>Как заниматься эффективно</h2>
+    <div class="card small"><p>• Каждый день: повторение карточек (5 мин) + урок дня (7 мин). Это ядро.</p><p>• 2–3 раза в неделю: разговор с ИИ хотя бы на 10 реплик. Пытайся отвечать вслух через микрофон.</p><p>• Раз в неделю: письмо. Ошибки сами превращаются в карточки.</p><p>• Раз в месяц: тест уровня.</p></div>
+  `);
+}
+A.helpKey = async () => { DB.settings.provider = 'gemini'; const k = $('#key').value.trim(); DB.settings.key = k; DB.settings.model = ''; DB.settings.models = []; save(); A.saveKeyHelp(); };
+A.saveKeyHelp = async () => {
+  const res = $('#keyres'); res.textContent = 'Проверяю…';
+  try { const r = await ai('Answer with JSON only.', 'Say hello to a language learner in Spanish. JSON: {"text":"..."}'); res.innerHTML = `✅ Работает! «${esc(r.text)}» <a href="#home">На главную →</a>`; }
+  catch (e) { res.textContent = '❌ ' + e.message; }
+};
+
+/* ---------- Старт ---------- */
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+applyTheme(); matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
+route();
