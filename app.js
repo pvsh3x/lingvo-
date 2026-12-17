@@ -26,12 +26,54 @@ try { DB = Object.assign(freshDB(), JSON.parse(localStorage.getItem(STORE) || '{
 DB.settings = Object.assign(freshDB().settings, DB.settings || {});
 function save() {
   const json = JSON.stringify(DB);
-  try { localStorage.setItem(STORE, json); return; } catch { }
+  try { localStorage.setItem(STORE, json); scheduleSync(); return; } catch { }
   // хранилище переполнено: чистим кэши (их можно перескачать), прогресс важнее
   ['lingvo-prefetch2', 'lingvo-theory', 'lingvo-pron', 'lingvo-session'].forEach(k => { try { localStorage.removeItem(k); } catch { } });
   try { localStorage.setItem(STORE, json); } catch { setTimeout(() => toast('⚠️ Память браузера заполнена, прогресс не сохранился. Сделай резервную копию в Профиле'), 0); }
 }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch { } }
+
+/* ---------- Сервер на хабе: синхронизация, копия, парный стрик, Telegram ---------- */
+const syncCfg = () => DB.settings.sync || {};
+const syncOn = () => !!(syncCfg().url && syncCfg().token && me());
+let syncTimer = null, syncBusy = false, syncMute = false;
+function scheduleSync(ms = 15000) { if (syncMute || !syncOn()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(), ms); }
+async function syncApi(path, opts = {}) {
+  const c = syncCfg(), r = await fetch(c.url.replace(/\/+$/, '') + path, Object.assign({ cache: 'no-store', signal: AbortSignal.timeout?.(15000) }, opts, {
+    headers: Object.assign({ Authorization: 'Bearer ' + c.token }, opts.body ? { 'Content-Type': 'application/json' } : {}),
+  }));
+  if (r.status === 401) throw new Error('Неверный токен сервера');
+  if (!r.ok) throw new Error('Сервер ответил ' + r.status);
+  return r.json();
+}
+function syncSummary(p) {
+  const days = {}; for (let i = 0; i < 21; i++) { const k = todayKey(new Date(Date.now() - i * DAY)); const x = dayXP(p, k); if (x) days[k] = x; }
+  const langs = {}; for (const k of Object.keys(LANGS)) { const s = p.langs[k]; langs[k] = { level: s.level, xp: s.xp, cards: s.cards.length, learned: s.cards.filter(c => c.reps >= 3).length, wk: last7(s), lessons: s.lessons }; }
+  return { name: p.name, avatar: p.avatar, style: p.style, lang: p.lang, streak: streak(p), freezes: p.freezes || 0, goal: p.goal, today: { key: todayKey(), xp: dayXP(p, todayKey()) }, days, langs, at: Date.now() };
+}
+function takePartner(o, pair) {
+  if (!o) return;
+  const w = {}; for (const [k, l] of Object.entries(o.langs || {})) w[k] = { l: l.level, xp: l.xp, c: l.cards, m: l.learned, wk: l.wk };
+  DB.partners[o.name] = { n: o.name, a: o.avatar, st: o.streak, t: o.at, w, today: o.todayXP, srv: true };
+  DB.syncInfo = Object.assign(DB.syncInfo || {}, { pair: pair || 0, partner: o.name });
+}
+async function syncNow(full = true) {
+  if (!syncOn() || syncBusy) return; syncBusy = true; clearTimeout(syncTimer);
+  try {
+    const p = me(), body = { summary: syncSummary(p) }; if (full) body.profile = p;
+    const j = await syncApi('/api/sync' + (DB.syncInfo?.force ? '?force=1' : ''), { method: 'PUT', body: JSON.stringify(body) });
+    takePartner(j.partner, j.pairStreak);
+    DB.syncInfo = Object.assign(DB.syncInfo || {}, { at: Date.now(), err: '' });
+    if (j.backupXp && !DB.syncInfo.askedRestore) {
+      DB.syncInfo.askedRestore = true;
+      setTimeout(async () => {
+        if (!confirm(`На сервере есть твой прежний прогресс (${j.backupXp} очков). Вернуть его на этот телефон?`)) { DB.syncInfo.force = true; save(); return; }
+        try { const b = await syncApi('/api/backup'); Object.assign(me(), b.profile, { id: me().id }); save(); toast('Прогресс вернулся 🎉'); route(); } catch (e) { toast('Не получилось: ' + e.message); }
+      }, 300);
+    }
+  } catch (e) { DB.syncInfo = Object.assign(DB.syncInfo || {}, { err: e.name === 'TimeoutError' || e instanceof TypeError ? 'Нет связи с сервером. Включён ли VPN?' : e.message, errAt: Date.now() }); }
+  finally { syncMute = true; save(); syncMute = false; syncBusy = false; }
+}
 
 function newLangState(level) { return { level, xp: 0, days: {}, cards: [], lessons: 0, chats: 0, writings: 0, topics: [] }; }
 function me() { return DB.profiles.find(p => p.id === DB.current); }
@@ -618,6 +660,7 @@ function tabs(active) {
 function route() {
   stopSpeech();
   const h = (location.hash || '#home').slice(1).split('/')[0];
+  if (h !== 'progress') view.progSynced = false;
   document.body.classList.toggle('es', !!me() && me().lang === 'es');
   document.body.classList.toggle('sweet', sweet());
   document.body.classList.toggle('talking', h === 'talk');
@@ -1504,14 +1547,17 @@ function renderProgress() {
       <div class="row small muted" style="margin:6px 0"><span>${s.xp} очков · ${s.cards.length} карточек · ${learned} выучено · ${s.lessons} уроков · ${s.chats} разговоров · ${s.writings} текстов</span></div>
       <div class="row small"><span>A0</span><div class="bar grow"><i style="width:${li / 6 * 100}%"></i></div><span>C2</span></div></div>`; }).join('')}
     <h2>💞 Вместе</h2>
-    ${partners.map(o => `<div class="card"><b>${esc(o.a || '🙂')} ${esc(o.n)}</b> <span class="small muted">🔥 ${o.st} дн.</span>
+    ${syncOn() && DB.syncInfo?.pair ? `<div class="card soft-note center">💞 Занимаетесь вместе <b>${DB.syncInfo.pair}</b> ${plural(DB.syncInfo.pair, 'день', 'дня', 'дней')} подряд</div>` : ''}
+    ${partners.map(o => `<div class="card"><b>${esc(o.a || '🙂')} ${esc(o.n)}</b> <span class="small muted">🔥 ${o.st} дн.${o.srv && o.t && todayKey(new Date(o.t)) === todayKey() ? ` · сегодня ${o.today || 0} очков` : ''}</span>
       ${Object.entries(o.w).map(([k, w]) => `<div class="small">${LANGS[k].flag} ${w.l} · ${w.wk} очков за неделю · ${w.m} слов выучено</div>`).join('')}
       ${o.t ? `<div class="small muted">обновлено ${new Date(o.t).toLocaleDateString('ru')}</div>` : ''}</div>`).join('') || '<p class="muted">Пока никого. Обменяйтесь кодами прогресса, чтобы видеть друг друга.</p>'}
-    <div class="card"><b>Обмен прогрессом</b><p class="small muted">У каждого своё приложение на своём телефоне. Отправь свой код партнёру в мессенджере, а его код вставь сюда.</p>
+    ${syncOn() ? `<p class="small muted center">Прогресс обновляется сам через сервер${DB.syncInfo?.at ? ', последний раз ' + new Date(DB.syncInfo.at).toLocaleString('ru', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }) : ''}.</p>` : ''}
+    <${syncOn() ? 'details' : 'div'} class="card"><${syncOn() ? 'summary' : 'b'}>Обмен прогрессом${syncOn() ? ' кодом' : ''}</${syncOn() ? 'summary' : 'b'}><p class="small muted">У каждого своё приложение на своём телефоне. Отправь свой код партнёру в мессенджере, а его код вставь сюда.</p>
       <button class="btn block soft" onclick="A.shareMine()">📤 Отправить мой прогресс</button>
       <input type="text" id="pcode" placeholder="Вставь код партнёра LNG1:…" style="margin-top:8px">
-      <button class="btn block ghost" style="margin-top:8px" onclick="A.addPartner()">Добавить</button></div>
+      <button class="btn block ghost" style="margin-top:8px" onclick="A.addPartner()">Добавить</button></${syncOn() ? 'details' : 'div'}>
   `);
+  if (syncOn() && !view.progSynced) { view.progSynced = true; syncNow(false).then(() => { if (location.hash === '#progress') renderProgress(); }); }
 }
 A.shareMine = async () => {
   const code = shareCode(me());
@@ -1554,12 +1600,21 @@ function renderSettings() {
       ${ttsOn() ? `<p class="small muted" style="margin-top:10px">Бесплатный лимит Google на живые голоса небольшой. Всё, что уже прозвучало, сохраняется в телефоне и больше лимит не тратит. Если лимит закончится, на время включится голос iPhone.</p>` : `<details class="small muted" style="margin-top:10px"><summary>Хочешь голоса ещё красивее?</summary>
         <p>На iPhone можно бесплатно скачать улучшенные голоса: Настройки → Универсальный доступ → Read &amp; Speak (Устный контент) → Голоса. Но Safari показывает приложениям не все голоса, поэтому лучше включить «✨ Живые голоса» выше.</p></details>`}
     </div>
+    ${syncOn() ? tgCard() : ''}
     ${st.admin !== false ? `<details class="card admin" ${view.adminOpen ? 'open' : ''} ontoggle="view.adminOpen=this.open"><summary>🔧 Администратор</summary>
     <p class="small muted">Технические настройки. Вероника их не увидит, если настроить её телефон по ссылке ниже.</p>
     <div class="card"><b>🔗 Настроить телефон Вероники</b>
       <p class="small muted">Создай ссылку и отправь её Веронике в личные сообщения. Она откроет ссылку в Safari, и приложение само настроится: ключ ИИ, её профиль, уровни и розовый стиль. Ссылка содержит ключ, поэтому не публикуй её.</p>
       <select id="setupWho">${PRESETS.map((x, i) => `<option value="${i}" ${x.name === 'Вероника' ? 'selected' : ''}>${x.avatar} ${esc(x.name)} · EN ${x.levels.en} · ES ${x.levels.es}</option>`).join('')}</select>
       <button class="btn block" style="margin-top:10px" onclick="A.setupLink()">Создать ссылку</button></div>
+    <div class="card"><b>🛰 Сервер Lingvo на хабе</b>
+      <p class="small muted">Синхронизация, копия прогресса, парный стрик и Telegram-бот. Адрес вида https://имя.duckdns.org/lingvo, работает внутри VPN.</p>
+      <label>Адрес сервера</label><input type="text" id="srvUrl" value="${esc(syncCfg().url || '')}" placeholder="https://<имя>.duckdns.org/lingvo" autocomplete="off">
+      <label>Мой токен (${esc(p.name)})</label><input type="password" id="srvTok" value="${esc(syncCfg().token || '')}" autocomplete="off">
+      <label>Токен Вероники (попадёт в ссылку настройки)</label><input type="password" id="srvTok2" value="${esc(syncCfg().partnerToken || '')}" autocomplete="off">
+      <button class="btn block" style="margin-top:10px" onclick="A.srvSave()">Сохранить и проверить</button>
+      <p id="srvres" class="small">${DB.syncInfo?.at ? 'Последняя синхронизация: ' + new Date(DB.syncInfo.at).toLocaleString('ru') : ''}${DB.syncInfo?.err ? '<br>⚠️ ' + esc(DB.syncInfo.err) : ''}</p>
+      ${syncOn() ? `<button class="btn ghost block sm" onclick="A.srvRestore()">⬇️ Восстановить мой прогресс с сервера</button>` : ''}</div>
     <div class="card"><b>🔑 Искусственный интеллект</b>
       <div class="seg" style="margin-top:10px"><button class="${st.provider === 'gemini' ? 'on' : ''}" onclick="A.setProv('gemini')">Google Gemini</button><button class="${st.provider === 'openai' ? 'on' : ''}" onclick="A.setProv('openai')">Другой (OpenAI-совм.)</button></div>
       ${st.provider === 'gemini' ? `
@@ -1586,6 +1641,40 @@ function renderSettings() {
   `);
   fillVoiceList();
 }
+function plural(n, a, b, c) { n = Math.abs(n) % 100; const d = n % 10; return n > 10 && n < 20 ? c : d === 1 ? a : d > 1 && d < 5 ? b : c; }
+/* Карточка Telegram-напоминаний (видна всем, если подключён сервер) */
+function tgCard() {
+  const h = view.hello;
+  if (!h) { syncApi('/api/hello').then(j => { view.hello = j; if (j.partner) { takePartner(j.partner, j.pairStreak); syncMute = true; save(); syncMute = false; } if (location.hash === '#settings') renderSettings(); }).catch(e => { view.hello = { err: e instanceof TypeError || e.name === 'TimeoutError' ? 'Нет связи с сервером. Проверь, что VPN включён. Если браузер спрашивал про доступ к устройствам в локальной сети, нужно разрешить.' : e.message }; if (location.hash === '#settings') renderSettings(); }); }
+  const bot = h?.bot, sw = sweet();
+  const times = ['08:00', '12:00', '17:00', '18:00', '19:00', '20:00', '21:00', '22:00'];
+  if (h?.remindAt && !times.includes(h.remindAt)) times.push(h.remindAt);
+  return `<div class="card"><b>🔔 Напоминания в Telegram</b>
+    <p class="small muted">${sw ? 'Зайка Моти будет тихонько напоминать про занятия, если ты ещё не позанималась, и присылать фразу дня 🐰' : 'Лео напомнит про урок, если сегодня ещё не было практики, и пришлёт фразу дня 🦊'}</p>
+    ${!h ? '<div class="spinner" style="width:22px;height:22px"></div>' : h.err ? `<p class="small">⚠️ ${esc(h.err)}</p><button class="btn ghost sm" onclick="view.hello=null;renderSettings()">Повторить</button>` : !bot ? '<p class="small muted">Бот на сервере пока не настроен.</p>' : `
+      ${bot.linked ? `<p>✅ Подключено к <b>@${esc(bot.username)}</b></p>` : `<a class="btn block" href="${esc(bot.link)}" target="_blank" rel="noopener" onclick="setTimeout(()=>{view.hello=null},3000)">${sw ? '🌸' : '✈️'} Подключить Telegram</a><p class="small muted">Откроется бот. Нажми в нём «Start» (или «Запустить»), и всё готово.</p>`}
+      <label>Во сколько напоминать</label><select onchange="A.tgTime(this.value)">${times.sort().map(t => `<option ${t === h.remindAt ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <label class="row" style="justify-content:space-between">Напоминания включены <input type="checkbox" ${h.muted ? '' : 'checked'} onchange="A.tgMute(!this.checked)" style="width:24px;height:24px"></label>`}
+  </div>`;
+}
+A.tgTime = async t => { try { const j = await syncApi('/api/settings', { method: 'POST', body: JSON.stringify({ remindAt: t }) }); view.hello.remindAt = j.remindAt; toast('Напомню в ' + j.remindAt + ' ⏰'); } catch (e) { toast('Не получилось: ' + e.message); } };
+A.tgMute = async m => { try { const j = await syncApi('/api/settings', { method: 'POST', body: JSON.stringify({ muted: m }) }); view.hello.muted = j.muted; toast(m ? 'Напоминания на паузе' : 'Напоминания включены'); } catch (e) { toast('Не получилось: ' + e.message); } };
+A.srvSave = async () => {
+  const url = $('#srvUrl').value.trim().replace(/\/+$/, ''), token = $('#srvTok').value.trim(), partnerToken = $('#srvTok2').value.trim();
+  DB.settings.sync = url && token ? { url, token, partnerToken } : (partnerToken ? { partnerToken } : undefined); save(); view.hello = null;
+  const out = $('#srvres'); if (!url || !token) { out.textContent = 'Сервер отключён'; return; }
+  out.textContent = 'Проверяю…';
+  try { const j = await syncApi('/api/hello'); out.textContent = `✅ Сервер на связи. Ты: ${j.name}.${j.bot ? ' Бот @' + j.bot.username + '.' : ' Бот не настроен.'}`; await syncNow(); }
+  catch (e) { out.textContent = '❌ ' + (e instanceof TypeError || e.name === 'TimeoutError' ? 'Нет связи. Включён VPN? Верный адрес? Разрешён ли браузеру доступ к локальной сети?' : e.message); }
+};
+A.srvRestore = async () => {
+  if (!confirm('Заменить прогресс на этом телефоне копией с сервера?')) return;
+  try {
+    const j = await syncApi('/api/backup'), p = me();
+    if (!j.profile?.langs) throw new Error('Копия пустая');
+    Object.assign(p, j.profile, { id: p.id }); save(); toast('Прогресс восстановлен из копии от ' + new Date(j.at).toLocaleString('ru')); route();
+  } catch (e) { toast('Не получилось: ' + e.message); }
+};
 A.setP = (k, v) => { me()[k] = v; save(); };
 A.setLvl = (l, v) => { me().langs[l].level = v; save(); toast('Уровень: ' + v); };
 /* Проверка запросов разного размера: помогает найти проблемы VPN (MTU) и блокировки DNS */
@@ -1615,9 +1704,9 @@ A.diag = async () => {
 A.setupLink = async () => {
   const st = DB.settings, pr = PRESETS[+$('#setupWho').value];
   if (!aiReady()) return toast('Сначала подключи ИИ у себя');
-  const cfg = { v: 1, provider: st.provider, key: st.key, baseUrl: st.baseUrl, oaKey: st.oaKey, oaModel: st.oaModel, models: st.models, model: st.model, theme: st.theme, profile: { name: pr.name, avatar: pr.avatar, style: pr.style || 'classic', levels: pr.levels } };
+  const cfg = { v: 1, provider: st.provider, key: st.key, baseUrl: st.baseUrl, oaKey: st.oaKey, oaModel: st.oaModel, models: st.models, model: st.model, theme: st.theme, sync: syncCfg().url && syncCfg().partnerToken && pr.name !== me().name ? { url: syncCfg().url, token: syncCfg().partnerToken } : undefined, profile: { name: pr.name, avatar: pr.avatar, style: pr.style || 'classic', levels: pr.levels } };
   const url = location.origin + location.pathname + '#setup=' + btoa(unescape(encodeURIComponent(JSON.stringify(cfg))));
-  const text = `Привет! Это наше приложение для английского и испанского 💕 Открой ссылку в Safari, потом «Поделиться» → «На экран Домой»:\n${url}`;
+  const text = `Привет! Это наше приложение для английского и испанского 💕 Открой ссылку в браузере (Chrome или Safari) и добавь приложение на главный экран:\n${url}`;
   if (navigator.share) { try { await navigator.share({ text }); return; } catch { } }
   try { await navigator.clipboard.writeText(text); toast('Ссылка скопирована'); } catch { prompt('Скопируй ссылку:', url); }
 };
@@ -1626,6 +1715,7 @@ function applySetupFromHash() {
   try {
     const cfg = JSON.parse(decodeURIComponent(escape(atob(m[1]))));
     Object.assign(DB.settings, { provider: cfg.provider || 'gemini', key: cfg.key || '', baseUrl: cfg.baseUrl || DB.settings.baseUrl, oaKey: cfg.oaKey || '', oaModel: cfg.oaModel || '', models: cfg.models || [], model: cfg.model || '', theme: cfg.theme || 'auto', admin: false });
+    if (cfg.sync?.url && cfg.sync?.token) DB.settings.sync = { url: cfg.sync.url, token: cfg.sync.token };
     const pr = cfg.profile;
     let p = DB.profiles.find(x => x.name === pr.name);
     if (!p) { p = { id: uid(), name: pr.name, avatar: pr.avatar, style: pr.style, lang: 'en', goal: 50, interests: '', langs: { en: newLangState(pr.levels.en), es: newLangState(pr.levels.es) } }; DB.profiles.push(p); }
@@ -1881,6 +1971,10 @@ A.examWrite = id => { const w = EXAMS[me().lang].writing.find(x => x[0] === id);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 applySetupFromHash();
 if (me()) applyFreezes(me());
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && me()) { applyFreezes(me()); if ((location.hash || '#home') === '#home') route(); } });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && me()) { applyFreezes(me()); if ((location.hash || '#home') === '#home') route(); if (syncOn()) syncNow(false); }
+  if (document.visibilityState === 'hidden' && syncOn()) syncNow();
+});
+if (syncOn()) setTimeout(() => syncNow(), 2500);
 applyTheme(); matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 route();

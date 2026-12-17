@@ -1,0 +1,21 @@
+# Lingvo server. Runs next to Vaultwarden and uses its Caddy.
+# Caddy and this container share the Docker network "vaultwarden_default".
+services:
+  lingvo:
+    build: .
+    image: lingvo-server:local
+    container_name: lingvo
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/data
+    mem_limit: 128m
+    networks:
+      - vaultwarden_default
+    logging:
+      driver: json-file
+      options: { max-size: "2m", max-file: "3" }
+
+networks:
+  vaultwarden_default:
+    external: true
