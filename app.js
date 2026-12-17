@@ -158,14 +158,40 @@ function addCard(c) {
   return true;
 }
 function dueCards() { const now = Date.now(); return L().cards.filter(c => c.due <= now).sort((a, b) => a.due - b.due); }
+/* FSRS-5: современный алгоритм повторения (как в Anki). Цель: помнить 90% карточек при минимуме повторений */
+const FW = [0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925, 1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621];
+const F_DECAY = -0.5, F_FACTOR = 19 / 81, F_RET = 0.9, F_MAX = 365 * 3;
+const clampD = d => Math.min(10, Math.max(1, d));
+const fD0 = G => clampD(FW[4] - Math.exp(FW[5] * (G - 1)) + 1);
+const fR = (t, S) => Math.pow(1 + F_FACTOR * t / S, F_DECAY);
+const fIvl = S => Math.min(F_MAX, Math.max(1, Math.round(S / F_FACTOR * (Math.pow(F_RET, 1 / F_DECAY) - 1))));
+function fsrsInit(card) { // перенос старых карточек SM-2
+  if (card.fS) return;
+  if (!card.reps && !card.interval) return;
+  card.fS = Math.max(0.5, card.interval || 1); card.fD = clampD(5 + (2.5 - (card.ease || 2.5)) * 4);
+  card.last = card.last || (card.due - (card.interval || 0) * DAY);
+}
 function grade(card, g) { // 0 снова, 1 трудно, 2 хорошо, 3 легко
-  if (g === 0) { card.lapses++; card.reps = 0; card.interval = 0; card.ease = Math.max(1.3, card.ease - 0.2); card.due = Date.now() + 60 * 1000; return; }
-  card.reps++;
-  if (card.reps === 1) card.interval = g === 3 ? 3 : 1;
-  else if (card.reps === 2) card.interval = g === 1 ? 2 : g === 3 ? 6 : 4;
-  else card.interval = Math.round(card.interval * (g === 1 ? 1.2 : g === 3 ? card.ease * 1.3 : card.ease));
-  card.ease = Math.max(1.3, card.ease + (g === 1 ? -0.15 : g === 3 ? 0.15 : 0));
-  card.due = Date.now() + card.interval * DAY;
+  const G = g + 1, now = Date.now(); fsrsInit(card);
+  if (!card.fS) { card.fS = FW[G - 1]; card.fD = fD0(G); }
+  else {
+    const t = Math.max(0, (now - (card.last || now)) / DAY), S = card.fS, D = card.fD;
+    const D2 = D + (-FW[6] * (G - 3)) * (10 - D) / 9;
+    card.fD = clampD(FW[7] * fD0(4) + (1 - FW[7]) * D2);
+    if (t < 1) card.fS = S * Math.exp(FW[17] * (G - 3 + FW[18])); // повтор в тот же день
+    else {
+      const R = fR(t, S);
+      card.fS = G === 1 ? Math.min(S, FW[11] * Math.pow(D, -FW[12]) * (Math.pow(S + 1, FW[13]) - 1) * Math.exp(FW[14] * (1 - R)))
+        : S * (Math.exp(FW[8]) * (11 - D) * Math.pow(S, -FW[9]) * (Math.exp(FW[10] * (1 - R)) - 1) * (G === 2 ? FW[15] : 1) * (G === 4 ? FW[16] : 1) + 1);
+    }
+    card.fS = Math.max(0.1, card.fS);
+  }
+  card.last = now;
+  if (G === 1) { card.lapses = (card.lapses || 0) + 1; card.reps = 0; card.interval = 0; card.due = now + 60 * 1000; return; }
+  card.reps = (card.reps || 0) + 1;
+  card.interval = fIvl(card.fS);
+  if (G === 2 && card.interval > 1 && card.reps <= 1) card.interval = 1;
+  card.due = now + card.interval * DAY;
 }
 function intervalLabel(card, g) {
   const c = Object.assign({}, card); grade(c, g);
@@ -658,7 +684,7 @@ function tabs(active) {
   $('#tabs').style.display = '';
 }
 function route() {
-  stopSpeech();
+  stopSpeech(); document.getElementById('wpop')?.remove();
   const h = (location.hash || '#home').slice(1).split('/')[0];
   if (h !== 'progress') view.progSynced = false;
   document.body.classList.toggle('es', !!me() && me().lang === 'es');
@@ -2034,13 +2060,29 @@ function drawStory(st) {
       <div class="big-audio"><button onclick="A.say(${attr(full)})">🔊</button><button class="slow" onclick="A.slow(${attr(full)})">🐢</button></div></div>
     ${v.text ? `<div class="card"><div class="row"><b class="grow">Шаг 2. Текст и shadowing</b><button class="btn sm ghost" onclick="view.story.tr=!view.story.tr;drawStory(window.__st)">${v.tr ? 'Скрыть перевод' : 'Перевод'}</button></div>
       <p class="small muted">Нажми 🔊, послушай фразу и сразу повтори её вслух тем же темпом и с той же интонацией${canMic() ? ', потом нажми 🎤 и запиши себя' : ''}.</p>
-      ${st.sentences.map((x, j) => `<div class="list-item"><div class="grow"><span>${esc(x.t)}</span>${v.tr ? `<div class="small muted">${esc(x.ru)}</div>` : ''}<div class="small" id="ss${j}"></div></div><div class="row"><button class="icon-btn" onclick="A.say(${attr(x.t)})">🔊</button>${canMic() ? `<button class="icon-btn" id="ssb${j}" onclick="A.storyShadow(${j})">🎤</button>` : ''}</div></div>`).join('')}</div>
+      <p class="small muted">Нажми на любое слово, чтобы увидеть перевод.</p>
+      ${st.sentences.map((x, j) => `<div class="list-item"><div class="grow"><span>${tapWords(x.t, j)}</span>${v.tr ? `<div class="small muted">${esc(x.ru)}</div>` : ''}<div class="small" id="ss${j}"></div></div><div class="row"><button class="icon-btn" onclick="A.say(${attr(x.t)})">🔊</button>${canMic() ? `<button class="icon-btn" id="ssb${j}" onclick="A.storyShadow(${j})">🎤</button>` : ''}</div></div>`).join('')}</div>
     <div class="card"><b>📌 Слова и фразы</b>${(st.vocab || []).map((w, j) => `<div class="list-item"><div class="grow"><b>${esc(w.w)}</b> — ${esc(w.ru)}<div class="small muted">${esc(w.note_ru || '')}</div></div><div class="row"><button class="icon-btn" onclick="A.say(${attr(w.w)})">🔊</button><button class="icon-btn" onclick="A.storyCard(${j})">＋</button></div></div>`).join('')}
       <button class="btn ghost block sm" style="margin-top:8px" onclick="A.storyCard(-1)">Добавить все в карточки</button></div>
     <div class="card"><b>❓ Шаг 3. Вопросы</b>${(st.questions || []).map((q, j) => `<p style="margin:12px 0 6px">${esc(q.q_ru)}</p><div class="row wrap">${q.options.map((o, k) => { const a = v.ans[j]; const cls = a === undefined ? 'ghost' : k === q.a ? 'good' : a === k ? 'bad' : 'ghost'; return `<button class="btn sm ${cls}" ${a !== undefined ? 'disabled' : ''} onclick="A.storyAns(${j},${k})">${esc(o)}</button>`; }).join('')}</div>`).join('')}
       ${Object.keys(v.ans).length === (st.questions || []).length && !st.done ? `<button class="btn block" style="margin-top:12px" onclick="A.storyDone()">Готово ✓</button>` : ''}${st.done ? '<p class="center">✅ История пройдена</p>' : ''}</div>`
     : `<button class="btn block" onclick="view.story.text=true;drawStory(window.__st)">Показать текст →</button>`}`);
 }
+function tapWords(t, j) { let k = 0; return t.split(/(\s+)/).map(w => /\p{L}/u.test(w) ? `<span class="tw" onclick="A.storyWord(${j},${k++})">${esc(w)}</span>` : esc(w)).join(''); }
+A.storyWord = async (j, k) => {
+  const st = window.__st, sent = st.sentences[j].t, word = sent.split(/\s+/).filter(w => /\p{L}/u.test(w))[k].replace(/^[^\p{L}]+|[^\p{L}'’]+$/gu, '');
+  const key = j + ':' + word.toLowerCase(); st.gloss = st.gloss || {};
+  let box = $('#wpop'); if (!box) { box = document.createElement('div'); box.id = 'wpop'; box.className = 'wpop card'; document.body.appendChild(box); }
+  const draw = g => { box.innerHTML = `<div class="row"><div class="grow"><b>${esc(g.lemma || word)}</b> <span class="muted small">${esc(g.pos || '')}</span><div>${esc(g.ru || '…')}</div>${g.note_ru ? `<div class="small muted">${esc(g.note_ru)}</div>` : ''}</div>
+    <button class="icon-btn" onclick="A.say(${attr(g.lemma || word)})">🔊</button>${g.ru ? `<button class="icon-btn" onclick="A.storyWordAdd(${attr(key)})">＋</button>` : ''}<button class="icon-btn" onclick="$('#wpop').remove()">✕</button></div>`; };
+  if (st.gloss[key]) return draw(st.gloss[key]);
+  draw({ lemma: word });
+  try {
+    const g = await ai(teacher(), `In this ${langInfo().target} sentence: "${sent}" — explain the word "${word}" for a Russian speaker. JSON: {"lemma":"dictionary form (or the whole fixed phrase if the word is part of an idiom/phrasal verb here)","pos":"part of speech in Russian, short","ru":"meaning in THIS context, in Russian","note_ru":"one short usage note or empty"}`, { temperature: 0.2, timeout: 20000, fast: true });
+    g.ex = sent; st.gloss[key] = g; storySave(st); if ($('#wpop')) draw(g);
+  } catch (e) { box.innerHTML = `<div class="row"><span class="grow small">Не получилось: ${esc(e.message)}</span><button class="icon-btn" onclick="$('#wpop').remove()">✕</button></div>`; }
+};
+A.storyWordAdd = key => { const g = window.__st.gloss[key]; if (addCard({ front: g.lemma, back: g.ru, example: g.ex })) { save(); toast('Добавлено в карточки'); } else toast('Уже в карточках'); };
 A.storyShadow = async j => {
   const x = window.__st.sentences[j], el = $('#ss' + j), b = $('#ssb' + j);
   try { const wav = await recToggle(b, el); if (!wav) return; const r = await pronCheck(x.t, wav); el.innerHTML = pronHtml(r); if ((r.score || 0) >= 80) { sfx('ok'); addXP(2); } else sfx('no'); }
