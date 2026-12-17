@@ -1,0 +1,447 @@
+/* Lingvo · Ядро. Файлы грузятся по порядку (index.html), у всех общая область видимости.
+   Lingvo — личное приложение для английского и испанского. Без сервера: данные в браузере, ИИ через ключ пользователя. */
+'use strict';
+
+/* ---------- Константы ---------- */
+const LANGS = {
+  en: { name: 'Английский', prep: 'английском', short: 'EN', flag: '🇬🇧', target: 'English', tts: 'en-US' },
+  es: { name: 'Испанский', prep: 'испанском', short: 'ES', flag: '🇪🇸', target: 'Spanish (Spain, but mention Latin American variants when useful)', tts: 'es-ES' },
+};
+const LEVELS = ['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+const PRESETS = [
+  { name: 'Павел', avatar: '🧔', levels: { en: 'A2', es: 'A0' } },
+  { name: 'Вероника', avatar: '🌸', levels: { en: 'B1', es: 'A2' }, style: 'sweet' },
+];
+const STORE = 'lingvo-v1';
+const DAY = 86400000;
+
+/* ---------- Хранилище ---------- */
+function freshDB() {
+  return {
+    v: 1, current: null, profiles: [], partners: {},
+    settings: { provider: 'gemini', key: '', model: '', models: [], baseUrl: 'https://openrouter.ai/api/v1', oaKey: '', oaModel: '', rate: 0.95, theme: 'auto', mute: false },
+  };
+}
+let DB;
+try { DB = Object.assign(freshDB(), JSON.parse(localStorage.getItem(STORE) || '{}')); } catch { DB = freshDB(); }
+DB.settings = Object.assign(freshDB().settings, DB.settings || {});
+function save() {
+  const json = JSON.stringify(DB);
+  try { localStorage.setItem(STORE, json); scheduleSync(); return; } catch { }
+  // хранилище переполнено: чистим кэши (их можно перескачать), прогресс важнее
+  ['lingvo-prefetch2', 'lingvo-theory', 'lingvo-pron', 'lingvo-session'].forEach(k => { try { localStorage.removeItem(k); } catch { } });
+  try { localStorage.setItem(STORE, json); } catch { setTimeout(() => toast('⚠️ Память браузера заполнена, прогресс не сохранился. Сделай резервную копию в Профиле'), 0); }
+}
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch { } }
+
+/* ---------- Сервер на хабе: синхронизация, копия, парный стрик, Telegram ---------- */
+const syncCfg = () => DB.settings.sync || {};
+const syncOn = () => !!(syncCfg().url && syncCfg().token && me());
+let syncTimer = null, syncBusy = false, syncMute = false;
+function scheduleSync(ms = 15000) { if (syncMute || !syncOn()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(), ms); }
+async function syncApi(path, opts = {}) {
+  const c = syncCfg(), r = await fetch(c.url.replace(/\/+$/, '') + path, Object.assign({ cache: 'no-store', signal: AbortSignal.timeout?.(opts.timeout || 15000) }, opts, {
+    headers: Object.assign({ Authorization: 'Bearer ' + c.token }, opts.body ? { 'Content-Type': 'application/json' } : {}),
+  }));
+  if (r.status === 401) throw new Error('Неверный токен сервера');
+  if (!r.ok) throw new Error('Сервер ответил ' + r.status);
+  return r.json();
+}
+function syncSummary(p) {
+  const days = {}; for (let i = 0; i < 21; i++) { const k = todayKey(new Date(Date.now() - i * DAY)); const x = dayXP(p, k); if (x) days[k] = x; }
+  const langs = {}; for (const k of Object.keys(LANGS)) { const s = p.langs[k]; langs[k] = { level: s.level, xp: s.xp, cards: s.cards.length, learned: s.cards.filter(c => c.reps >= 3).length, wk: last7(s), lessons: s.lessons }; }
+  return { name: p.name, avatar: p.avatar, style: p.style, lang: p.lang, streak: streak(p), freezes: p.freezes || 0, goal: p.goal, today: { key: todayKey(), xp: dayXP(p, todayKey()) }, days, langs, at: Date.now() };
+}
+function takePartner(o, pair) {
+  if (!o) return;
+  const w = {}; for (const [k, l] of Object.entries(o.langs || {})) w[k] = { l: l.level, xp: l.xp, c: l.cards, m: l.learned, wk: l.wk };
+  DB.partners[o.name] = { n: o.name, a: o.avatar, st: o.streak, t: o.at, w, today: o.todayXP, srv: true };
+  DB.syncInfo = Object.assign(DB.syncInfo || {}, { pair: pair || 0, partner: o.name });
+}
+let restoreAsking = false;
+async function syncNow(full = true) {
+  if (!syncOn() || syncBusy) return; syncBusy = true; clearTimeout(syncTimer);
+  try {
+    const p = me(), body = { summary: syncSummary(p) }; if (full) body.profile = p;
+    const j = await syncApi('/api/sync' + (DB.syncInfo?.force ? '?force=1' : ''), { method: 'PUT', body: JSON.stringify(body) });
+    takePartner(j.partner, j.pairStreak);
+    DB.syncInfo = Object.assign(DB.syncInfo || {}, { at: Date.now(), err: '', ai: !!j.ai, srvLessons: j.lessons !== false });
+    if (DB.syncInfo.force) delete DB.syncInfo.force; // «не возвращать» действует один раз, дальше сервер снова бережёт копию
+    if (j.backupXp && !DB.syncInfo.askedRestore && !restoreAsking) {
+      restoreAsking = true;
+      setTimeout(async () => {
+        try {
+          if (!confirm(`На сервере есть твой прежний прогресс (${j.backupXp} очков). Вернуть его на этот телефон?`)) { DB.syncInfo.askedRestore = true; DB.syncInfo.force = true; save(); syncNow(); return; }
+          const b = await syncApi('/api/backup'); Object.assign(me(), b.profile, { id: me().id }); DB.syncInfo.askedRestore = true; save(); toast('Прогресс вернулся 🎉'); route();
+        } catch (e) { toast('Не получилось вернуть прогресс, спрошу ещё раз позже: ' + e.message); }
+        finally { restoreAsking = false; }
+      }, 300);
+    }
+  } catch (e) { DB.syncInfo = Object.assign(DB.syncInfo || {}, { err: e.name === 'TimeoutError' || e instanceof TypeError ? 'Нет связи с сервером. Включён ли VPN?' : e.message, errAt: Date.now() }); }
+  finally { syncMute = true; save(); syncMute = false; syncBusy = false; }
+}
+
+function newLangState(level) { return { level, xp: 0, days: {}, cards: [], lessons: 0, chats: 0, writings: 0, topics: [] }; }
+function me() { return DB.profiles.find(p => p.id === DB.current); }
+function L() { const p = me(); return p.langs[p.lang]; }
+function langInfo() { return LANGS[me().lang]; }
+
+/* ---------- Утилиты ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const attr = s => esc(JSON.stringify(s));
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const todayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const norm = s => String(s || '').toLowerCase().replace(/[¿¡.,!?;:"'«»“”’()\-–—]/g, ' ').replace(/\s+/g, ' ').trim();
+const deaccent = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[a[i], a[j]] = [a[j], a[i]]; } return a; };
+function toast(msg, ms = 2400) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
+  setTimeout(() => t.remove(), ms);
+}
+function spinner(text) { return `<div class="card center"><div class="spinner"></div><p class="muted">${esc(text || 'ИИ готовит задание…')}</p></div>`; }
+
+/* ---------- Очки, серии ---------- */
+function addXP(n) {
+  const p = me(), s = L(), k = todayKey();
+  const before = dayXP(p, k);
+  s.xp += n; s.days[k] = (s.days[k] || 0) + n;
+  if (before < 10 && dayXP(p, k) >= 10) { delete p.lostStreak; awardFreeze(p); }
+  save();
+  const after = dayXP(p, k);
+  if (before < p.goal && after >= p.goal) { setTimeout(() => { confetti(); toast('🎉 Дневная цель выполнена!'); }, 300); }
+}
+function dayXP(p, k) { return Object.values(p.langs).reduce((a, s) => a + (s.days[k] || 0), 0); }
+const dayOk = (p, k) => dayXP(p, k) >= 10 || (p.frozen || []).includes(k);
+function streak(p) {
+  let n = 0, d = new Date();
+  if (!dayOk(p, todayKey(d))) d = new Date(d - DAY); // сегодня ещё можно успеть
+  while (dayOk(p, todayKey(d))) { if (dayXP(p, todayKey(d)) >= 10) n++; d = new Date(d - DAY); }
+  return n;
+}
+/* Заморозка: пропущенный день не обнуляет серию. 1 заморозка за каждые 7 дней подряд, максимум 2 */
+function applyFreezes(p) {
+  if (!p) return;
+  p.frozen = (p.frozen || []).filter(k => k > todayKey(new Date(Date.now() - 90 * DAY)));
+  const missed = []; let d = new Date(Date.now() - DAY);
+  while (!dayOk(p, todayKey(d)) && missed.length < 60) { missed.push(todayKey(d)); d = new Date(d - DAY); }
+  if (!missed.length || missed.length >= 60) return;
+  const before = (() => { let n = 0, x = new Date(d); while (dayOk(p, todayKey(x))) { if (dayXP(p, todayKey(x)) >= 10) n++; x = new Date(x - DAY); } return n; })();
+  if (!before) return;
+  if ((p.freezes || 0) >= missed.length) {
+    p.freezes -= missed.length; p.frozen.push(...missed); p.freezeNote = missed.length; save();
+  } else if (p.lostChecked !== todayKey()) { p.lostStreak = before; p.lostChecked = todayKey(); save(); }
+}
+function awardFreeze(p) {
+  const st = streak(p);
+  if (st > 0 && st % 7 === 0 && p.freezeAwardDay !== todayKey()) {
+    p.freezeAwardDay = todayKey();
+    if ((p.freezes || 0) < 2) { p.freezes = (p.freezes || 0) + 1; setTimeout(() => toast(`🧊 ${st} дней подряд! Ты получаешь заморозку серии`), 1200); }
+  }
+}
+/* Цель дня: три коротких задания */
+const QUEST_3 = [['talk', 'Поговори: 3 реплики', 3], ['words', 'Возьми 5 новых слов из базы', 5], ['talk', 'Поговори: 3 реплики', 3], ['words', 'Возьми 5 новых слов из базы', 5]];
+function quests(p) {
+  const k = todayKey();
+  if (!p.daily || p.daily.k !== k) p.daily = { k, cards: 0, lessons: 0, talk: 0, words: 0, bonus: false };
+  const third = QUEST_3[new Date().getDate() % QUEST_3.length];
+  return [['cards', 'Повтори 5 карточек', 5], ['lessons', 'Пройди урок или тренировку', 1], third].map(([key, t, need]) => ({ key, t, need, have: Math.min(need, p.daily[key] || 0) }));
+}
+function questTick(key, n = 1) {
+  const p = me(); if (!p) return;
+  const qs = quests(p); p.daily[key] = (p.daily[key] || 0) + n;
+  const done = quests(p).every(q => q.have >= q.need);
+  if (done && !p.daily.bonus) { p.daily.bonus = true; addXP(10); setTimeout(() => { confetti(); sfx('done'); toast(sweet() ? withPet('Все задания дня выполнены! +10 очков 💖', 0.6) : '🏅 Все задания дня выполнены! +10 очков'); }, 600); }
+  save();
+}
+
+/* ---------- Интервальное повторение (SM-2) ---------- */
+function addCard(c) {
+  const s = L();
+  const key = norm(c.front);
+  if (!key || s.cards.some(x => norm(x.front) === key)) return false;
+  s.cards.push(Object.assign({ id: uid(), type: 'word', back: '', example: '', due: Date.now(), interval: 0, ease: 2.5, reps: 0, lapses: 0, created: Date.now() }, c));
+  return true;
+}
+function dueCards() { const now = Date.now(); return L().cards.filter(c => c.due <= now).sort((a, b) => a.due - b.due); }
+/* FSRS-5: современный алгоритм повторения (как в Anki). Цель: помнить 90% карточек при минимуме повторений */
+const FW = [0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925, 1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621];
+const F_DECAY = -0.5, F_FACTOR = 19 / 81, F_RET = 0.9, F_MAX = 365 * 3;
+const clampD = d => Math.min(10, Math.max(1, d));
+const fD0 = G => clampD(FW[4] - Math.exp(FW[5] * (G - 1)) + 1);
+const fR = (t, S) => Math.pow(1 + F_FACTOR * t / S, F_DECAY);
+const fIvl = S => Math.min(F_MAX, Math.max(1, Math.round(S / F_FACTOR * (Math.pow(F_RET, 1 / F_DECAY) - 1))));
+function fsrsInit(card) { // перенос старых карточек SM-2
+  if (card.fS) return;
+  if (!card.reps && !card.interval) return;
+  card.fS = Math.max(0.5, card.interval || 1); card.fD = clampD(5 + (2.5 - (card.ease || 2.5)) * 4);
+  card.last = card.last || (card.due - (card.interval || 0) * DAY);
+}
+function grade(card, g) { // 0 снова, 1 трудно, 2 хорошо, 3 легко
+  const G = g + 1, now = Date.now(); fsrsInit(card);
+  if (!card.fS) { card.fS = FW[G - 1]; card.fD = fD0(G); }
+  else {
+    const t = Math.max(0, (now - (card.last || now)) / DAY), S = card.fS, D = card.fD;
+    const D2 = D + (-FW[6] * (G - 3)) * (10 - D) / 9;
+    card.fD = clampD(FW[7] * fD0(4) + (1 - FW[7]) * D2);
+    if (t < 1) card.fS = S * Math.exp(FW[17] * (G - 3 + FW[18])); // повтор в тот же день
+    else {
+      const R = fR(t, S);
+      card.fS = G === 1 ? Math.min(S, FW[11] * Math.pow(D, -FW[12]) * (Math.pow(S + 1, FW[13]) - 1) * Math.exp(FW[14] * (1 - R)))
+        : S * (Math.exp(FW[8]) * (11 - D) * Math.pow(S, -FW[9]) * (Math.exp(FW[10] * (1 - R)) - 1) * (G === 2 ? FW[15] : 1) * (G === 4 ? FW[16] : 1) + 1);
+    }
+    card.fS = Math.max(0.1, card.fS);
+  }
+  card.last = now;
+  if (G === 1) { card.lapses = (card.lapses || 0) + 1; card.reps = 0; card.interval = 0; card.due = now + 60 * 1000; return; }
+  card.reps = (card.reps || 0) + 1;
+  card.interval = fIvl(card.fS);
+  if (G === 2 && card.interval > 1 && card.reps <= 1) card.interval = 1;
+  card.due = now + card.interval * DAY;
+}
+function intervalLabel(card, g) {
+  const c = Object.assign({}, card); grade(c, g);
+  const d = (c.due - Date.now()) / DAY;
+  return d < 0.01 ? '1 мин' : d < 1 ? '<1 дн' : `${Math.round(d)} дн`;
+}
+
+/* ---------- Озвучка и микрофон ---------- */
+let voices = [];
+function loadVoices() { voices = speechSynthesis.getVoices(); if (document.getElementById('voiceList')) fillVoiceList(); }
+if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; setTimeout(loadVoices, 600); }
+/* Каталог голосов: пол и акцент по известным именам (Apple, Google, Microsoft), «шуточные» голоса скрываем */
+const VOICE_JUNK = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|junior|ralph|kathy|deranged|hysterical)\b/i;
+const VOICE_F = /\b(samantha|ava|allison|susan|victoria|zoe|zoey|nicky|karen|catherine|moira|tessa|kate|serena|martha|fiona|veena|isha|sangeeta|joelle|evelyn|noelle|female|zira|jenny|aria|hazel|libby|sonia|michelle|emma|natasha|clara|monica|mónica|paulina|marisol|angelica|angélica|isabela|soledad|francisca|esperanza|elvira|helena|laura|sabina|dalia|elena|ximena|camila|lucia|lucía|paloma|google español|google us english)\b/i;
+const VOICE_M = /\b(alex|aaron|tom|fred|evan|nathan|daniel|arthur|oliver|gordon|lee|rishi|male|david|mark|guy|george|ryan|william|thomas|jorge|juan|diego|carlos|pablo|raul|raúl|alvaro|álvaro|jorge|jaime|gonzalo|tomas|tomás)\b/i;
+const ACCENTS = { 'en-US': '🇺🇸 США', 'en-GB': '🇬🇧 Британия', 'en-AU': '🇦🇺 Австралия', 'en-IE': '🇮🇪 Ирландия', 'en-ZA': '🇿🇦 ЮАР', 'en-IN': '🇮🇳 Индия', 'en-NZ': '🇳🇿 Н. Зеландия', 'en-CA': '🇨🇦 Канада', 'en-SC': '🏴 Шотландия',
+  'es-ES': '🇪🇸 Испания', 'es-MX': '🇲🇽 Мексика', 'es-AR': '🇦🇷 Аргентина', 'es-CO': '🇨🇴 Колумбия', 'es-CL': '🇨🇱 Чили', 'es-US': '🇺🇸 США (лат.)', 'es-419': '🌎 Латинская Ам.' };
+const ACC_ORDER = ['en-US', 'en-GB', 'es-ES', 'es-MX', 'en-AU', 'en-IE', 'en-CA', 'es-AR', 'es-CO', 'es-US', 'es-CL'];
+function voiceInfo(v) {
+  const lc = v.lang.replace('_', '-'), nm = v.name.replace(/^(Microsoft|Google)\s+/i, '');
+  const g = VOICE_F.test(v.name) && !/\bmale\b/i.test(v.name) ? 'f' : VOICE_M.test(v.name) ? 'm' : '';
+  const q = /premium|natural|neural|online/i.test(v.name) ? 2 : /enhanced|улучш/i.test(v.name) ? 1 : 0;
+  return { v, lc, g, q, name: nm.replace(/\s*\(.*?\)\s*/g, ' ').trim(), acc: ACCENTS[lc] || lc };
+}
+function voicesFor(lang) {
+  const seen = new Set();
+  return voices.filter(v => v.lang.replace('_', '-').slice(0, 2) === lang && !VOICE_JUNK.test(v.name))
+    .map(voiceInfo).filter(x => !seen.has(x.v.name) && seen.add(x.v.name))
+    .sort((a, b) => b.q - a.q || ((ACC_ORDER.indexOf(a.lc) + 99) % 99) - ((ACC_ORDER.indexOf(b.lc) + 99) % 99) || (a.g === b.g ? 0 : a.g === 'f' ? -1 : 1) || a.name.localeCompare(b.name));
+}
+function pickVoice(lang) {
+  const want = (DB.settings.voice || {})[lang], list = voicesFor(lang);
+  if (want) { const v = voices.find(v => v.name === want); if (v) return v; }
+  const code = LANGS[lang].tts;
+  const x = list.find(x => x.lc === code && x.v.localService) || list.find(x => x.lc === code) || list[0];
+  return x && x.v;
+}
+/* ---------- Живые голоса: нейросетевая озвучка Gemini (TTS) ---------- */
+const AI_VOICES = [
+  ['Aoede', 'f', 'лёгкий, воздушный'], ['Leda', 'f', 'молодой, звонкий'], ['Zephyr', 'f', 'яркий'], ['Sulafat', 'f', 'тёплый'], ['Vindemiatrix', 'f', 'нежный'], ['Achernar', 'f', 'мягкий'],
+  ['Callirrhoe', 'f', 'непринуждённый'], ['Despina', 'f', 'плавный'], ['Laomedeia', 'f', 'весёлый'], ['Autonoe', 'f', 'бодрый'], ['Erinome', 'f', 'чёткий'], ['Kore', 'f', 'уверенный'], ['Gacrux', 'f', 'зрелый'], ['Pulcherrima', 'f', 'энергичный'],
+  ['Puck', 'm', 'жизнерадостный'], ['Achird', 'm', 'дружелюбный'], ['Zubenelgenubi', 'm', 'разговорный'], ['Umbriel', 'm', 'спокойный'], ['Algieba', 'm', 'бархатный'], ['Charon', 'm', 'как диктор'], ['Iapetus', 'm', 'чёткий'],
+  ['Sadachbia', 'm', 'живой'], ['Fenrir', 'm', 'эмоциональный'], ['Orus', 'm', 'твёрдый'], ['Schedar', 'm', 'ровный'], ['Enceladus', 'm', 'с придыханием'], ['Algenib', 'm', 'с хрипотцой'], ['Alnilam', 'm', 'решительный'], ['Rasalgethi', 'm', 'серьёзный'], ['Sadaltager', 'm', 'как лектор']];
+const TTS_ACCENTS = { en: [['en-US', '🇺🇸 Американский'], ['en-GB', '🇬🇧 Британский']], es: [['es-ES', '🇪🇸 Испания'], ['es-MX', '🇲🇽 Мексика']] };
+function ttsCfg(lang) { return Object.assign({ voice: lang === 'es' ? 'Leda' : 'Aoede', accent: LANGS[lang].tts }, ((DB.settings.tts || {})[lang]) || {}); }
+function ttsOn() { const s = DB.settings; return s.provider === 'gemini' && (!!s.key || srvAI()) && (s.tts || {}).mode !== 'system'; }
+const ttsMem = new Map(), ttsPending = new Map(); let ttsWarned = 0, speakSeq = 0;
+// лимит закончился — помним это и после перезапуска приложения, чтобы не ждать отказа Google на каждое нажатие
+let ttsBlockedUntil = +localStorage.getItem('lingvo-tts-block') || 0;
+let srvTtsBlocked = 0;
+const ttsAvail = () => (srvAI() && Date.now() >= srvTtsBlocked) || (!!DB.settings.key && Date.now() >= ttsBlockedUntil);
+function ttsBlock(ms) { ttsBlockedUntil = Date.now() + ms; try { localStorage.setItem('lingvo-tts-block', ttsBlockedUntil); } catch { } }
+const TTS_WAIT = 2500; // дольше не ждём живой голос: говорит голос iPhone, а живой докачивается на следующий раз
+const player = new Audio(); player.preload = 'auto';
+// после окончания фразы убираем источник: иначе iOS иногда сам заново проигрывает старую фразу (виджет «Сейчас играет»)
+function clearPlayer() { try { player.pause(); if (player._url) { URL.revokeObjectURL(player._url); player._url = null; } player.removeAttribute('src'); player.load(); } catch { } }
+player.addEventListener('ended', clearPlayer);
+const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+function strHash(t) { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return h.toString(36) + t.length; }
+function pcmToWav(bytes, rate) {
+  const h = new DataView(new ArrayBuffer(44)), w = (o, str) => [...str].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); h.setUint32(4, 36 + bytes.length, true); w(8, 'WAVE'); w(12, 'fmt '); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true);
+  h.setUint32(24, rate, true); h.setUint32(28, rate * 2, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); w(36, 'data'); h.setUint32(40, bytes.length, true);
+  return new Blob([h.buffer, bytes], { type: 'audio/wav' });
+}
+async function ttsModels(g) {
+  const s = DB.settings;
+  if (s.ttsModels && s.ttsModels.length && s.ttsModelsAt > Date.now() - 7 * 864e5) return s.ttsModels;
+  const r = await tfetch(`${g.base}/models?pageSize=200`, { headers: g.hd }, 15000);
+  if (!r.ok) throw new Error(await errText(r));
+  const names = ((await r.json()).models || []).map(m => m.name.replace('models/', '')).filter(n => /tts/.test(n));
+  const sc = n => parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]) * 10 + (/flash/.test(n) ? 50 : 0) - (/lite/.test(n) ? 20 : 0) - (/pro/.test(n) ? 40 : 0) - (/preview/.test(n) ? 3 : 0);
+  s.ttsModels = names.sort((a, b) => sc(b) - sc(a)); s.ttsModelsAt = Date.now(); save();
+  if (!s.ttsModels.length) throw new Error('NO_TTS');
+  return s.ttsModels;
+}
+function ttsAudio(text, lang, cfg) { // один запрос на фразу, даже если нажали несколько раз или она уже грузится заранее
+  const c = cfg || ttsCfg(lang), id = `${c.voice}|${c.accent}|${text}`;
+  if (ttsMem.has(id)) return Promise.resolve(ttsMem.get(id));
+  if (!ttsPending.has(id)) { const p = ttsLoad(text, c, id); ttsPending.set(id, p); p.finally(() => ttsPending.delete(id)).catch(() => { }); }
+  return ttsPending.get(id);
+}
+// заранее готовим живой голос для фраз, которые почти наверняка прозвучат на этом экране
+function ttsWarm(list, lang) {
+  if (!ttsOn() || !ttsAvail()) return;
+  const L = lang || me().lang;
+  [...new Set(list.filter(t => typeof t === 'string' && t.trim() && t.length < 400))].slice(0, 3)
+    .reduce((p, t) => p.then(() => ttsAudio(t, L).catch(() => { })), Promise.resolve());
+}
+async function ttsLoad(text, c, id) {
+  const url = 'https://tts.lingvo.local/' + strHash(id);
+  let cache; try { cache = await caches.open('lingvo-tts'); const hit = await cache.match(url); if (hit) { const b = await hit.blob(); ttsMem.set(id, b); return b; } } catch { }
+  // сначала сервер (общий кэш для обоих, его лимит), потом свой ключ
+  if (srvAI() && Date.now() >= srvTtsBlocked) { try { return await ttsFrom(gem(), text, c, id, url, cache); } catch (e) { logErr('srvtts', e.message); if (/QUOTA|NETWORK|TIMEOUT/.test(e.message)) srvTtsBlocked = Date.now() + 10 * 60e3; if (!DB.settings.key) throw e; } }
+  if (Date.now() < ttsBlockedUntil) throw new Error('QUOTA');
+  return ttsFrom(gem(true), text, c, id, url, cache);
+}
+async function ttsFrom(g, text, c, id, url, cache) {
+  let last;
+  const models = await ttsModels(g), good = DB.settings.ttsGood;
+  for (const m of good && models.includes(good) ? [good, ...models.filter(x => x !== good)] : models) {
+    for (const withLang of [true, false]) {
+      const speechConfig = { voiceConfig: { prebuiltVoiceConfig: { voiceName: c.voice } } };
+      if (withLang) speechConfig.languageCode = c.accent;
+      const r = await tfetch(`${g.base}/models/${m}:generateContent`, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, g.hd),
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig } }) }, 15000);
+      if (r.ok) {
+        if (DB.settings.ttsGood !== m) { DB.settings.ttsGood = m; save(); }
+        const j = await r.json(), part = (j.candidates?.[0]?.content?.parts || []).find(x => x.inlineData);
+        if (!part) { last = new Error('NO_AUDIO'); break; }
+        const bin = atob(part.inlineData.data), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const mime = part.inlineData.mimeType || '';
+        const blob = /wav/i.test(mime) || (bytes[0] === 82 && bytes[1] === 73) ? new Blob([bytes], { type: 'audio/wav' }) : pcmToWav(bytes, +((mime.match(/rate=(\d+)/) || [])[1] || 24000));
+        ttsMem.set(id, blob);
+        try { cache && await cache.put(url, new Response(blob, { headers: { 'Content-Type': 'audio/wav' } })); } catch { }
+        return blob;
+      }
+      const msg = await errText(r);
+      last = new Error((r.status === 429 ? 'QUOTA ' : '') + msg);
+      if (r.status === 400 && withLang && /language/i.test(msg)) continue; // код акцента не принят — пробуем без него
+      break; // 429/404/прочее — следующая модель
+    }
+  }
+  if (/QUOTA/.test(last && last.message) && !g.srv) ttsBlock(/day|daily|PerDay/i.test(last.message) ? 3 * 3600e3 : 10 * 60e3);
+  throw last || new Error('NO_TTS');
+}
+async function playBlob(blob, rate) {
+  player.pause();
+  if (player._url) URL.revokeObjectURL(player._url);
+  player._url = URL.createObjectURL(blob); player.src = player._url;
+  player.preservesPitch = player.webkitPreservesPitch = true;
+  player.defaultPlaybackRate = player.playbackRate = rate;
+  try { await player.play(); player.playbackRate = rate; }
+  catch (e) { // iOS не дал включить <audio> — играем через WebAudio
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)(); await actx.resume();
+    const buf = await actx.decodeAudioData(await blob.arrayBuffer()), src = actx.createBufferSource();
+    src.buffer = buf; src.playbackRate.value = rate; src.connect(actx.destination); src.start();
+  }
+}
+function stopSpeech() { speakSeq++; clearPlayer(); try { if (speechSynthesis.speaking) speechSynthesis.cancel(); } catch { } }
+function speak(text, lang, forceVoice, rate, quick) {
+  rate = rate || DB.settings.rate || 0.95;
+  if (!text) return;
+  const L = lang || me().lang;
+  if (!forceVoice && !quick && ttsOn() && ttsAvail()) {
+    stopSpeech(); const seq = ++speakSeq, id = `${ttsCfg(L).voice}|${ttsCfg(L).accent}|${text}`;
+    if (!ttsMem.has(id)) setTimeout(() => { if (seq === speakSeq && !ttsMem.has(id)) { speakSeq++; sysSpeak(text, L, null, rate); } }, TTS_WAIT);
+    ttsAudio(String(text), L).then(b => seq === speakSeq && playBlob(b, rate / 0.95)).catch(e => {
+      if (seq !== speakSeq) return;
+      if (Date.now() - ttsWarned > 10 * 60e3) { ttsWarned = Date.now(); toast(/QUOTA/.test(e.message) ? 'Живые голоса отдыхают: лимит Google на сегодня. Пока говорит голос iPhone' : 'Живой голос не загрузился, говорит голос iPhone'); }
+      speak(text, L, null, rate, true);
+    });
+    return;
+  }
+  sysSpeak(text, L, forceVoice, rate);
+}
+function sysSpeak(text, lang, forceVoice, rate) {
+  try { player.pause(); } catch { }
+  if (!('speechSynthesis' in window)) return;
+  const ss = window.speechSynthesis, code = LANGS[lang].tts;
+  if (!voices.length) loadVoices();
+  const make = () => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = code; u.rate = rate; u.volume = 1;
+    const v = forceVoice || pickVoice(code.slice(0, 2));
+    if (v) { try { u.voice = v; } catch { } u.lang = v.lang.replace('_', '-'); u.__v = v.name; }
+    return u;
+  };
+  const go = (retry) => {
+    const u = make(); let started = false;
+    u.onstart = () => { started = true; };
+    if (ss.paused) ss.resume();
+    ss.speak(u);
+    // Safari иногда «зависает» и молча не начинает говорить — сбрасываем и пробуем ещё раз
+    if (!retry) setTimeout(() => { if (!started && !ss.speaking) { ss.cancel(); go(true); } }, 900);
+  };
+  // Баг WebKit: speak() сразу после cancel() теряется, поэтому даём паузу
+  if (ss.speaking || ss.pending) { ss.cancel(); setTimeout(() => go(false), 120); } else go(false);
+}
+/* iOS разрешает звук только после первого касания: «разблокируем» озвучку тихой фразой */
+document.addEventListener('touchend', function unlock() {
+  try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { }
+  try { player.src = SILENT_WAV; player.play().then(() => setTimeout(clearPlayer, 300)).catch(() => { }); } catch { }
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch { }
+  document.removeEventListener('touchend', unlock);
+}, { passive: true });
+function canListen() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
+/* Запись голоса: работает и в приложении с экрана «Домой» на iPhone, где распознавание речи Safari недоступно */
+function canRecord() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder) && aiReady() && DB.settings.provider === 'gemini'; }
+function canMic() { return canRecord() || canListen(); }
+let rec = null;
+async function recStart(maxMs = 15000) {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
+  const mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined), chunks = [];
+  mr.ondataavailable = e => e.data && e.data.size && chunks.push(e.data);
+  const done = new Promise(res => { mr.onstop = () => { stream.getTracks().forEach(t => t.stop()); res(new Blob(chunks, { type: mr.mimeType || type || 'audio/mp4' })); }; });
+  stopSpeech(); mr.start();
+  rec = { mr, done, timer: setTimeout(() => recStop(), maxMs) };
+  return rec;
+}
+function recStop() { if (!rec) return null; const r = rec; rec = null; clearTimeout(r.timer); if (r.mr.state !== 'inactive') r.mr.stop(); return r.done; }
+/* Перекодируем запись в WAV 16 кГц моно: такой формат Gemini принимает гарантированно */
+async function toWav16(blob) {
+  actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+  const buf = await new Promise((res, rej) => { blob.arrayBuffer().then(ab => { const p = actx.decodeAudioData(ab, res, rej); if (p && p.then) p.then(res, rej); }, rej); });
+  const rate = 16000, len = Math.max(1, Math.ceil(buf.duration * rate));
+  const off = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, len, rate);
+  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
+  const out = await off.startRendering(), ch = out.getChannelData(0), pcm = new Int16Array(ch.length);
+  for (let i = 0; i < ch.length; i++) pcm[i] = Math.max(-1, Math.min(1, ch[i])) * 0x7fff;
+  const wav = await pcmToWav(new Uint8Array(pcm.buffer), rate).arrayBuffer(), bytes = new Uint8Array(wav);
+  let bin = ''; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return { b64: btoa(bin), dur: buf.duration };
+}
+async function pronCheck(target, wav) {
+  return ai(teacher(), [{ role: 'user', audio: wav.b64, text: `The audio is a Russian-speaking learner reading this ${langInfo().target} phrase aloud: "${target}".
+Listen carefully like a strict but kind pronunciation coach. Judge pronunciation (sounds, word stress, rhythm, intonation), not the accent itself: a light foreign accent is fine if every word is clear to a native.
+If the audio is silent or a different phrase, say so.
+JSON: {"heard":"what you actually heard","score":0-100,"feedback_ru":"1-2 short warm sentences in Russian","issues":[{"word":"word from the phrase","tip_ru":"what was wrong and how to fix it, very concrete (mouth, tongue, stress)"}] (0-3 items)}` }], { fast: true, temperature: 0.2, timeout: 40000 });
+}
+async function transcribe(wav) {
+  const r = await ai('Transcribe speech exactly. Answer with JSON only.', [{ role: 'user', audio: wav.b64, text: `Transcribe this audio. The speaker is learning ${langInfo().target} and may mix in Russian. Keep their mistakes, do not correct. JSON: {"text":""}` }], { fast: true, temperature: 0, timeout: 30000 });
+  return (r.text || '').trim();
+}
+/* Кнопка записи: первое нажатие начинает, второе заканчивает. Возвращает WAV или null */
+async function recToggle(btn, statusEl) {
+  if (rec) { btn.classList.remove('rec'); const blob = await recStop(); if (statusEl) statusEl.textContent = 'Слушаю запись…'; return toWav16(blob); }
+  await recStart(); btn.classList.add('rec'); if (statusEl) statusEl.textContent = 'Говори… нажми ещё раз, когда закончишь';
+  return null;
+}
+function pronHtml(r) {
+  const sc = Math.round(r.score || 0);
+  return `<div class="pron-res ${sc >= 80 ? 'ok' : sc >= 55 ? 'mid' : 'bad'}"><b>${sc >= 80 ? '✅' : sc >= 55 ? '🟡' : '🔴'} ${sc}/100</b> · <span class="muted">услышал: «${esc(r.heard || '')}»</span>
+    <div>${esc(r.feedback_ru || '')}</div>${(r.issues || []).map(i => `<div class="small">• <b>${esc(i.word)}</b>: ${esc(i.tip_ru)}</div>`).join('')}</div>`;
+}
+function listen() {
+  return new Promise((resolve, reject) => {
+    const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!R) return reject(new Error('no'));
+    const r = new R(); r.lang = langInfo().tts; r.interimResults = false; r.maxAlternatives = 1;
+    r.onresult = e => resolve(e.results[0][0].transcript);
+    r.onerror = e => reject(e); r.onend = () => resolve('');
+    r.start();
+  });
+}
