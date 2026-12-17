@@ -238,6 +238,10 @@ function teacher() {
   return `You are a brilliant, warm and witty ${langInfo().target} teacher for a Russian-speaking adult learner named ${p.name}, current CEFR level ${lvl}. Long-term goal: C1–C2. ` +
     `Use proven methods: comprehensible input slightly above level (i+1), active recall, high-frequency useful language, real-life context. ` +
     `All explanations and translations for the learner are in Russian. Learner interests: ${p.interests || 'путешествия, кино и сериалы, еда, отношения, работа, повседневная жизнь'}. ` +
+    `AUTHENTIC LANGUAGE IS THE TOP PRIORITY: use only words, phrases and sentences that native speakers really say today in everyday life, at work, in messages and on social media. ` +
+    `Before using any phrase, check: "Would a real native say this, in this situation, today?" If not, replace it. Never use stiff textbook clichés or weird made-up sentences. ` +
+    `Prefer contractions and natural spoken forms (gonna, I'd, ¿qué tal?, vale, o sea) where natives use them, and mark register when it matters. For Spanish, default to Spain but note common Latin American alternatives. ` +
+    `The learner's targets are B2–C1 and passing ${langInfo().short === 'EN' ? 'IELTS' : 'DELE'}: build real skills in speaking, writing, listening to natives and reading. ` +
     `Always answer with valid JSON only, exactly in the requested schema.`;
 }
 function recentMistakes(n = 8) {
@@ -341,8 +345,8 @@ function route() {
   requestAnimationFrame(() => { document.documentElement.style.background = getComputedStyle(document.body).getPropertyValue('--bg'); });
   document.body.classList.toggle('immersive', ['lesson', 'review', 'placement'].includes(h));
   if (!me()) { $('#tabs').style.display = 'none'; return renderWelcome(); }
-  const map = { home: renderHome, cards: renderCards, review: renderReview, chat: renderChatList, talk: renderTalk, lesson: renderLesson, write: renderWrite, progress: renderProgress, settings: renderSettings, placement: renderPlacement, help: renderHelp };
-  tabs({ review: 'cards', talk: 'chat', lesson: 'home', write: 'home', placement: 'home', help: 'settings' }[h] || h);
+  const map = { home: renderHome, cards: renderCards, review: renderReview, chat: renderChatList, talk: renderTalk, lesson: renderLesson, write: renderWrite, progress: renderProgress, settings: renderSettings, placement: renderPlacement, help: renderHelp, theory: renderTheory, pron: renderPron, exam: renderExam };
+  tabs({ review: 'cards', talk: 'chat', lesson: 'home', write: 'home', placement: 'home', help: 'settings', theory: 'home', pron: 'home', exam: 'home' }[h] || h);
   (map[h] || renderHome)();
   window.scrollTo(0, 0);
 }
@@ -405,7 +409,7 @@ function renderHome() {
   if (!aiReady()) html += `<a class="card task" href="#help" style="border-color:var(--warn)"><div class="ico">🔑</div><div><b>Подключи ИИ</b><div class="small muted">2 минуты, бесплатно. Без него работают только карточки.</div></div></a>`;
   us.forEach((u, ui) => {
     const first = ui * NODES.length, unitDone = cur >= first + NODES.length, locked = cur < first;
-    html += `<div class="unit ${unitDone ? 'done' : locked ? 'locked' : ''}"><small>Юнит ${ui + 1} · ${s.level}</small><b>${u[4]} ${esc(u[0])}</b><div class="g">📐 ${esc(me().lang === 'es' ? u[3] : u[2])}</div></div><div class="path">`;
+    html += `<div class="unit ${unitDone ? 'done' : locked ? 'locked' : ''}"><small>Юнит ${ui + 1} · ${s.level}</small><b>${u[4]} ${esc(u[0])}</b><div class="g">📐 ${esc(me().lang === 'es' ? u[3] : u[2])}</div><button class="unit-theory" onclick="A.theory(${ui})">📖 Теория</button></div><div class="path">`;
     NODES.forEach((n, ni) => {
       const idx = first + ni, st = idx < cur ? 'done' : idx === cur ? 'cur' : 'locked';
       const off = offs[(ui * NODES.length + ni) % offs.length];
@@ -427,6 +431,8 @@ function renderHome() {
     <a class="card task ${due ? '' : 'done'}" href="#review"><div class="ico">🔁</div><div class="grow"><b>Повторение слов</b><div class="small muted">${due ? `${due} карточек ждут — самое полезное за 5 минут` : 'Всё повторено ✓'}</div></div></a>
     <a class="card task" href="#write"><div class="ico">✍️</div><div class="grow"><b>Письмо</b><div class="small muted">Напиши текст — разбор как на экзамене</div></div></a>
     <a class="card task" href="#chat"><div class="ico">🎭</div><div class="grow"><b>Ролевые диалоги</b><div class="small muted">Любая ситуация, исправление ошибок</div></div></a>
+    <a class="card task" href="#pron"><div class="ico">🗣</div><div class="grow"><b>Произношение</b><div class="small muted">Правила, живая речь, упражнения вслух</div></div></a>
+    <a class="card task" href="#exam"><div class="ico">🎓</div><div class="grow"><b>${me().lang === 'es' ? 'DELE' : 'IELTS'}</b><div class="small muted">Письмо и устная часть в формате экзамена</div></div></a>
     <a class="card task" href="#placement"><div class="ico">🎯</div><div class="grow"><b>Тест уровня</b><div class="small muted">18 вопросов, A1–C2</div></div></a>`;
   setView(html);
   setTimeout(() => prefetchLesson(cur), 800);
@@ -531,6 +537,8 @@ JSON schema:
 "text":"text in the target language","text_ru":"Russian translation",
 "words":[{"word":"word or phrase","translation":"Russian","example":"short example in target language"}] (6-8),
 "grammar":{"title_ru":"","explanation_ru":"clear, friendly, 3-6 sentences, with a memory trick if possible","examples":[{"t":"target sentence","ru":"Russian"}]} (2-3 examples),
+"real_life":[{"book":"how a textbook says it","real":"how natives actually say it","note_ru":"short note on when/why"}] (2-3 items related to this lesson),
+"pron_tip_ru":"one short pronunciation tip relevant to this lesson's words, in Russian",
 "exercises":[${boss ? 12 : 10} items in this order: ${boss ? 'match, choice, build, listen, gap, translate, speak, build, choice, listen, translate, gap' : 'match, choice, build, listen, gap, translate, speak, build, choice, listen'}.
   match: {"type":"match","pairs":[["target word","Russian"]] (5 pairs)}
   choice: {"type":"choice","q":"question (may be Russian or target)","options":["4 options"],"answer":index,"explain_ru":""}
@@ -569,6 +577,8 @@ function renderIntro() {
       ${(ls.words || []).map((w, i) => `<div class="list-item" onclick="A.sayById(${i + 1})" style="cursor:pointer"><div><b>${esc(w.word)}</b> <span class="muted">— ${esc(w.translation)}</span><div class="small muted">${esc(w.example || '')}</div></div><span>🔊</span></div>`).join('')}</div>
     ${ls.grammar ? `<div class="card"><b>📐 ${esc(ls.grammar.title_ru)}</b><p>${esc(ls.grammar.explanation_ru)}</p>
       ${(ls.grammar.examples || []).map((e, i) => `<p onclick="A.sayById(${1 + (ls.words || []).length + i})" style="cursor:pointer">🔊 <b>${esc(e.t)}</b><br><span class="small muted">${esc(e.ru)}</span></p>`).join('')}</div>` : ''}
+    ${(ls.real_life || []).length ? `<div class="card"><b>💬 Как говорят в жизни</b>${ls.real_life.map(r => `<div class="list-item"><div><span class="small muted">По учебнику:</span> <s class="muted">${esc(r.book)}</s><br><span class="small muted">В жизни:</span> <b onclick="A.say(${attr(r.real)})" style="cursor:pointer">🔊 ${esc(r.real)}</b><div class="small muted">${esc(r.note_ru)}</div></div></div>`).join('')}</div>` : ''}
+    ${ls.pron_tip_ru ? `<div class="card"><b>👄 Произношение</b><p class="small">${esc(ls.pron_tip_ru)}</p></div>` : ''}
     <div class="footer"><div class="inner"><button class="btn block" onclick="A.lessonStart()">Поехали!</button></div></div>`);
 }
 A.lessonStart = () => { view.data.step = 'ex'; renderLesson(); };
@@ -839,6 +849,7 @@ function renderTalk() {
     let sc;
     if (id === 'unit') { const n = view.node || { ui: Math.min(Math.floor(prog() / NODES.length), units().length - 1) }; const u = units()[n.ui];
       sc = { id: 'unit', e: u[4], t: u[0], role: `a character in this situation: ${u[5]}. Steer the talk to the unit theme "${u[1]}" and naturally make the learner use: ${me().lang === 'es' ? u[3] : u[2]}` }; }
+    else if (id === 'exam') { const ex = EXAMS[me().lang]; sc = { id: 'exam', e: '🎙', t: ex.name + ' · устная часть', role: ex.speak, exam: ex.name }; }
     else sc = id === 'own' ? { id: 'own', e: '🎭', t: 'Своя ситуация', role: `a fitting character in this situation described by the learner (in Russian): "${view.data.ownRole || 'free chat'}"` } : SCENARIOS.find(s => s.id === id) || SCENARIOS[0];
     view.name = 'talk'; view.data = { id, sc, msgs: [], fixes: [], words: [], busy: true, goal: id === 'unit' ? 6 : 0 };
     drawTalk(); talkTurn(null); return;
@@ -898,8 +909,17 @@ Corrections and better are empty for your opening line.`;
     d.busy = false; drawTalk(); speak(r.reply);
   } catch (e) { d.busy = false; d.error = e; drawTalk(); }
 }
-A.endTalk = () => {
+A.endTalk = async () => {
   const d = view.data, s = L();
+  if (d.sc.exam && d.msgs.filter(m => m.role === 'user').length >= 3 && !d.examResult) {
+    setView(spinner('Экзаменатор выставляет оценку…'));
+    try {
+      const transcript = d.msgs.map(m => (m.role === 'user' ? 'CANDIDATE: ' : 'EXAMINER: ') + m.text).join('\n');
+      d.examResult = await ai(teacher(), `You are an official ${d.sc.exam} speaking examiner. Assess the candidate's performance from this transcript (typed or dictated, so ignore punctuation).\n${transcript}\nUse official ${d.sc.exam === 'IELTS' ? 'IELTS Speaking band descriptors: Fluency and Coherence, Lexical Resource, Grammatical Range and Accuracy, Pronunciation (estimate from text, say it is approximate), each 0-9, overall band' : 'DELE B2 oral criteria: Coherencia, Fluidez, Corrección, Alcance, each 0-3, and Calificación holística; say whether it would likely be APTO'}.
+JSON: {"overall":"overall band/score as a short string","criteria":[{"name":"","score":"","comment_ru":""}],"summary_ru":"2-3 sentences","tips_ru":["3 concrete tips to raise the score"],"phrases":[{"word":"useful natural phrase for this exam","translation":"Russian"}] (4)}`, { temperature: 0.3, timeout: 120000 });
+      (d.examResult.phrases || []).forEach(w => d.words.push(w));
+    } catch (e) { d.examResult = { overall: '—', criteria: [], summary_ru: 'Не удалось получить оценку: ' + e.message, tips_ru: [] }; }
+  }
   const userTurns = d.msgs.filter(m => m.role === 'user').length;
   let added = 0;
   d.fixes.forEach(f => { if (addCard({ type: 'fix', front: f.wrong, back: f.right, example: f.explain_ru })) added++; });
@@ -908,7 +928,11 @@ A.endTalk = () => {
   let nodeMsg = '';
   if (d.goal) { if (userTurns >= d.goal) { completeNode(); addXP(10); nodeMsg = '<p><b style="color:var(--good-d)">⭐ Шаг пути пройден!</b></p>'; } else nodeMsg = `<p class="muted">Чтобы засчитать шаг пути, нужно ${d.goal} реплик. Не хватило ${d.goal - userTurns}.</p>`; }
   save(); view.name = '';
-  setView(`<div class="card center">${mascot(userTurns >= 3 ? 'wow' : 'happy', 100)}<h1>Хороший разговор!</h1>${nodeMsg}
+  const er = d.examResult;
+  setView(`${er ? `<div class="card center"><h2>🎓 ${esc(d.sc.exam)}: ${esc(er.overall)}</h2><p>${esc(er.summary_ru)}</p></div>
+    ${(er.criteria || []).length ? `<div class="card">${er.criteria.map(c => `<div class="list-item"><div class="grow"><b>${esc(c.name)}</b><div class="small muted">${esc(c.comment_ru)}</div></div><b>${esc(c.score)}</b></div>`).join('')}</div>` : ''}
+    ${(er.tips_ru || []).length ? `<div class="card"><b>Как поднять оценку</b>${er.tips_ru.map(t => `<p class="small">• ${esc(t)}</p>`).join('')}</div>` : ''}` : ''}
+    <div class="card center">${mascot(userTurns >= 3 ? 'wow' : 'happy', 100)}<h1>Хороший разговор!</h1>${nodeMsg}
     <p>Твоих реплик: <b>${userTurns}</b> · исправлений: <b>${d.fixes.length}</b></p>
     <p class="muted">${added} карточек добавлено в повторение</p></div>
     ${d.fixes.length ? `<div class="card"><b>Разбор ошибок</b>${d.fixes.map(f => `<div class="list-item"><div><s class="muted">${esc(f.wrong)}</s> → <b>${esc(f.right)}</b><div class="small muted">${esc(f.explain_ru)}</div></div></div>`).join('')}</div>` : ''}
@@ -924,7 +948,8 @@ function renderWrite() {
     const r = d.result;
     setView(`
       <div class="row"><a href="#home" class="icon-btn">←</a><b class="grow">Разбор текста</b></div>
-      <div class="card center"><b style="font-size:40px">${esc(r.score)}</b><span class="muted">/100</span><p>Уровень текста: <span class="pill ${me().lang}">${esc(r.cefr)}</span></p><p>${esc(r.comment_ru)}</p></div>
+      <div class="card center">${r.exam_score ? `<p class="small muted">${esc(d.exam ? d.exam[1] : '')}</p><b style="font-size:34px">${esc(r.exam_score)}</b>` : `<b style="font-size:40px">${esc(r.score)}</b><span class="muted">/100</span>`}<p>Уровень текста: <span class="pill ${me().lang}">${esc(r.cefr)}</span></p><p>${esc(r.comment_ru)}</p></div>
+      ${(r.criteria || []).length ? `<div class="card">${r.criteria.map(c => `<div class="list-item"><div class="grow"><b>${esc(c.name)}</b><div class="small muted">${esc(c.comment_ru)}</div></div><b>${esc(c.score)}</b></div>`).join('')}</div>` : ''}
       ${(r.mistakes || []).length ? `<div class="card"><b>Ошибки (${r.mistakes.length})</b>${r.mistakes.map(m => `<div class="list-item"><div><s class="muted">${esc(m.wrong)}</s> → <b>${esc(m.right)}</b><div class="small muted">${esc(m.explain_ru)}</div></div></div>`).join('')}</div>` : ''}
       <div class="card"><b>Исправленный текст</b><p style="white-space:pre-wrap">${esc(r.corrected)}</p></div>
       <div class="card"><div class="row"><b class="grow">Как сказал бы носитель</b><button class="btn sm soft" onclick="A.say(${attr(r.better)})">🔊</button></div><p style="white-space:pre-wrap">${esc(r.better)}</p></div>
@@ -942,12 +967,14 @@ function renderWrite() {
     <button class="btn block" onclick="A.checkWrite()">Проверить</button>`);
 }
 A.wc = t => { view.data.draft = t.value; $('#wc').textContent = (t.value.trim().split(/\s+/).filter(Boolean).length) + ' слов'; };
-A.newWrite = () => { view.data = {}; newWriteTask(); };
+A.newWrite = () => { view.data = { exam: view.data.exam }; newWriteTask(); };
 async function newWriteTask() {
   setView(spinner('Придумываю тему…'));
   const s = L();
   try {
-    view.data.task = await ai(teacher(), `Give the learner one engaging writing task that fits their level and interests (e.g. message to a friend, review, story, opinion, email — vary it). JSON: {"task_ru":"the task in Russian, 1-2 sentences","task":"the same task in the target language","min_words":number appropriate for level (A0:15, A1:30, A2:50, B1:90, B2:140, C1:180, C2:220),"useful":["3-5 useful words or phrases in target language"]}`, { temperature: 1 });
+    const ex = view.data.exam;
+    if (ex) view.data.task = await ai(teacher(), `Create one realistic ${ex[2]} task, exactly like in the real exam (with the situation/prompt text, any data or bullet points the candidate must cover). JSON: {"task_ru":"short Russian explanation of what to do","task":"the full task text exactly as in the exam, in the target language","min_words":${ex[3]},"useful":["4-6 natural, exam-worthy linking words or phrases"]}`, { temperature: 1, timeout: 90000 });
+    else view.data.task = await ai(teacher(), `Give the learner one engaging writing task that fits their level and interests (e.g. message to a friend, review, story, opinion, email — vary it). JSON: {"task_ru":"the task in Russian, 1-2 sentences","task":"the same task in the target language","min_words":number appropriate for level (A0:15, A1:30, A2:50, B1:90, B2:140, C1:180, C2:220),"useful":["3-5 useful words or phrases in target language"]}`, { temperature: 1 });
     renderWrite();
   } catch (e) { setView(errorCard(e, 'A.newWrite()')); }
 }
@@ -956,7 +983,8 @@ A.checkWrite = async () => {
   if (text.split(/\s+/).length < 3) return toast('Напиши хотя бы пару предложений');
   d.draft = text; setView(spinner('Проверяю как экзаменатор…'));
   try {
-    const r = await ai(teacher(), `Writing task: "${d.task.task}". Learner's text:\n"""${text}"""\nEvaluate it like a kind but rigorous examiner. JSON: {"score":0-100 for this level,"cefr":"CEFR level this text demonstrates","comment_ru":"2-3 sentences: what's good and the single most important thing to improve","mistakes":[{"wrong":"exact fragment","right":"corrected","explain_ru":"short reason"}],"corrected":"full text with minimal corrections","better":"rewrite of the text one CEFR level higher, natural and native-like","words":[{"word":"","translation":""}] (3-5 useful words or phrases for this topic, slightly above level)}`, { temperature: 0.3 });
+    const examRule = d.exam ? ` This is ${d.exam[2]}. Grade it strictly with official ${me().lang === 'es' ? 'DELE B2 criteria (Adecuación a la tarea, Coherencia, Corrección, Alcance; each 0-3) and say whether it would likely be APTO' : 'IELTS Writing band descriptors (Task Achievement/Response, Coherence and Cohesion, Lexical Resource, Grammatical Range and Accuracy; each 0-9) and an overall band'}. Put them into "criteria" and the overall result into "exam_score".` : '';
+    const r = await ai(teacher(), `Writing task: "${d.task.task}". Learner's text:\n"""${text}"""\nEvaluate it like a kind but rigorous examiner.${examRule} JSON: {"exam_score":"overall band or result, or empty if not an exam","criteria":[{"name":"","score":"","comment_ru":""}] (empty if not an exam),"score":0-100 for this level,"cefr":"CEFR level this text demonstrates","comment_ru":"2-3 sentences: what's good and the single most important thing to improve","mistakes":[{"wrong":"exact fragment","right":"corrected","explain_ru":"short reason"}],"corrected":"full text with minimal corrections","better":"rewrite of the text one CEFR level higher, natural and native-like","words":[{"word":"","translation":""}] (3-5 useful words or phrases for this topic, slightly above level)}`, { temperature: 0.3 });
     d.result = r;
     (r.mistakes || []).forEach(m => addCard({ type: 'fix', front: m.wrong, back: m.right, example: m.explain_ru }));
     (r.words || []).forEach(w => addCard({ front: w.word, back: w.translation }));
@@ -1076,6 +1104,12 @@ function renderSettings() {
       <label>Скорость озвучки</label><input type="range" min="0.6" max="1.2" step="0.05" value="${st.rate}" style="width:100%" onchange="A.setRate(this.value)">
       <button class="btn ghost block" style="margin-top:12px" onclick="A.say('${p.lang === 'es' ? '¡Hola! ¿Qué tal?' : 'Hello! How are you today?'}')">🔊 Проверить голос</button>
     </div>
+    ${st.admin !== false ? `<details class="card admin" ${view.adminOpen ? 'open' : ''} ontoggle="view.adminOpen=this.open"><summary>🔧 Администратор</summary>
+    <p class="small muted">Технические настройки. Вероника их не увидит, если настроить её телефон по ссылке ниже.</p>
+    <div class="card"><b>🔗 Настроить телефон Вероники</b>
+      <p class="small muted">Создай ссылку и отправь её Веронике в личные сообщения. Она откроет ссылку в Safari, и приложение само настроится: ключ ИИ, её профиль, уровни и розовый стиль. Ссылка содержит ключ, поэтому не публикуй её.</p>
+      <select id="setupWho">${PRESETS.map((x, i) => `<option value="${i}" ${x.name === 'Вероника' ? 'selected' : ''}>${x.avatar} ${esc(x.name)} · EN ${x.levels.en} · ES ${x.levels.es}</option>`).join('')}</select>
+      <button class="btn block" style="margin-top:10px" onclick="A.setupLink()">Создать ссылку</button></div>
     <div class="card"><b>🔑 Искусственный интеллект</b>
       <div class="seg" style="margin-top:10px"><button class="${st.provider === 'gemini' ? 'on' : ''}" onclick="A.setProv('gemini')">Google Gemini</button><button class="${st.provider === 'openai' ? 'on' : ''}" onclick="A.setProv('openai')">Другой (OpenAI-совм.)</button></div>
       ${st.provider === 'gemini' ? `
@@ -1096,7 +1130,9 @@ function renderSettings() {
       <button class="btn ghost block" style="margin-top:8px" onclick="A.addProfile()">＋ Добавить профиль</button></div>
     <div class="card"><b>💾 Резервная копия</b><p class="small muted">Все данные хранятся только на этом устройстве. Иногда сохраняй копию — например, перед сменой телефона.</p>
       <div class="row"><button class="btn ghost grow" onclick="A.backup()">Скачать</button><label class="btn ghost grow" style="margin:0">Восстановить<input type="file" accept=".json" style="display:none" onchange="A.restore(this)"></label></div></div>
-    <p class="center small muted">Lingvo · личная версия · <a href="#help">помощь</a></p>
+    <button class="btn ghost block sm" onclick="A.hideAdmin()">Скрыть панель администратора на этом телефоне</button>
+    </details>` : ''}
+    <p class="center small muted" onclick="A.tapVer()" style="padding:12px">Lingvo · личная версия</p>
   `);
 }
 A.setP = (k, v) => { me()[k] = v; save(); };
@@ -1124,6 +1160,33 @@ A.diag = async () => {
   }
   log('\nПришли скриншот этого текста, если ИИ не работает.');
 };
+/* Ссылка настройки: всё нужное лежит после # и не уходит на сервер */
+A.setupLink = async () => {
+  const st = DB.settings, pr = PRESETS[+$('#setupWho').value];
+  if (!aiReady()) return toast('Сначала подключи ИИ у себя');
+  const cfg = { v: 1, provider: st.provider, key: st.key, baseUrl: st.baseUrl, oaKey: st.oaKey, oaModel: st.oaModel, models: st.models, model: st.model, theme: st.theme, profile: { name: pr.name, avatar: pr.avatar, style: pr.style || 'classic', levels: pr.levels } };
+  const url = location.origin + location.pathname + '#setup=' + btoa(unescape(encodeURIComponent(JSON.stringify(cfg))));
+  const text = `Привет! Это наше приложение для английского и испанского 💕 Открой ссылку в Safari, потом «Поделиться» → «На экран Домой»:\n${url}`;
+  if (navigator.share) { try { await navigator.share({ text }); return; } catch { } }
+  try { await navigator.clipboard.writeText(text); toast('Ссылка скопирована'); } catch { prompt('Скопируй ссылку:', url); }
+};
+function applySetupFromHash() {
+  const m = location.hash.match(/^#setup=([A-Za-z0-9+/=]+)/); if (!m) return;
+  try {
+    const cfg = JSON.parse(decodeURIComponent(escape(atob(m[1]))));
+    Object.assign(DB.settings, { provider: cfg.provider || 'gemini', key: cfg.key || '', baseUrl: cfg.baseUrl || DB.settings.baseUrl, oaKey: cfg.oaKey || '', oaModel: cfg.oaModel || '', models: cfg.models || [], model: cfg.model || '', theme: cfg.theme || 'auto', admin: false });
+    const pr = cfg.profile;
+    let p = DB.profiles.find(x => x.name === pr.name);
+    if (!p) { p = { id: uid(), name: pr.name, avatar: pr.avatar, style: pr.style, lang: 'en', goal: 50, interests: '', langs: { en: newLangState(pr.levels.en), es: newLangState(pr.levels.es) } }; DB.profiles.push(p); }
+    else p.style = pr.style;
+    DB.current = p.id; save();
+    history.replaceState(null, '', location.pathname + '#home');
+    setTimeout(() => { toast(`Всё готово, ${pr.name}! Можно учиться 🌸`); confetti(); }, 400);
+  } catch { history.replaceState(null, '', location.pathname + '#home'); }
+}
+let verTaps = 0;
+A.tapVer = () => { if (++verTaps >= 7) { verTaps = 0; DB.settings.admin = true; save(); toast('Панель администратора включена'); renderSettings(); } };
+A.hideAdmin = () => { if (!confirm('Скрыть технические настройки? Вернуть: 7 раз нажми на «Lingvo · личная версия» внизу.')) return; DB.settings.admin = false; save(); renderSettings(); };
 A.setStyle = v => { me().style = v; save(); route(); toast(v === 'sweet' ? 'Привет! Я зайка Моти 🌸' : 'Привет! Я лисёнок Лео 🦊'); };
 A.setTheme = t => { DB.settings.theme = t; save(); applyTheme(); renderSettings(); };
 A.setMute = m => { DB.settings.mute = m; save(); };
@@ -1187,7 +1250,131 @@ A.saveKeyHelp = async () => {
   catch (e) { delete res.dataset.busy; res.textContent = '❌ ' + e.message; }
 };
 
+/* ---------- Теория к юниту ---------- */
+const THEORY_KEY = 'lingvo-theory';
+function cacheGet(store, k) { try { return JSON.parse(localStorage.getItem(store) || '{}')[k]; } catch { return null; } }
+function cacheSet(store, k, v) { let o = {}; try { o = JSON.parse(localStorage.getItem(store) || '{}'); } catch { } o[k] = v; localStorage.setItem(store, JSON.stringify(o)); }
+A.theory = ui => { view.name = ''; location.hash = '#theory/' + ui; };
+async function renderTheory() {
+  const ui = +(location.hash.split('/')[1] || 0), u = units()[ui], lang = me().lang, s = L();
+  const k = `${lang}:${s.level}:${ui}`;
+  let t = cacheGet(THEORY_KEY, k);
+  if (!t) {
+    setView(spinner('Готовлю понятное объяснение темы…'));
+    try {
+      t = await ai(teacher(), `Write a clear, friendly theory page for the unit "${u[1]}", grammar focus: ${lang === 'es' ? u[3] : u[2]}. Level ${s.level}. Explain in Russian like the best tutor would: simple words, comparisons with Russian, memory tricks, a compact table where useful. Examples must be natural, the way natives really speak today (not textbook clichés). Mention register (formal vs everyday) and, for Spanish, Spain vs Latin America differences when relevant.
+JSON: {"title_ru":"","intro_ru":"1-2 sentences: why this matters in real life","sections":[{"h":"section title in Russian","text_ru":"explanation, 2-6 sentences","table":[["header1","header2"],["row","row"]] or [],"examples":[{"t":"natural target sentence","ru":"Russian"}]}] (2-4 sections),"mistakes":[{"wrong":"typical mistake of Russian speakers","right":"correct","why_ru":""}] (3-5),"real_life":[{"book":"textbook way","real":"what natives actually say","note_ru":"when/why"}] (3-4),"summary_ru":"3 bullet-style lines, separated by \\n"}`, { temperature: 0.5, timeout: 120000 });
+      cacheSet(THEORY_KEY, k, t);
+    } catch (e) { return setView(errorCard(e, 'route()')); }
+  }
+  const say = []; const sp = x => { say.push(x); return `A.sayById(${say.length - 1})`; };
+  const html = `
+    <div class="row"><a href="#home" class="icon-btn">←</a><span class="pill ${lang}">${u[4]} Юнит ${ui + 1} · ${s.level}</span></div>
+    <h1>📖 ${esc(t.title_ru || u[0])}</h1><p class="muted">${esc(t.intro_ru || '')}</p>
+    ${(t.sections || []).map(sec => `<div class="card"><h3>${esc(sec.h)}</h3><p>${esc(sec.text_ru)}</p>
+      ${(sec.table || []).length > 1 ? `<div style="overflow-x:auto"><table class="tbl">${sec.table.map((r, i) => `<tr>${r.map(c => i ? `<td>${esc(c)}</td>` : `<th>${esc(c)}</th>`).join('')}</tr>`).join('')}</table></div>` : ''}
+      ${(sec.examples || []).map(e => `<p onclick="${sp(e.t)}" style="cursor:pointer">🔊 <b>${esc(e.t)}</b><br><span class="small muted">${esc(e.ru)}</span></p>`).join('')}</div>`).join('')}
+    ${(t.real_life || []).length ? `<div class="card"><h3>💬 Как говорят в жизни</h3>${t.real_life.map(r => `<div class="list-item"><div><span class="small muted">По учебнику:</span> <s class="muted">${esc(r.book)}</s><br><span class="small muted">В жизни:</span> <b onclick="${sp(r.real)}" style="cursor:pointer">🔊 ${esc(r.real)}</b><div class="small muted">${esc(r.note_ru)}</div></div></div>`).join('')}</div>` : ''}
+    ${(t.mistakes || []).length ? `<div class="card"><h3>⚠️ Типичные ошибки</h3>${t.mistakes.map(m => `<div class="list-item"><div><s class="muted">${esc(m.wrong)}</s> → <b style="color:var(--good-d)">${esc(m.right)}</b><div class="small muted">${esc(m.why_ru)}</div></div></div>`).join('')}</div>` : ''}
+    ${t.summary_ru ? `<div class="card" style="border-color:var(--lang)"><h3>📌 Коротко</h3><p style="white-space:pre-wrap">${esc(t.summary_ru)}</p></div>` : ''}
+    <button class="btn ghost block" onclick="A.refreshTheory('${k}')">🔄 Объяснить иначе</button>`;
+  window.__say = say; setView(html);
+}
+A.refreshTheory = k => { let o = {}; try { o = JSON.parse(localStorage.getItem(THEORY_KEY) || '{}'); } catch { } delete o[k]; localStorage.setItem(THEORY_KEY, JSON.stringify(o)); renderTheory(); };
+
+/* ---------- Произношение ---------- */
+const PRON = {
+  en: [
+    ['🦷', 'TH: think и this', 'the two TH sounds /θ/ and /ð/'],
+    ['🔊', 'Долгие и краткие гласные', 'long vs short vowels: ship/sheep, full/fool, cat/cut'],
+    ['😶', 'Шва — главный звук английского', 'the schwa /ə/ and weak forms (to, for, can, of)'],
+    ['🔨', 'Ударение в словах', 'word stress patterns and how it changes meaning (REcord vs reCORD)'],
+    ['🔗', 'Связная речь', 'connected speech: linking, elision, wanna/gonna/gotta, didja'],
+    ['🅡', 'Английский R и W', 'the English R, W vs V, dark L'],
+    ['🎚', 'Окончания -ed и -s', 'pronouncing -ed (/t/ /d/ /ɪd/) and -s endings'],
+    ['🎵', 'Интонация', 'intonation in questions, lists, surprise and politeness'],
+    ['🇺🇸', 'Американский vs британский', 'key American vs British pronunciation differences (flap T, rhotic R, vowels)'],
+  ],
+  es: [
+    ['🅰️', 'Пять чистых гласных', 'the five pure Spanish vowels, no reduction (unlike Russian akanye)'],
+    ['🌀', 'R и RR', 'tap r vs trilled rr and how to learn the trill'],
+    ['🅱️', 'B и V, мягкие B/D/G', 'b and v sound the same; soft b, d, g between vowels'],
+    ['🦷', 'C, Z и сесео', 'c/z: Spain /θ/ vs Latin America seseo'],
+    ['💨', 'J, G и H', 'jota, g before e/i, silent h'],
+    ['🇦🇷', 'LL и Y', 'll and y: yeísmo, and the Argentine sh-sound'],
+    ['✍️', 'Ударение и тильды', 'stress rules and written accents (tildes)'],
+    ['🔗', 'Слияние слов', 'linking words in fast speech (sinalefa) and how natives really sound'],
+    ['🎵', 'Интонация и ритм', 'syllable-timed rhythm and question intonation'],
+  ],
+};
+const PRON_KEY = 'lingvo-pron';
+function renderPron() {
+  const i = location.hash.split('/')[1];
+  if (i !== undefined && i !== '') return renderPronTopic(+i);
+  const lang = me().lang;
+  setView(`<div class="row"><a href="#home" class="icon-btn">←</a></div><h1>🗣 Произношение</h1>${langSwitch()}
+    <p class="muted">Правила с объяснением для русскоязычных, примеры для прослушивания и упражнения вслух.</p>
+    ${PRON[lang].map((p, k) => `<a class="card task" href="#pron/${k}"><div class="ico">${p[0]}</div><div class="grow"><b>${esc(p[1])}</b>${cacheGet(PRON_KEY, lang + k) ? '<div class="small muted">✓ открыто</div>' : ''}</div></a>`).join('')}`);
+}
+async function renderPronTopic(i) {
+  const lang = me().lang, p = PRON[lang][i], k = lang + i;
+  let t = cacheGet(PRON_KEY, k);
+  if (!t) {
+    setView(spinner('Готовлю урок произношения…'));
+    try {
+      t = await ai(teacher(), `Pronunciation lesson for a Russian speaker: ${p[2]} in ${langInfo().target}. Explain in Russian very concretely how to produce the sounds (tongue, lips, comparison with Russian sounds), what Russian speakers typically get wrong, and how natives sound in fast everyday speech. Use only natural everyday words and phrases.
+JSON: {"title_ru":"","rule_ru":"the core rule, 3-5 sentences","how_ru":"step-by-step articulation tips, separated by \\n","typical_ru":"typical mistakes of Russian speakers","examples":[{"t":"word or phrase","ipa":"IPA","ru":"meaning"}] (6-8),"pairs":[["word A","word B"]] (minimal pairs, 3-5, or [] if not relevant),"real_speech":[{"slow":"careful pronunciation spelled normally","fast":"how it sounds in fast native speech (spelled approximately)","note_ru":""}] (2-3),"practice":["natural sentence to read aloud"] (4),"twister":"a short tongue twister"}`, { temperature: 0.4, timeout: 120000 });
+      cacheSet(PRON_KEY, k, t);
+    } catch (e) { return setView(errorCard(e, 'route()')); }
+  }
+  const say = []; const sp = (x, slow) => { say.push(x); return `A.${slow ? 'slowById' : 'sayById'}(${say.length - 1})`; };
+  window.__pron = t.practice || [];
+  setView(`<div class="row"><a href="#pron" class="icon-btn">←</a><span class="pill ${lang}">${p[0]} ${esc(p[1])}</span></div>
+    <h1>${esc(t.title_ru || p[1])}</h1>
+    <div class="card"><p>${esc(t.rule_ru)}</p></div>
+    <div class="card"><h3>👄 Как произносить</h3><p style="white-space:pre-wrap">${esc(t.how_ru)}</p><p class="small muted">${esc(t.typical_ru || '')}</p></div>
+    <div class="card"><h3>🔊 Послушай</h3>${(t.examples || []).map(e => `<div class="list-item"><div><b>${esc(e.t)}</b> <span class="muted small">${esc(e.ipa || '')}</span><div class="small muted">${esc(e.ru)}</div></div><div class="row"><button class="icon-btn" onclick="${sp(e.t)}">🔊</button><button class="icon-btn" onclick="${sp(e.t, 1)}">🐢</button></div></div>`).join('')}</div>
+    ${(t.pairs || []).length ? `<div class="card"><h3>👂 Услышь разницу</h3><div class="row wrap">${t.pairs.map(pr => `<button class="btn sm ghost" onclick="${sp(pr[0])}">${esc(pr[0])}</button><span class="muted">vs</span><button class="btn sm ghost" onclick="${sp(pr[1])}">${esc(pr[1])}</button><span style="width:100%"></span>`).join('')}</div></div>` : ''}
+    ${(t.real_speech || []).length ? `<div class="card"><h3>⚡ Как это звучит в живой речи</h3>${t.real_speech.map(r => `<div class="list-item"><div><span class="small muted">Медленно:</span> ${esc(r.slow)}<br><span class="small muted">Быстро:</span> <b>${esc(r.fast)}</b><div class="small muted">${esc(r.note_ru)}</div></div><button class="icon-btn" onclick="${sp(r.slow)}">🔊</button></div>`).join('')}</div>` : ''}
+    <div class="card"><h3>🎤 Скажи вслух</h3>${(t.practice || []).map((x, j) => `<div class="list-item"><div class="grow"><b>${esc(x)}</b><div class="small muted" id="pr${j}"></div></div><div class="row"><button class="icon-btn" onclick="${sp(x)}">🔊</button>${canListen() ? `<button class="icon-btn" onclick="A.pronTry(${j})">🎤</button>` : ''}</div></div>`).join('')}
+      ${t.twister ? `<p style="margin-top:12px">🌀 Скороговорка: <b onclick="${sp(t.twister)}" style="cursor:pointer">${esc(t.twister)}</b></p>` : ''}</div>`);
+  window.__say = say;
+}
+A.slowById = id => A.slow(window.__say[id]);
+A.pronTry = async j => {
+  const want = window.__pron[j], el = $('#pr' + j); el.textContent = 'Слушаю…';
+  try {
+    const t = await listen(); if (!t) { el.textContent = 'Не расслышал, ещё раз'; return; }
+    const w = tokens(deaccent(want.toLowerCase())), got = new Set(tokens(deaccent(t.toLowerCase())));
+    const sc = Math.round(w.filter(x => got.has(x)).length / w.length * 100);
+    el.textContent = `${sc >= 80 ? '✅' : sc >= 50 ? '🟡' : '🔴'} ${sc}% · услышал: «${t}»`; if (sc >= 80) { sfx('ok'); addXP(2); } else sfx('no');
+  } catch { el.textContent = 'Микрофон недоступен'; }
+};
+
+/* ---------- Экзамены: IELTS и DELE ---------- */
+const EXAMS = {
+  en: { name: 'IELTS', writing: [
+    ['w2', 'Writing Task 2 — эссе', 'IELTS Academic/General Writing Task 2 essay (opinion, discussion, problem-solution or two-part question), 250+ words, 40 minutes', 250],
+    ['w1g', 'Writing Task 1 — письмо (General)', 'IELTS General Training Writing Task 1 letter (formal, semi-formal or informal), 150+ words, 20 minutes', 150],
+  ], speak: 'an official IELTS Speaking examiner. Run a realistic test: Part 1 (4-5 short questions about familiar topics), then Part 2 (give a cue card with a topic and 3-4 bullet points, ask the candidate to speak for 1-2 minutes), then Part 3 (abstract discussion questions linked to Part 2). Ask ONE question at a time, keep a neutral friendly examiner tone, move between parts naturally' },
+  es: { name: 'DELE', writing: [
+    ['t1', 'Expresión escrita — Tarea 1 (B2)', 'DELE B2 Expresión e interacción escritas, Tarea 1: a letter/email or forum reply reacting to a given situation or text, 150-180 words', 150],
+    ['t2', 'Expresión escrita — Tarea 2 (B2)', 'DELE B2 Expresión e interacción escritas, Tarea 2: article, review, opinion text or report based on given data, 150-180 words', 150],
+  ], speak: 'an official DELE B2 oral examiner (Expresión e interacción orales). Run a realistic test: Tarea 1 (the candidate gives a short opinion on proposals about a problem, then you discuss), Tarea 2 (describe a photo situation in words and imagine what happens, then talk about personal experience), Tarea 3 (comment on survey data and give opinion). Ask ONE question at a time, in Spanish, neutral and friendly' },
+};
+function renderExam() {
+  const lang = me().lang, ex = EXAMS[lang];
+  setView(`<div class="row"><a href="#home" class="icon-btn">←</a></div><h1>🎓 ${ex.name}</h1>${langSwitch()}
+    <p class="muted">Задания в формате настоящего экзамена с оценкой по официальным критериям. Цель — уровень B2–C1.</p>
+    <h2>✍️ Письмо</h2>
+    ${ex.writing.map(w => `<a class="card task" onclick="A.examWrite('${w[0]}')"><div class="ico">📝</div><div class="grow"><b>${esc(w[1])}</b><div class="small muted">от ${w[3]} слов · оценка как на экзамене</div></div></a>`).join('')}
+    <h2>🗣 Устная часть</h2>
+    <a class="card task" href="#talk/exam"><div class="ico">🎙</div><div class="grow"><b>Разговор с экзаменатором</b><div class="small muted">Все части устного экзамена по очереди и итоговая оценка</div></div></a>`);
+}
+A.examWrite = id => { const w = EXAMS[me().lang].writing.find(x => x[0] === id); view.name = 'write'; view.data = { exam: w }; location.hash = '#write'; newWriteTask(); };
+
 /* ---------- Старт ---------- */
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+applySetupFromHash();
 applyTheme(); matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 route();

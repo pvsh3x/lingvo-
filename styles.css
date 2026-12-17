@@ -205,11 +205,11 @@ details summary{cursor:pointer;font-weight:700}
 
 /* ---------- Стиль «Нежный розовый» ---------- */
 body.sweet{
-  --bg:#fff5f9; --card:#ffffff; --ink:#3d2433; --muted:#a07890; --line:#ffe1ec; --line2:#ffcfe0;
+  --bg:#ffe4ef; --card:#ffffff; --ink:#3d2433; --muted:#9c6a86; --line:#ffd3e4; --line2:#ffbcd5;
   --en:#ff6fa5; --en-d:#e04f87; --es:#b27bf2; --es-d:#9159d6;
   --good:#3cc99a; --good-d:#25a57b; --bad:#ff6b81; --bad-d:#e0475f; --gold:#ffc4dc; --gold-d:#f59ac0;
   --lang:var(--en); --lang-d:var(--en-d);
-  background-image:radial-gradient(circle at 12% 18%,rgba(255,170,205,.18) 0 70px,transparent 71px),radial-gradient(circle at 88% 62%,rgba(205,170,255,.16) 0 90px,transparent 91px);
+  background-image:radial-gradient(circle at 10% 12%,rgba(255,255,255,.55) 0 80px,transparent 81px),radial-gradient(circle at 92% 55%,rgba(214,180,255,.35) 0 110px,transparent 111px),radial-gradient(circle at 20% 88%,rgba(255,150,195,.28) 0 90px,transparent 91px),linear-gradient(170deg,#ffeef5 0%,#ffd9e8 55%,#fcd3ea 100%);
   background-attachment:fixed;
 }
 :root[data-theme=dark] body.sweet{--bg:#24161f;--card:#311f2b;--ink:#fbe9f2;--muted:#caa3b8;--line:#432a3a;--line2:#563648;--gold:#7a3d5c;--gold-d:#5c2b45;background-image:none}
@@ -236,3 +236,16 @@ body{min-height:100vh;min-height:100dvh}
 body.talking{padding-bottom:calc(160px + env(safe-area-inset-bottom))}
 body.talking .composer{position:fixed;left:0;right:0;bottom:calc(66px + env(safe-area-inset-bottom));margin:0 auto;max-width:600px;padding:10px 16px;background:var(--bg);border-top:2px solid var(--line);z-index:9}
 body.talking .composer textarea{font-size:16px}
+
+.unit-theory{position:absolute;right:12px;bottom:12px;border:0;background:rgba(255,255,255,.22);color:#fff;font-weight:800;font-size:13px;padding:6px 10px;border-radius:12px;cursor:pointer;z-index:1}
+.unit .g{padding-right:92px}
+.unit.locked .unit-theory{background:rgba(0,0,0,.06);color:var(--muted)}
+.tbl{border-collapse:collapse;width:100%;margin:8px 0;font-size:15px}
+.tbl th,.tbl td{border:2px solid var(--line);padding:7px 9px;text-align:left}
+.tbl th{background:color-mix(in srgb,var(--lang) 10%,var(--card))}
+body.sweet .tabs{background:color-mix(in srgb,var(--card) 88%,#ffd9e8)}
+
+details.admin{padding:14px 16px}
+details.admin>summary{font-weight:800;list-style:none;cursor:pointer}
+details.admin>summary::after{content:" ▾";color:var(--muted)}
+details.admin .card{margin:12px 0;border-width:2px}
