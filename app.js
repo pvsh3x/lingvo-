@@ -1404,11 +1404,14 @@ A.mic = async () => {
     try {
       if (!rec) { await recStart(30000); b.textContent = '⏹'; b.classList.add('bad'); $('#say').placeholder = 'Говори… нажми ⏹, когда закончишь'; return; }
       b.textContent = '…'; b.classList.remove('bad'); const blob = await recStop(); const wav = await toWav16(blob);
-      const t = await transcribe(wav); if (t) $('#say').value = ($('#say').value + ' ' + t).trim();
-    } catch (e) { rec = null; toast('Микрофон недоступен. Используй диктовку на клавиатуре 🎤'); }
-    b.textContent = '🎤'; b.classList.remove('bad'); $('#say').placeholder = `Ответь на ${langInfo().prep}…`; return;
+      $('#say').placeholder = 'Распознаю…';
+      const t = await transcribe(wav);
+      if (t) { $('#say').value = ($('#say').value + ' ' + t).trim(); b.textContent = '🎤'; b.classList.remove('bad'); return A.send(); } // сразу отправляем в чат
+      toast('Не расслышал, попробуй ещё раз');
+    } catch (e) { rec = null; toast(/quota|429|лимит/i.test(e.message) ? humanError(e.message) : 'Микрофон недоступен. Используй диктовку на клавиатуре 🎤'); }
+    b.textContent = '🎤'; b.classList.remove('bad'); if ($('#say')) $('#say').placeholder = `Ответь на ${langInfo().prep}…`; return;
   } b.textContent = '⏺'; b.classList.add('bad');
-  try { const t = await listen(); if (t) { $('#say').value = ($('#say').value + ' ' + t).trim(); } }
+  try { const t = await listen(); if (t) { $('#say').value = ($('#say').value + ' ' + t).trim(); b.textContent = '🎤'; b.classList.remove('bad'); return A.send(); } }
   catch { toast('Микрофон недоступен. Используй диктовку на клавиатуре 🎤'); }
   b.textContent = '🎤'; b.classList.remove('bad');
 };
