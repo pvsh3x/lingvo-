@@ -255,3 +255,7 @@ details.admin .card{margin:12px 0;border-width:2px}
 .greet{display:flex;align-items:flex-end;gap:8px;margin:6px 0 0}
 .greet .bubble{font-size:15px;padding:10px 12px;flex:1}
 .greet .bubble::before{top:auto;bottom:14px}
+
+.icon-btn{min-width:44px;min-height:44px;border-radius:12px;touch-action:manipulation}
+.icon-btn:active{transform:scale(.88);background:color-mix(in srgb,var(--lang) 14%,transparent)}
+button,a,.opt,.tile{touch-action:manipulation}

@@ -92,14 +92,33 @@ function loadVoices() { voices = speechSynthesis.getVoices(); }
 if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
 function speak(text, lang) {
   if (!('speechSynthesis' in window) || !text) return;
-  const code = LANGS[lang || me().lang].tts;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = code; u.rate = DB.settings.rate || 0.95;
-  const pref = voices.filter(v => v.lang.replace('_', '-').startsWith(code.slice(0, 2)));
-  u.voice = pref.find(v => v.lang.replace('_', '-') === code && /enhanced|premium|natural/i.test(v.name)) || pref.find(v => v.lang.replace('_', '-') === code) || pref[0] || null;
-  speechSynthesis.speak(u);
+  const ss = window.speechSynthesis, code = LANGS[lang || me().lang].tts;
+  if (!voices.length) loadVoices();
+  const make = () => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = code; u.rate = DB.settings.rate || 0.95; u.volume = 1;
+    const pref = voices.filter(v => v.lang.replace('_', '-').startsWith(code.slice(0, 2)));
+    const v = pref.find(v => v.lang.replace('_', '-') === code && v.localService && /enhanced|premium|natural/i.test(v.name)) || pref.find(v => v.lang.replace('_', '-') === code && v.localService) || pref.find(v => v.lang.replace('_', '-') === code) || pref[0];
+    if (v) u.voice = v;
+    return u;
+  };
+  const go = (retry) => {
+    const u = make(); let started = false;
+    u.onstart = () => { started = true; };
+    if (ss.paused) ss.resume();
+    ss.speak(u);
+    // Safari иногда «зависает» и молча не начинает говорить — сбрасываем и пробуем ещё раз
+    if (!retry) setTimeout(() => { if (!started && !ss.speaking) { ss.cancel(); go(true); } }, 900);
+  };
+  // Баг WebKit: speak() сразу после cancel() теряется, поэтому даём паузу
+  if (ss.speaking || ss.pending) { ss.cancel(); setTimeout(() => go(false), 120); } else go(false);
 }
+/* iOS разрешает звук только после первого касания: «разблокируем» озвучку тихой фразой */
+document.addEventListener('touchend', function unlock() {
+  try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { }
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch { }
+  document.removeEventListener('touchend', unlock);
+}, { passive: true });
 function canListen() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
 function listen() {
   return new Promise((resolve, reject) => {
