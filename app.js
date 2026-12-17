@@ -1062,7 +1062,15 @@ A.diag = async () => {
       log(`${r.ok ? '✅' : '⚠️ HTTP ' + r.status} запрос ${kb} КБ · ${Date.now() - t0} мс`);
     } catch (e) { log(`❌ запрос ${kb} КБ: ${e.message.replace('NETWORK: ', '')} · ${Date.now() - t0} мс`); }
   }
-  log('\nЕсли маленькие запросы проходят, а большие падают, скорее всего дело в MTU у VPN-туннеля.');
+  log('\nГенерация ответа:');
+  for (const m of (st.models || [st.model]).slice(0, 4)) {
+    const t0 = Date.now();
+    try {
+      const r = await tfetch(`${GEMINI}/models/${m}:generateContent`, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, keyHeaders(st.key)), body: JSON.stringify({ contents: [{ parts: [{ text: 'Write 3 short sentences about coffee in Spanish. JSON: {"s":["..."]}' }] }], generationConfig: { responseMimeType: 'application/json' } }) }, 60000);
+      log(`${r.ok ? '✅' : '⚠️'} ${m} · ${r.ok ? 'OK' : (await errText(r)).slice(0, 120)} · ${((Date.now() - t0) / 1000).toFixed(1)} с`);
+    } catch (e) { log(`❌ ${m} · ${e.message.replace('NETWORK: ', '')} · ${((Date.now() - t0) / 1000).toFixed(1)} с`); }
+  }
+  log('\nПришли скриншот этого текста, если ИИ не работает.');
 };
 A.setStyle = v => { me().style = v; save(); route(); toast(v === 'sweet' ? 'Привет! Я зайка Моти 🌸' : 'Привет! Я лисёнок Лео 🦊'); };
 A.setTheme = t => { DB.settings.theme = t; save(); applyTheme(); renderSettings(); };
