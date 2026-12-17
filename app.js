@@ -240,6 +240,9 @@ function ttsCfg(lang) { return Object.assign({ voice: lang === 'es' ? 'Leda' : '
 function ttsOn() { const s = DB.settings; return s.provider === 'gemini' && !!s.key && (s.tts || {}).mode !== 'system'; }
 const ttsMem = new Map(); let ttsBlockedUntil = 0, ttsWarned = 0, speakSeq = 0;
 const player = new Audio(); player.preload = 'auto';
+// после окончания фразы убираем источник: иначе iOS иногда сам заново проигрывает старую фразу (виджет «Сейчас играет»)
+function clearPlayer() { try { player.pause(); if (player._url) { URL.revokeObjectURL(player._url); player._url = null; } player.removeAttribute('src'); player.load(); } catch { } }
+player.addEventListener('ended', clearPlayer);
 const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
 function strHash(t) { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return h.toString(36) + t.length; }
 function pcmToWav(bytes, rate) {
@@ -305,7 +308,7 @@ async function playBlob(blob, rate) {
     src.buffer = buf; src.playbackRate.value = rate; src.connect(actx.destination); src.start();
   }
 }
-function stopSpeech() { speakSeq++; try { player.pause(); } catch { } try { if (speechSynthesis.speaking) speechSynthesis.cancel(); } catch { } }
+function stopSpeech() { speakSeq++; clearPlayer(); try { if (speechSynthesis.speaking) speechSynthesis.cancel(); } catch { } }
 function speak(text, lang, forceVoice, rate, quick) {
   rate = rate || DB.settings.rate || 0.95;
   if (!text) return;
@@ -347,7 +350,7 @@ function sysSpeak(text, lang, forceVoice, rate) {
 /* iOS разрешает звук только после первого касания: «разблокируем» озвучку тихой фразой */
 document.addEventListener('touchend', function unlock() {
   try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { }
-  try { player.src = SILENT_WAV; player.play().catch(() => { }); } catch { }
+  try { player.src = SILENT_WAV; player.play().then(() => setTimeout(clearPlayer, 300)).catch(() => { }); } catch { }
   try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch { }
   document.removeEventListener('touchend', unlock);
 }, { passive: true });
@@ -922,7 +925,25 @@ JSON schema:
   translate: {"type":"translate","ru":"Russian sentence","answer":"best target-language translation","explain_ru":""}
   speak: {"type":"speak","answer":"target-language sentence to read aloud, 3-10 words","ru":"Russian translation"}]}`;
   // fast: лёгкая модель с минимальным «обдумыванием» — урок готов в 2–4 раза быстрее; при сбое ai() сам переключится на другие модели
-  return ai(teacher(), prompt, { temperature: 0.9, timeout: 90000, fast: true });
+  const ls = await ai(teacher(), prompt + LESSON_RULE, { temperature: 0.9, timeout: 90000, fast: true });
+  if (!lessonHasRussianInTarget(ls)) return ls;
+  // лёгкая модель вставила русские слова в испанский/английский текст — переделываем умной моделью
+  const ls2 = await ai(teacher(), prompt + LESSON_RULE, { temperature: 0.7, timeout: 120000 });
+  return lessonHasRussianInTarget(ls2) ? fixRussianInTarget(ls2) : ls2;
+}
+const LESSON_RULE = `\nSTRICT: every target-language field ("text", "word", "example", "t", "answer", "q", "pieces", "extra", "options" of target-language questions, first element of match pairs) must be 100% in the target language, never a single Russian word inside. Russian goes only into *_ru fields, "translation", "ru" and the second element of match pairs.`;
+const CYR = /[А-Яа-яЁё]/;
+function lessonHasRussianInTarget(ls) {
+  if (!ls) return false;
+  const bad = [ls.text, ...(ls.words || []).flatMap(w => [w.word, w.example]), ...((ls.grammar || {}).examples || []).map(e => e.t)];
+  (ls.exercises || []).forEach(e => { if (['build', 'listen', 'translate', 'speak', 'gap'].includes(e.type)) bad.push(e.answer); if (e.type === 'gap') bad.push(e.q); if (e.type === 'match') (e.pairs || []).forEach(p => bad.push(p[0])); });
+  return bad.some(x => typeof x === 'string' && CYR.test(x));
+}
+function fixRussianInTarget(ls) { // крайний случай: убираем предложения с кириллицей из текста, чтобы не учить неправильному
+  if (ls.text && CYR.test(ls.text)) ls.text = ls.text.split(/(?<=[.!?…])\s+|\n/).filter(x => !CYR.test(x)).join(' ');
+  ls.exercises = (ls.exercises || []).filter(e => !lessonHasRussianInTarget({ exercises: [e] }));
+  ls.words = (ls.words || []).filter(w => !CYR.test(w.word || ''));
+  return ls;
 }
 const tokens = s => String(s).replace(/[.!?¡¿,;:"«»]/g, '').split(/\s+/).filter(Boolean);
 function prepEx(e, beginner) {
@@ -1386,17 +1407,20 @@ function drawTalk() {
     : `<div class="msg ai" id="m${i}" onclick="this.classList.toggle('show-tr')">${esc(m.text)}<div class="tr">${esc(m.ru || '')}</div><div class="small" style="margin-top:6px"><button class="btn sm soft" onclick="event.stopPropagation();A.say(${attr(m.text)})">🔊</button> <span class="muted">нажми — перевод</span></div></div>`).join('');
   const last = [...d.msgs].reverse().find(m => m.role === 'model');
   setView(`
-    <div class="row"><a href="#chat" class="icon-btn">←</a><b class="grow">${d.sc.e} ${esc(d.sc.t)}${d.goal ? `<div class="small muted">реплик ${Math.min(d.goal, d.msgs.filter(m => m.role === 'user').length)}/${d.goal}</div>` : ''}</b><button class="btn sm ghost" onclick="A.endTalk()">Завершить</button></div>
+    <div class="row"><a href="#chat" class="icon-btn">←</a><b class="grow">${d.sc.e} ${esc(d.sc.t)}<div class="small muted">реплик ${Math.min(talkLimit(d), d.msgs.filter(m => m.role === 'user').length)}/${talkLimit(d)}</div></b><button class="btn sm ghost" onclick="A.endTalk()">Завершить</button></div>
     <div class="chat">${msgs}${d.busy ? '<div class="msg ai"><div class="spinner" style="margin:0;width:20px;height:20px"></div></div>' : ''}</div>
     ${!d.busy && last?.sugg?.length ? `<div class="row wrap">${last.sugg.map(s => `<button class="btn sm ghost" onclick="A.useSugg(${attr(s)})">💡 ${esc(s)}</button>`).join('')}</div>` : ''}
     ${d.error ? errorCard(d.error, 'A.retryTalk()') : ''}
+    ${d.over && !d.busy ? `<div class="card center soft-note"><b>🎉 Разговор по теме завершён</b><p class="small muted">${talkLimit(d)} реплик, отличная практика! Посмотри итоги: исправления и новые слова уже в карточках.</p><button class="btn block" onclick="A.endTalk()">Подвести итог</button></div>` : `
     <div class="composer">
       ${canMic() ? `<button class="btn ghost" onclick="A.mic()" id="micb">🎤</button>` : ''}
       <textarea id="say" placeholder="Ответь на ${langInfo().prep}…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();A.send()}"></textarea>
       <button class="btn" onclick="A.send()" ${d.busy ? 'disabled' : ''}>➤</button>
-    </div>`);
+    </div>`}`);
   window.scrollTo(0, document.body.scrollHeight);
 }
+// Разговор по теме ограничен числом реплик: понятный финиш и быстрые ответы модели
+function talkLimit(d) { return d.sc?.exam ? 14 : Math.max(d.goal || 0, 10); }
 A.useSugg = s => { $('#say').value = s; $('#say').focus(); };
 A.mic = async () => {
   const b = $('#micb');
@@ -1416,7 +1440,7 @@ A.mic = async () => {
   b.textContent = '🎤'; b.classList.remove('bad');
 };
 A.send = () => {
-  const d = view.data, t = $('#say').value.trim(); if (!t || d.busy) return;
+  const d = view.data, t = $('#say').value.trim(); if (!t || d.busy || d.over) return;
   d.msgs.push({ role: 'user', text: t }); d.busy = true; d.error = null; drawTalk(); talkTurn(t);
 };
 A.retryTalk = () => { const d = view.data; d.error = null; d.busy = true; drawTalk(); talkTurn(d.msgs.length ? d.msgs[d.msgs.length - 1].text : null); };
@@ -1427,10 +1451,14 @@ async function talkTurn(userText) {
 Check every learner message for mistakes (grammar, word choice, unnatural phrasing, spelling). If the learner writes in Russian or mixes languages, give the target-language version in "better" and continue.
 JSON: {"reply":"your in-character reply in the target language","reply_ru":"Russian translation of your reply","corrections":[{"wrong":"exact wrong fragment from the learner","right":"corrected fragment","explain_ru":"very short reason in Russian"}],"better":"a more natural version of the learner's whole last message, or empty string if it was already natural","suggestions":["2 short possible next answers for the learner, in the target language, at their level"],"new_words":[{"word":"","translation":""}]}
 Corrections and better are empty for your opening line.`;
-  const history = d.msgs.map(m => ({ role: m.role === 'user' ? 'user' : 'model', text: m.role === 'user' ? m.text : JSON.stringify({ reply: m.text }) }));
+  const turns = d.msgs.filter(m => m.role === 'user').length, limit = talkLimit(d);
+  const last = turns >= limit ? `\nThis is the LAST exchange of the conversation: answer briefly, wrap up warmly and say goodbye in character. Do NOT ask a question. "suggestions" must be [].` : '';
+  // в модель уходят только последние 12 реплик: ответы остаются быстрыми даже в длинном разговоре
+  const history = d.msgs.slice(-12).map(m => ({ role: m.role === 'user' ? 'user' : 'model', text: m.role === 'user' ? m.text : JSON.stringify({ reply: m.text }) }));
+  if (history.length && history[0].role === 'model') history.unshift({ role: 'user', text: '(continue our conversation)' });
   if (!history.length) history.push({ role: 'user', text: '(Start the role-play: greet me and open the conversation with your first line.)' });
   try {
-    const r = await ai(sys, history, { temperature: 0.9, fast: true });
+    const r = await ai(sys + last, history, { temperature: 0.9, fast: true });
     const lastUser = [...d.msgs].reverse().find(m => m.role === 'user');
     if (userText && lastUser) {
       lastUser.fixes = (r.corrections || []).filter(f => f.wrong && f.right && norm(f.wrong) !== norm(f.right));
@@ -1440,7 +1468,8 @@ Corrections and better are empty for your opening line.`;
       addXP(3); questTick('talk');
     }
     (r.new_words || []).forEach(w => { if (w.word && w.translation && addCard({ front: w.word, back: w.translation })) d.added = (d.added || 0) + 1; });
-    d.msgs.push({ role: 'model', text: r.reply, ru: r.reply_ru, sugg: r.suggestions || [] });
+    d.msgs.push({ role: 'model', text: r.reply, ru: r.reply_ru, sugg: turns >= limit ? [] : r.suggestions || [] });
+    if (turns >= limit) d.over = true;
     d.busy = false; drawTalk(); speak(r.reply);
   } catch (e) { d.busy = false; d.error = e; drawTalk(); }
 }
