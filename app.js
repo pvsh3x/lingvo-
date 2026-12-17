@@ -509,7 +509,7 @@ function tabs(active) {
   $('#tabs').style.display = '';
 }
 function route() {
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  stopSpeech();
   const h = (location.hash || '#home').slice(1).split('/')[0];
   document.body.classList.toggle('es', !!me() && me().lang === 'es');
   document.body.classList.toggle('sweet', sweet());
@@ -517,8 +517,8 @@ function route() {
   requestAnimationFrame(() => { document.documentElement.style.background = getComputedStyle(document.body).getPropertyValue('--bg'); });
   document.body.classList.toggle('immersive', ['lesson', 'review', 'placement'].includes(h));
   if (!me()) { $('#tabs').style.display = 'none'; return renderWelcome(); }
-  const map = { home: renderHome, cards: renderCards, review: renderReview, chat: renderChatList, talk: renderTalk, lesson: renderLesson, write: renderWrite, progress: renderProgress, settings: renderSettings, placement: renderPlacement, help: renderHelp, theory: renderTheory, pron: renderPron, exam: renderExam };
-  tabs({ review: 'cards', talk: 'chat', lesson: 'home', write: 'home', placement: 'home', help: 'settings', theory: 'home', pron: 'home', exam: 'home' }[h] || h);
+  const map = { home: renderHome, cards: renderCards, review: renderReview, chat: renderChatList, talk: renderTalk, lesson: renderLesson, write: renderWrite, progress: renderProgress, settings: renderSettings, placement: renderPlacement, help: renderHelp, theory: renderTheory, words: renderWords, pron: renderPron, exam: renderExam };
+  tabs({ review: 'cards', talk: 'chat', lesson: 'home', write: 'home', placement: 'home', help: 'settings', theory: 'home', words: 'cards', pron: 'home', exam: 'home' }[h] || h);
   (map[h] || renderHome)();
   window.scrollTo(0, 0);
 }
@@ -941,6 +941,7 @@ function renderCards() {
   view.name = 'cards';
   setView(`
     <h1>Карточки</h1>${langSwitch()}
+    <a class="card task wb-entry" href="#words"><div class="ico">📚</div><div class="grow"><b>База слов</b><div class="small muted">Сотни слов по уровням и темам, примеры с озвучкой, заучивание</div></div><span>›</span></a>
     <div class="card center"><b style="font-size:32px">${due}</b><p class="muted">к повторению сейчас · всего ${s.cards.length}</p>
       <a class="btn block ${due ? '' : 'ghost'}" href="#review">${due ? 'Повторить' : 'Повторить заранее'}</a></div>
     <div class="card"><b>Добавить слово</b>
@@ -965,20 +966,20 @@ A.addWord = async () => {
   renderCards();
 };
 function renderReview() {
-  if (view.name !== 'review') { view.name = 'review'; const due = dueCards(); view.data = { queue: (due.length ? due : L().cards.slice().sort((a, b) => a.due - b.due).slice(0, 15)).slice(0, 40).map(c => c.id), shown: false, done: 0 }; }
+  if (view.name !== 'review') { view.name = 'review'; const due = dueCards(); view.data = { queue: window.__reviewQueue || (due.length ? due : L().cards.slice().sort((a, b) => a.due - b.due).slice(0, 15)).slice(0, 40).map(c => c.id), shown: false, done: 0, back: window.__reviewQueue ? window.__reviewBack : '' }; window.__reviewQueue = null; }
   const d = view.data, s = L();
   const card = s.cards.find(c => c.id === d.queue[0]);
   if (!card) {
     view.name = '';
     setView(`<div class="card center"><div style="font-size:56px">✨</div><h1>Готово!</h1><p class="muted">Повторено: ${d.done}. Следующие карточки появятся, когда подойдёт их время.</p>
-      <a class="btn block" href="#home">На главную</a></div>`);
+      ${d.back ? `<a class="btn block" href="${d.back}">Вернуться к теме</a><div style="height:8px"></div>` : ''}<a class="btn ${d.back ? 'ghost ' : ''}block" href="#home">На главную</a></div>`);
     if (d.done) confetti(); return;
   }
   const reverse = card.type === 'word' && card.reps >= 2 && card.reps % 2 === 0; // вспомни слово по переводу
   const front = card.type === 'fix' ? `<div class="small muted">Как правильно?</div><div class="front" style="font-size:22px">${esc(card.front)}</div>` : `<div class="front">${esc(reverse ? card.back : card.front)}</div>${reverse ? '<div class="small muted">вспомни на ' + langInfo().prep + '</div>' : ''}`;
-  const back = card.type === 'fix' ? `<div class="back"><b>${esc(card.back)}</b><div class="small muted">${esc(card.example)}</div></div>` : `<div class="back"><b>${esc(reverse ? card.front : card.back)}</b><div class="small muted" style="margin-top:6px">${esc(card.example)}</div></div>`;
+  const back = card.type === 'fix' ? `<div class="back"><b>${esc(card.back)}</b><div class="small muted">${esc(card.example)}</div></div>` : `<div class="back"><b>${esc(reverse ? card.front : card.back)}</b>${(card.exs || []).length ? `<div class="wb-ex" style="text-align:left;margin-top:10px">${card.exs.map(e => `<button class="wb-exb" onclick="event.stopPropagation();A.say(${attr(e.t)})"><span>🔊</span><span><b>${esc(e.t)}</b><br><span class="small muted">${esc(e.ru)}</span></span></button>`).join('')}</div>` : `<div class="small muted" style="margin-top:6px">${esc(card.example)}</div>`}</div>`;
   setView(`
-    <div class="row"><a href="#cards" class="icon-btn">✕</a><div class="grow small muted">Осталось ${d.queue.length}</div></div>
+    <div class="row"><a href="${d.back || '#cards'}" class="icon-btn">✕</a><div class="grow small muted">Осталось ${d.queue.length}</div></div>
     <div class="card flash" onclick="A.flip()">${front}${d.shown ? back : '<p class="small muted" style="margin-top:20px">нажми, чтобы увидеть ответ</p>'}</div>
     ${d.shown ? `<div class="grades">
       <button class="btn bad" onclick="A.grade(0)">Снова<small>${intervalLabel(card, 0)}</small></button>
@@ -994,9 +995,115 @@ A.flip = () => {
   renderReview(); speak(card.type === 'fix' ? card.back : card.front);
 };
 A.grade = g => {
-  const d = view.data, card = L().cards.find(c => c.id === d.queue.shift());
+  const d = view.data, id = d.queue.shift(), card = L().cards.find(c => c.id === id); if (!card) return renderReview();
   grade(card, g); if (g === 0) d.queue.push(card.id);
   d.done++; d.shown = false; addXP(2); save(); renderReview();
+};
+
+/* ---------- База слов: темы по уровням, примеры с озвучкой, заучивание карточками ---------- */
+const WORD_TOPICS = {
+  basic: [['👋', 'Приветствия и вежливость', 'greetings, polite phrases, small talk basics'], ['🔢', 'Числа, время, даты', 'numbers, telling the time, days, months, dates'], ['👨‍👩‍👧', 'Семья и люди', 'family members, people, describing people'],
+    ['🍝', 'Еда и напитки', 'food, drinks, ordering, cooking basics'], ['🏠', 'Дом и быт', 'home, rooms, furniture, chores'], ['🏙', 'Город и места', 'places in town, directions'], ['🛒', 'Покупки и деньги', 'shopping, prices, paying'],
+    ['👕', 'Одежда и цвета', 'clothes, colours, sizes'], ['🩺', 'Тело и здоровье', 'body parts, feeling ill, pharmacy'], ['☀️', 'Погода и природа', 'weather, seasons, nature'], ['🚇', 'Транспорт', 'transport, tickets, travelling around town'],
+    ['💼', 'Работа и учёба', 'jobs, workplace, school basics'], ['⚡', 'Главные глаголы', 'the most common everyday verbs'], ['🎨', 'Главные прилагательные', 'the most common adjectives and opposites'], ['😊', 'Чувства и настроение', 'feelings, emotions, how are you'],
+    ['🎸', 'Хобби и свободное время', 'hobbies, sport, free time'], ['📱', 'Телефон и соцсети', 'phone, messages, social media, apps'], ['🗣', 'Разговорные фразы', 'very common spoken phrases and reactions natives use daily']],
+  mid: [['💼', 'Работа и карьера', 'work, career, meetings, colleagues'], ['❤️', 'Отношения и свидания', 'relationships, dating, friendship'], ['✈️', 'Путешествия', 'travel, airports, hotels, sightseeing, problems on a trip'],
+    ['💻', 'Технологии', 'technology, internet, gadgets'], ['💰', 'Деньги и банк', 'money, banking, saving, spending'], ['🏥', 'Здоровье и спорт', 'health, fitness, doctor visits, lifestyle'], ['🎬', 'Кино, музыка, сериалы', 'films, series, music, entertainment'],
+    ['🍷', 'Ресторан и вечеринки', 'restaurants, going out, parties'], ['🏡', 'Жильё и аренда', 'renting, moving, neighbours, repairs'], ['📰', 'Новости и общество', 'news, society, everyday issues'], ['😤', 'Эмоции и характер', 'emotions, personality traits, reactions'],
+    ['🧩', 'Устойчивые выражения', 'common collocations and set expressions'], ['🔗', 'Связки речи', 'linking words and discourse markers for speaking and writing'], ['🗣', 'Разговорный язык', 'informal spoken language, fillers, reactions natives use'],
+    ['🛍', 'Сервис и жалобы', 'customer service, complaints, returns'], ['🎓', 'Учёба и экзамены', 'studying, exams, university'], ['🌍', 'Природа и экология', 'environment, climate, nature'], ['🧠', 'Мнения и споры', 'giving opinions, agreeing, disagreeing']],
+  adv: [['📊', 'Бизнес и переговоры', 'business, negotiation, presentations'], ['⚖️', 'Политика и право', 'politics, law, rights'], ['🔬', 'Наука и исследования', 'science, research, data'],
+    ['🌍', 'Экология и климат', 'environment, sustainability, climate change'], ['🧠', 'Психология', 'psychology, mental health, behaviour'], ['🎭', 'Культура и искусство', 'culture, art, literature'], ['📰', 'Медиа и журналистика', 'media, journalism, fake news'],
+    ['💹', 'Экономика', 'economy, finance, markets'], ['🏙', 'Город и общество', 'urban life, inequality, social issues'], ['🎓', 'Образование', 'education systems, learning'], ['🧩', 'Идиомы', 'idioms natives really use today'],
+    ['🔗', 'Связки для эссе', 'advanced linking devices for IELTS/DELE essays'], ['🗣', 'Сленг и живая речь', 'current slang and very informal spoken language (not offensive)'], ['🎯', 'Точные глаголы', 'precise verbs instead of basic ones (get, make, do)'],
+    ['🪞', 'Нюансы и оттенки', 'nuanced adjectives and adverbs to sound natural'], ['⚠️', 'Ложные друзья', 'false friends for Russian speakers and confusing word pairs'], ['🤝', 'Дипломатичная речь', 'hedging, softening, polite disagreement'], ['💡', 'Абстрактные понятия', 'abstract nouns for discussions and essays']],
+};
+const wbBand = lvl => ['A0', 'A1'].includes(lvl) ? 'basic' : ['A2', 'B1'].includes(lvl) ? 'mid' : 'adv';
+const WB_SIZE = 15;
+const wbMem = {};
+async function wbGet(k) { if (wbMem[k]) return wbMem[k]; try { const c = await caches.open('lingvo-words'), r = await c.match('https://words.lingvo.local/' + encodeURIComponent(k)); return r ? (wbMem[k] = await r.json()) : null; } catch { return null; } }
+async function wbSet(k, v) { wbMem[k] = v; try { const c = await caches.open('lingvo-words'); await c.put('https://words.lingvo.local/' + encodeURIComponent(k), new Response(JSON.stringify(v), { headers: { 'Content-Type': 'application/json' } })); } catch { } }
+const wbJobs = {};
+function wbKey(lvl, ti) { return `${me().lang}:${lvl}:${ti}`; }
+async function wbLoad(lvl, ti, more) {
+  const k = wbKey(lvl, ti);
+  if (wbJobs[k]) return wbJobs[k];
+  return wbJobs[k] = (async () => {
+    const have = (await wbGet(k)) || [];
+    if (have.length && !more) return have;
+    const t = WORD_TOPICS[wbBand(lvl)][ti], target = langInfo().target;
+    const r = await ai(teacher(), `Create a vocabulary pack for a Russian-speaking learner of ${target}. Level ${lvl}. Topic: ${t[2]}.
+Give exactly ${WB_SIZE} words or short fixed expressions that natives really use today in this topic, right for level ${lvl} (high-frequency for the level; no rare bookish words, no outdated textbook phrases).${have.length ? ` Do NOT repeat any of: ${have.map(x => x.w).join(', ')}.` : ''}
+${me().lang === 'es' ? 'For nouns include the article (el/la). Use Spain usage, add a Latin American variant in note_ru when it differs.' : 'For phrasal verbs and collocations give the whole expression.'}
+For each word give 3 short, natural example sentences exactly as a native would say or text them in real life (different situations), each with a Russian translation.
+JSON: {"words":[{"w":"","tr":"Russian translation, 1-3 variants","pos":"сущ. / глаг. / прил. / нареч. / фраза","note_ru":"short tip about usage, register or pronunciation, or empty","ex":[{"t":"","ru":""}]}]}`, { fast: true, timeout: 50000, temperature: 0.7 });
+    const seen = new Set(have.map(x => norm(x.w)));
+    const add = (r.words || []).filter(x => x && x.w && !seen.has(norm(x.w)) && seen.add(norm(x.w)));
+    const all = have.concat(add); await wbSet(k, all); return all;
+  })().finally(() => delete wbJobs[k]);
+}
+const wbCard = w => L().cards.find(c => norm(c.front) === norm(w.w));
+const wbLearned = c => c && c.type === 'word' && c.interval >= 4;
+function wbStats(list) { let learning = 0, learned = 0; (list || []).forEach(w => { const c = wbCard(w); if (wbLearned(c)) learned++; else if (c) learning++; }); return { learning, learned, total: (list || []).length }; }
+async function renderWords() {
+  const parts = location.hash.split('/');
+  if (parts[2] !== undefined) return renderWordTopic(parts[1], +parts[2]);
+  const lvl = view.wbLvl && LEVELS.includes(view.wbLvl) ? view.wbLvl : (L().level === 'C2' ? 'C1' : L().level === 'A0' ? 'A1' : L().level);
+  const topics = WORD_TOPICS[wbBand(lvl)];
+  const packs = await Promise.all(topics.map((_, i) => wbGet(wbKey(lvl, i))));
+  const tot = packs.reduce((a, p) => { const s = wbStats(p); a.learned += s.learned; a.learning += s.learning; a.total += s.total; return a; }, { learned: 0, learning: 0, total: 0 });
+  setView(`
+    <div class="row"><a href="#cards" class="icon-btn">←</a><h1 class="grow" style="margin:0">📚 База слов</h1></div>${langSwitch()}
+    <p class="muted">Слова, которые носители реально используют, с примерами и озвучкой. Открой тему, послушай слова и нажми «Учить», чтобы они попали в карточки.</p>
+    <div class="seg wb-lvls">${LEVELS.filter(l => l !== 'A0').map(l => `<button class="${l === lvl ? 'on' : ''}" onclick="A.wbLvl('${l}')">${l}</button>`).join('')}</div>
+    <div class="card wb-sum"><div><b style="font-size:26px">${tot.learned}</b><div class="small muted">выучено</div></div><div><b style="font-size:26px">${tot.learning}</b><div class="small muted">учу сейчас</div></div><div><b style="font-size:26px">${tot.total}</b><div class="small muted">слов открыто</div></div></div>
+    <div class="wb-grid">${topics.map((t, i) => { const s = wbStats(packs[i]); const pct = s.total ? Math.round(100 * s.learned / s.total) : 0;
+      return `<a class="card wb-topic" href="#words/${lvl}/${i}"><div class="wb-ico">${t[0]}</div><b>${t[1]}</b>
+        <div class="small muted">${s.total ? `${s.learned} из ${s.total} выучено` : 'ещё не открыта'}</div><div class="bar"><i style="width:${pct}%"></i></div></a>`; }).join('')}</div>`);
+  // заранее готовим первую неоткрытую тему, чтобы она открылась мгновенно
+  const next = packs.findIndex(p => !p || !p.length);
+  if (next >= 0 && aiReady()) setTimeout(() => wbLoad(lvl, next).catch(() => { }), 1500);
+}
+A.wbLvl = l => { view.wbLvl = l; renderWords(); };
+async function renderWordTopic(lvl, ti) {
+  const t = WORD_TOPICS[wbBand(lvl)][ti]; if (!t) return (location.hash = '#words');
+  let list = await wbGet(wbKey(lvl, ti));
+  if (!list || !list.length) {
+    setView(spinner(`Собираю слова по теме «${t[1]}»…`));
+    try { list = await wbLoad(lvl, ti); } catch (e) { return setView(errorCard(e, 'route()')); }
+    if (!location.hash.startsWith(`#words/${lvl}/${ti}`)) return;
+  }
+  const say = []; const sp = x => { say.push(x); return `A.sayById(${say.length - 1})`; };
+  const st = wbStats(list), notIn = list.filter(w => !wbCard(w)).length;
+  window.__wb = { lvl, ti, list };
+  const html = `
+    <div class="row"><a href="#words" class="icon-btn">←</a><span class="pill ${me().lang}">${t[0]} ${lvl}</span></div>
+    <h1>${esc(t[1])}</h1>
+    <div class="card wb-sum"><div><b style="font-size:24px">${st.learned}</b><div class="small muted">выучено</div></div><div><b style="font-size:24px">${st.learning}</b><div class="small muted">учу</div></div><div><b style="font-size:24px">${st.total}</b><div class="small muted">всего</div></div></div>
+    <button class="btn block" onclick="A.wbLearn()">🧠 Учить слова этой темы</button>
+    ${notIn ? `<button class="btn ghost block" style="margin-top:8px" onclick="A.wbAddAll()">＋ Добавить все в карточки (${notIn})</button>` : ''}
+    ${list.map((w, i) => { const c = wbCard(w); return `<div class="card wb-word">
+      <div class="row"><button class="icon-btn" onclick="${sp(w.w)}">🔊</button><div class="grow"><b style="font-size:20px">${esc(w.w)}</b> <span class="small muted">${esc(w.pos || '')}</span><div>${esc(w.tr)}</div></div>
+      ${wbLearned(c) ? '<span class="wb-badge ok">✓ выучено</span>' : c ? '<span class="wb-badge">учу</span>' : `<button class="btn sm soft" onclick="A.wbAdd(${i})">＋</button>`}</div>
+      ${w.note_ru ? `<div class="small muted" style="margin-top:6px">💡 ${esc(w.note_ru)}</div>` : ''}
+      <div class="wb-ex">${(w.ex || []).map(e => `<button class="wb-exb" onclick="${sp(e.t)}"><span>🔊</span><span><b>${esc(e.t)}</b><br><span class="small muted">${esc(e.ru)}</span></span></button>`).join('')}</div></div>`; }).join('')}
+    <button class="btn ghost block" id="wbMore" onclick="A.wbMore()">➕ Ещё ${WB_SIZE} слов по теме</button>`;
+  window.__say = say; setView(html);
+}
+function wbToCard(w) { return addCard({ front: w.w, back: w.tr, example: (w.ex || []).map(e => e.t).slice(0, 1).join(''), exs: w.ex || [] }); }
+A.wbAdd = i => { const w = window.__wb.list[i]; if (wbToCard(w)) { save(); toast('Добавлено в карточки'); } renderWordTopic(window.__wb.lvl, window.__wb.ti); };
+A.wbAddAll = () => { let n = 0; window.__wb.list.forEach(w => { if (wbToCard(w)) n++; }); save(); toast(`Добавлено: ${n}`); renderWordTopic(window.__wb.lvl, window.__wb.ti); };
+A.wbLearn = () => {
+  const { list } = window.__wb; list.forEach(wbToCard); save();
+  const now = Date.now(), ids = list.map(wbCard).filter(c => c && !wbLearned(c));
+  const q = ids.filter(c => c.due <= now).concat(ids.filter(c => c.due > now)).slice(0, 20).map(c => c.id);
+  if (!q.length) return toast('Все слова темы уже выучены! Возьми ещё слов 👇');
+  window.__reviewQueue = q; window.__reviewBack = location.hash; view.name = ''; location.hash = '#review';
+};
+A.wbMore = async () => {
+  const b = $('#wbMore'); b.disabled = true; b.textContent = 'Подбираю новые слова…';
+  const { lvl, ti } = window.__wb;
+  try { await wbLoad(lvl, ti, true); renderWordTopic(lvl, ti); } catch (e) { toast(e.message); b.disabled = false; b.textContent = `➕ Ещё ${WB_SIZE} слов по теме`; }
 };
 
 /* ---------- Разговор ---------- */
