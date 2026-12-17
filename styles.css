@@ -202,3 +202,29 @@ details summary{cursor:pointer;font-weight:700}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 .btn.sm{text-transform:none;letter-spacing:0}
+
+/* ---------- Стиль «Нежный розовый» ---------- */
+body.sweet{
+  --bg:#fff5f9; --card:#ffffff; --ink:#3d2433; --muted:#a07890; --line:#ffe1ec; --line2:#ffcfe0;
+  --en:#ff6fa5; --en-d:#e04f87; --es:#b27bf2; --es-d:#9159d6;
+  --good:#3cc99a; --good-d:#25a57b; --bad:#ff6b81; --bad-d:#e0475f; --gold:#ffc4dc; --gold-d:#f59ac0;
+  background-image:radial-gradient(circle at 12% 18%,rgba(255,170,205,.18) 0 70px,transparent 71px),radial-gradient(circle at 88% 62%,rgba(205,170,255,.16) 0 90px,transparent 91px);
+  background-attachment:fixed;
+}
+:root[data-theme=dark] body.sweet{--bg:#24161f;--card:#311f2b;--ink:#fbe9f2;--muted:#caa3b8;--line:#432a3a;--line2:#563648;--gold:#7a3d5c;--gold-d:#5c2b45;background-image:none}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) body.sweet{--bg:#24161f;--card:#311f2b;--ink:#fbe9f2;--muted:#caa3b8;--line:#432a3a;--line2:#563648;--gold:#7a3d5c;--gold-d:#5c2b45;background-image:none}}
+body.sweet .topbar{background:transparent;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+body.sweet .unit{background:linear-gradient(135deg,var(--lang),color-mix(in srgb,var(--lang) 55%,#ffd1e6))}
+body.sweet .unit::after{content:"♡ ✿ ♡";background:none;width:auto;height:auto;right:14px;top:10px;font-size:20px;letter-spacing:6px;opacity:.55;border-radius:0}
+body.sweet .unit.done{background:linear-gradient(135deg,#ff9cc4,#ffc1d9)}
+body.sweet .unit.locked{background:var(--line2)}
+body.sweet .node{border-radius:44% 44% 50% 50%}
+body.sweet .node.done{background:linear-gradient(180deg,#ffe3ef,var(--gold))}
+body.sweet .card,body.sweet .opt,body.sweet .tile{border-radius:22px}
+body.sweet .btn{border-radius:20px}
+body.sweet .bar i{background:linear-gradient(90deg,#ff8fb8,#c9a0ff)}
+body.sweet .chip.fire{color:#ff5c93}
+body.sweet .tabs a.on{background:color-mix(in srgb,var(--lang) 14%,transparent)}
+body.sweet h1{letter-spacing:-.01em}
+body.sweet .footer.ok{background:color-mix(in srgb,#ffb3d0 22%,var(--bg))}
+body.sweet .footer.ok h3{color:var(--en-d)}

@@ -9,7 +9,7 @@ const LANGS = {
 const LEVELS = ['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 const PRESETS = [
   { name: 'Павел', avatar: '🧔', levels: { en: 'A2', es: 'A0' } },
-  { name: 'Вероника', avatar: '👩', levels: { en: 'B1', es: 'A2' } },
+  { name: 'Вероника', avatar: '🌸', levels: { en: 'B1', es: 'A2' }, style: 'sweet' },
 ];
 const STORE = 'lingvo-v1';
 const DAY = 86400000;
@@ -165,10 +165,11 @@ async function ai(system, messages, opts = {}) {
   if (s.provider === 'gemini') {
     if (!s.model) { try { await pickGeminiModel(); } catch (e) { throw new Error(humanError(e.message)); } }
     const order = [s.model, ...(s.models || []).filter(m => m !== s.model)].slice(0, 4);
-    let lastErr;
+    const ms = opts.timeout || 90000;
+    let lastErr, timeouts = 0;
     for (const model of order) {
       aiStatus('Жду ответ от ' + model + '…');
-      const gen = { responseMimeType: 'application/json', temperature };
+      const gen = { responseMimeType: 'application/json', temperature, maxOutputTokens: 8192 };
       // меньше «размышлений» = быстрее ответ; если модель не знает этот параметр, повторим без него
       const think = /gemini-[3-9]/.test(model) ? { thinkingLevel: 'low' } : /2\.5-flash/.test(model) ? { thinkingBudget: 0 } : null;
       const body = cfg => JSON.stringify({
@@ -179,16 +180,26 @@ async function ai(system, messages, opts = {}) {
       const url = `${GEMINI}/models/${model}:generateContent`, hd = Object.assign({ 'Content-Type': 'application/json' }, keyHeaders(s.key));
       let r;
       try {
-        r = await tfetch(url, { method: 'POST', headers: hd, body: body(think ? Object.assign({ thinkingConfig: think }, gen) : gen) }, 60000);
-        if (r.status === 400 && think) { const t = await r.clone().text(); if (/thinking/i.test(t)) r = await tfetch(url, { method: 'POST', headers: hd, body: body(gen) }, 60000); }
-      } catch (e) { lastErr = e.message; break; }
+        r = await tfetch(url, { method: 'POST', headers: hd, body: body(think ? Object.assign({ thinkingConfig: think }, gen) : gen) }, ms);
+        if (r.status === 400 && think) { const t = await r.clone().text(); if (/thinking/i.test(t)) r = await tfetch(url, { method: 'POST', headers: hd, body: body(gen) }, ms); }
+      } catch (e) {
+        lastErr = e.message + ' (' + model + ')';
+        // таймаут или обрыв связи: одна повторная попытка на следующей (более быстрой) модели
+        if (/TIMEOUT|NETWORK/.test(e.message) && ++timeouts < 2) { aiStatus('Связь оборвалась, пробую ещё раз…'); await new Promise(z => setTimeout(z, 1200)); continue; }
+        break;
+      }
       if (r.ok) {
         const j = await r.json();
-        const parts = (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought);
-        return parseJSON(parts.map(p => p.text || '').join(''));
+        const cand = j.candidates?.[0];
+        const parts = (cand?.content?.parts || []).filter(p => !p.thought);
+        try {
+          const out = parseJSON(parts.map(p => p.text || '').join(''));
+          if (s.model !== model) { s.model = model; save(); } // запоминаем модель, которая реально работает
+          return out;
+        } catch { lastErr = `Ответ модели ${model} оборвался или пришёл не в том формате (${cand?.finishReason || j.promptFeedback?.blockReason || 'пусто'})`; continue; }
       }
-      lastErr = await errText(r);
-      if (![429, 404, 500, 503].includes(r.status)) break; // ошибка ключа и т.п. — другие модели не помогут
+      lastErr = (await errText(r)) + ' (' + model + ', HTTP ' + r.status + ')';
+      if (![429, 404, 500, 503, 504].includes(r.status)) break; // ошибка ключа и т.п. — другие модели не помогут
     }
     throw new Error(humanError(lastErr));
   }
@@ -218,7 +229,7 @@ function humanError(e) {
 async function pickGeminiModel() {
   const names = rankModels(await geminiModels(DB.settings.key));
   if (!names.length) throw new Error('Не нашёл доступных моделей Gemini для этого ключа');
-  DB.settings.models = names.slice(0, 8); DB.settings.model = names[0]; save();
+  DB.settings.models = [...new Set([...names.slice(0, 3), names.find(n => /lite/.test(n)), ...names.slice(3, 8)].filter(Boolean))]; DB.settings.model = names[0]; save();
 }
 function teacher() {
   const p = me(), s = L();
@@ -253,31 +264,61 @@ function sfx(kind) {
 /* ---------- Конфетти ---------- */
 function confetti() {
   const c = document.createElement('canvas'); c.className = 'confetti'; c.width = innerWidth; c.height = innerHeight; document.body.appendChild(c);
-  const x = c.getContext('2d'), colors = ['#5b5bf0', '#ff6a3d', '#22b55e', '#ffc83d', '#c35bf0'];
+  const x = c.getContext('2d'), colors = sweet() ? ['#ff8fb8', '#ffc1d6', '#c9a0ff', '#ffe27a', '#ff5c93'] : ['#5b5bf0', '#ff6a3d', '#22b55e', '#ffc83d', '#c35bf0'];
   const ps = Array.from({ length: 140 }, () => ({ x: innerWidth / 2, y: innerHeight / 3, vx: (Math.random() - .5) * 13, vy: Math.random() * -13 - 2, c: colors[Math.random() * 5 | 0], r: Math.random() * 7 + 3, a: Math.random() * 6 }));
   let t = 0; (function f() { x.clearRect(0, 0, c.width, c.height); ps.forEach(p => { p.x += p.vx; p.y += p.vy; p.vy += .35; p.a += .2; x.save(); x.translate(p.x, p.y); x.rotate(p.a); x.fillStyle = p.c; x.fillRect(-p.r / 2, -p.r / 4, p.r, p.r * .5); x.restore(); }); if (++t < 120) requestAnimationFrame(f); else c.remove(); })();
 }
 
-/* ---------- Маскот Болтик: облачко-собеседник ---------- */
-function mascot(mood = 'happy', size = 80, cls = '') {
-  const col = me() && me().lang === 'es' ? '#ff6a3d' : '#5b5bf0';
-  const mouth = {
-    happy: '<path d="M38 57 Q50 70 62 57" stroke="#fff" stroke-width="4.5" fill="none" stroke-linecap="round"/>',
-    wow: '<ellipse cx="50" cy="61" rx="6" ry="7.5" fill="#fff"/>',
-    sad: '<path d="M39 65 Q50 55 61 65" stroke="#fff" stroke-width="4.5" fill="none" stroke-linecap="round"/>',
-    talk: '<path d="M39 57 Q50 74 61 57 Z" fill="#fff"/>',
+/* ---------- Маскоты: лисёнок Лео (классика) и зайка Моти (розовый стиль) ---------- */
+function mouthPath(mood, y, col) {
+  return {
+    happy: `<path d="M43 ${y} Q50 ${y + 7} 57 ${y}" stroke="${col}" stroke-width="3" fill="none" stroke-linecap="round"/>`,
+    wow: `<ellipse cx="50" cy="${y + 3}" rx="4" ry="5" fill="${col}"/>`,
+    sad: `<path d="M44 ${y + 5} Q50 ${y} 56 ${y + 5}" stroke="${col}" stroke-width="3" fill="none" stroke-linecap="round"/>`,
+    talk: `<path d="M43 ${y} Q50 ${y + 11} 57 ${y} Z" fill="${col}"/><path d="M46 ${y + 4} Q50 ${y + 8} 54 ${y + 4}" fill="#ff8fa8"/>`,
   }[mood] || '';
-  const look = mood === 'sad' ? 3 : mood === 'wow' ? -2 : 0;
-  return `<svg class="mascot ${cls}" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true">
-    <path d="M50 8C77 8 93 24 93 45C93 66 77 80 53 80H42L25 93L28 77C14 71 7 59 7 45C7 24 23 8 50 8Z" fill="${col}"/>
-    <path d="M50 8C77 8 93 24 93 45C93 50 92 54 90 58C84 40 70 30 50 30C30 30 16 40 10 58C8 54 7 50 7 45C7 24 23 8 50 8Z" fill="#fff" opacity=".12"/>
-    <circle cx="35" cy="41" r="10" fill="#fff"/><circle cx="65" cy="41" r="10" fill="#fff"/>
-    <circle cx="${37 + look * 0}" cy="${43 + look}" r="5" fill="#1f1d2b"/><circle cx="${67}" cy="${43 + look}" r="5" fill="#1f1d2b"/>
-    <circle cx="39" cy="40" r="1.8" fill="#fff"/><circle cx="69" cy="40" r="1.8" fill="#fff"/>
-    <circle cx="23" cy="56" r="5" fill="#ff9db0" opacity=".7"/><circle cx="77" cy="56" r="5" fill="#ff9db0" opacity=".7"/>
-    ${mouth}</svg>`;
+}
+function eyes(mood, y) {
+  if (mood === 'happy' || mood === 'talk') return `<path d="M31 ${y} Q36 ${y - 6} 41 ${y}" stroke="#2b2233" stroke-width="3.4" fill="none" stroke-linecap="round"/><path d="M59 ${y} Q64 ${y - 6} 69 ${y}" stroke="#2b2233" stroke-width="3.4" fill="none" stroke-linecap="round"/>`;
+  const dy = mood === 'sad' ? 2 : 0;
+  return `<ellipse cx="36" cy="${y + dy}" rx="5.2" ry="${mood === 'wow' ? 7 : 6.2}" fill="#2b2233"/><ellipse cx="64" cy="${y + dy}" rx="5.2" ry="${mood === 'wow' ? 7 : 6.2}" fill="#2b2233"/>
+    <circle cx="38" cy="${y - 2 + dy}" r="2" fill="#fff"/><circle cx="66" cy="${y - 2 + dy}" r="2" fill="#fff"/>` +
+    (mood === 'sad' ? `<path d="M29 ${y - 6} L41 ${y - 10}" stroke="#2b2233" stroke-width="2.5" stroke-linecap="round"/><path d="M71 ${y - 6} L59 ${y - 10}" stroke="#2b2233" stroke-width="2.5" stroke-linecap="round"/>` : '');
+}
+/* Лео: круглый лисёнок с шарфиком цвета языка */
+function foxSVG(mood, scarf) {
+  return `<path d="M17 47 L22 9 Q24 5 28 8 L47 29 Z" fill="#ff8a3d"/><path d="M83 47 L78 9 Q76 5 72 8 L53 29 Z" fill="#ff8a3d"/>
+    <path d="M23 36 L25 15 L38 29 Z" fill="#ffd9bf"/><path d="M77 36 L75 15 L62 29 Z" fill="#ffd9bf"/>
+    <ellipse cx="50" cy="56" rx="38" ry="33" fill="#ff8a3d"/>
+    <path d="M14 58 Q30 60 42 70 Q50 64 58 70 Q70 60 86 58 Q84 84 50 88 Q16 84 14 58 Z" fill="#fff6ee"/>
+    <path d="M50 26 Q44 36 50 44 Q56 36 50 26 Z" fill="#ffa868" opacity=".8"/>
+    ${eyes(mood, 54)}
+    <ellipse cx="50" cy="65" rx="4.6" ry="3.4" fill="#2b2233"/>
+    ${mouthPath(mood, 71, '#2b2233')}
+    <ellipse cx="25" cy="66" rx="6" ry="4" fill="#ff9aa8" opacity=".55"/><ellipse cx="75" cy="66" rx="6" ry="4" fill="#ff9aa8" opacity=".55"/>
+    <path d="M26 86 Q50 96 74 86 L76 93 Q50 103 24 93 Z" fill="${scarf}"/><path d="M64 90 L70 99 L60 100 Z" fill="${scarf}"/>`;
+}
+/* Моти: пушистая зайка с цветочком */
+function bunnySVG(mood, accent) {
+  return `<g transform="rotate(-12 32 30)"><ellipse cx="32" cy="24" rx="10.5" ry="23" fill="#fff" stroke="#ffd1e1" stroke-width="2"/><ellipse cx="32" cy="27" rx="5.5" ry="16" fill="#ffc1d6"/></g>
+    <g transform="rotate(28 70 32)"><ellipse cx="70" cy="26" rx="10.5" ry="21" fill="#fff" stroke="#ffd1e1" stroke-width="2"/><ellipse cx="70" cy="29" rx="5.5" ry="14" fill="#ffc1d6"/></g>
+    <ellipse cx="50" cy="61" rx="37" ry="31" fill="#fff" stroke="#ffd1e1" stroke-width="2.2"/>
+    <g transform="translate(70 37)">${[0, 72, 144, 216, 288].map(a => `<ellipse cx="0" cy="-6" rx="4.6" ry="6" fill="${accent}" transform="rotate(${a})"/>`).join('')}<circle r="3.6" fill="#ffe27a"/></g>
+    ${eyes(mood, 59)}
+    <path d="M47 67 Q50 70 53 67 Q50 65 47 67 Z" fill="#ff8fb1"/>
+    ${mouthPath(mood, 72, '#c2557d')}
+    <ellipse cx="25" cy="70" rx="7" ry="4.5" fill="#ffb3cb" opacity=".75"/><ellipse cx="75" cy="70" rx="7" ry="4.5" fill="#ffb3cb" opacity=".75"/>`;
+}
+
+function sweet() { const p = me(); return !!p && p.style === 'sweet'; }
+function mascotName() { return sweet() ? 'Моти' : 'Лео'; }
+function mascot(mood = 'happy', size = 80, cls = '') {
+  const es = me() && me().lang === 'es';
+  const inner = sweet() ? bunnySVG(mood, es ? '#c9a0ff' : '#ff8fb8') : foxSVG(mood, es ? '#ff6a3d' : '#5b5bf0');
+  return `<svg class="mascot ${cls}" width="${size}" height="${size}" viewBox="0 0 100 104" aria-hidden="true">${inner}</svg>`;
 }
 const CHEERS = ['Отлично!', 'Супер!', 'Так держать!', 'Точно!', 'Великолепно!', 'Браво!', 'Идеально!'];
+const CHEERS_S = ['Умничка! ✨', 'Чудесно! 💖', 'Ты солнышко! ☀️', 'Восторг! 🌸', 'Прелесть! 💕'];
 const OOPS = ['Почти!', 'Не совсем', 'Ошибка — это опыт', 'Запомним!'];
 const pick = a => a[Math.random() * a.length | 0];
 
@@ -294,6 +335,7 @@ function route() {
   if ('speechSynthesis' in window) speechSynthesis.cancel();
   const h = (location.hash || '#home').slice(1).split('/')[0];
   document.body.classList.toggle('es', !!me() && me().lang === 'es');
+  document.body.classList.toggle('sweet', sweet());
   document.body.classList.toggle('immersive', ['lesson', 'review', 'placement'].includes(h));
   if (!me()) { $('#tabs').style.display = 'none'; return renderWelcome(); }
   const map = { home: renderHome, cards: renderCards, review: renderReview, chat: renderChatList, talk: renderTalk, lesson: renderLesson, write: renderWrite, progress: renderProgress, settings: renderSettings, placement: renderPlacement, help: renderHelp };
@@ -308,7 +350,7 @@ const A = window.A = {}; // обработчики из разметки
 function renderWelcome() {
   setView(`
     <div class="center" style="margin-top:20px">${mascot('talk', 120, 'bounce')}</div>
-    <h1 class="center">Привет! Я Болтик 👋</h1>
+    <h1 class="center">Привет! Я Лео 👋</h1>
     <p class="muted center">Помогу вам заговорить по-английски и по-испански. Кто учится на этом телефоне?</p>
     <div class="profile-pick" style="margin-top:18px">
       ${PRESETS.map((p, i) => `<button onclick="A.createProfile(${i})"><span class="av">${p.avatar}</span>${esc(p.name)}<div class="small muted">EN ${p.levels.en} · ES ${p.levels.es}</div></button>`).join('')}
@@ -323,7 +365,7 @@ A.createProfile = i => {
     const name = prompt('Как тебя зовут?'); if (!name) return;
     preset = { name, avatar: '🙂', levels: { en: 'A1', es: 'A0' } };
   }
-  const p = { id: uid(), name: preset.name, avatar: preset.avatar, lang: 'en', goal: 50, interests: '', langs: { en: newLangState(preset.levels.en), es: newLangState(preset.levels.es) } };
+  const p = { id: uid(), name: preset.name, avatar: preset.avatar, style: preset.style || 'classic', lang: 'en', goal: 50, interests: '', langs: { en: newLangState(preset.levels.en), es: newLangState(preset.levels.es) } };
   DB.profiles.push(p); DB.current = p.id; save();
   location.hash = aiReady() ? '#home' : '#help'; route();
 };
@@ -364,7 +406,7 @@ function renderHome() {
     NODES.forEach((n, ni) => {
       const idx = first + ni, st = idx < cur ? 'done' : idx === cur ? 'cur' : 'locked';
       const off = offs[(ui * 5 + ni) % offs.length];
-      html += `<button class="node ${st}" style="transform:translateX(${off}px)" onclick="A.openNode(${idx})" aria-label="${n.t}">${st === 'done' ? '⭐' : n.e}${st === 'cur' ? `<span class="start">${idx === 0 ? 'НАЧАТЬ' : n.t.toUpperCase()}</span>` : ''}</button>`;
+      html += `<button class="node ${st}" style="transform:translateX(${off}px)" onclick="A.openNode(${idx})" aria-label="${n.t}">${st === 'done' ? (sweet() ? '💖' : '⭐') : n.e}${st === 'cur' ? `<span class="start">${idx === 0 ? 'НАЧАТЬ' : n.t.toUpperCase()}</span>` : ''}</button>`;
     });
     if (ui === Math.min(Math.floor(cur / NODES.length), us.length - 1)) {
       const off = offs[(ui * 5 + 2) % offs.length];
@@ -602,7 +644,7 @@ function result(ok, right, explain, mistake, neutral) {
   else { d.combo = 0; if (mistake) d.mistakes.push(mistake); d.lesson.exercises.push(Object.assign({}, d.lesson.exercises[d.i], { retry: true })); }
   if (ok) sfx(d.combo > 0 && d.combo % 5 === 0 ? 'combo' : 'ok'); else if (ok === false && !neutral) sfx('no');
   const cls = ok === null ? '' : ok || neutral ? 'ok' : 'no';
-  const head = ok === null ? '⏭ Пропустим пока' : ok ? `✅ ${pick(CHEERS)}${d.combo >= 3 ? ` · 🔥 ${d.combo} подряд` : ''}` : neutral ? '🙂 Готово' : `❌ ${pick(OOPS)}`;
+  const head = ok === null ? '⏭ Пропустим пока' : ok ? `✅ ${pick(sweet() ? CHEERS_S : CHEERS)}${d.combo >= 3 ? ` · 🔥 ${d.combo} подряд` : ''}` : neutral ? '🙂 Готово' : `❌ ${pick(OOPS)}`;
   window.__say = [right];
   $('#foot').className = 'footer slide-up ' + cls;
   $('#foot').innerHTML = `<div class="inner"><h3>${head}</h3>
@@ -976,6 +1018,7 @@ function renderSettings() {
       <div class="grow"><label>Испанский</label><select onchange="A.setLvl('es',this.value)">${LEVELS.map(l => `<option ${p.langs.es.level === l ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
       <label>Интересы (уроки и темы подстроятся)</label><input type="text" value="${esc(p.interests)}" placeholder="футбол, психология, IT, кулинария…" onchange="A.setP('interests',this.value)">
       <label>Дневная цель</label><select onchange="A.setP('goal',+this.value)">${[[30, 'Легко · 30'], [50, 'Нормально · 50'], [80, 'Серьёзно · 80'], [120, 'Интенсив · 120']].map(([v, t]) => `<option value="${v}" ${p.goal === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <label>Стиль</label><div class="seg"><button class="${p.style !== 'sweet' ? 'on' : ''}" onclick="A.setStyle('classic')">🦊 Классика</button><button class="${p.style === 'sweet' ? 'on' : ''}" onclick="A.setStyle('sweet')">🌸 Нежный розовый</button></div>
       <label>Тема</label><div class="seg">${[['light', '☀️ Светлая'], ['dark', '🌙 Тёмная'], ['auto', '📱 Авто']].map(([k, t]) => `<button class="${st.theme === k ? 'on' : ''}" onclick="A.setTheme('${k}')">${t}</button>`).join('')}</div>
       <label class="row" style="justify-content:space-between">Звуки в уроках <input type="checkbox" ${st.mute ? '' : 'checked'} onchange="A.setMute(!this.checked)" style="width:24px;height:24px"></label>
       <label>Скорость озвучки</label><input type="range" min="0.6" max="1.2" step="0.05" value="${st.rate}" style="width:100%" onchange="A.setRate(this.value)">
@@ -1005,6 +1048,7 @@ function renderSettings() {
 }
 A.setP = (k, v) => { me()[k] = v; save(); };
 A.setLvl = (l, v) => { me().langs[l].level = v; save(); toast('Уровень: ' + v); };
+A.setStyle = v => { me().style = v; save(); route(); toast(v === 'sweet' ? 'Привет! Я зайка Моти 🌸' : 'Привет! Я лисёнок Лео 🦊'); };
 A.setTheme = t => { DB.settings.theme = t; save(); applyTheme(); renderSettings(); };
 A.setMute = m => { DB.settings.mute = m; save(); };
 function applyTheme() {

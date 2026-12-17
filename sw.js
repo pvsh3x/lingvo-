@@ -1,5 +1,5 @@
 // Кэш для работы без сети. Сначала сеть, при неудаче — кэш (так обновления приходят сразу).
-const C = 'lingvo-v2';
+const C = 'lingvo-v3';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'curriculum.js', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
