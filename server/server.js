@@ -206,13 +206,15 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req, 200000);
       const rec = { at: new Date().toISOString(), user: id, text: String(b.text || '').slice(0, 2000), hash: b.hash, ver: b.ver, ua: String(b.ua || '').slice(0, 200), lang: b.lang, level: b.level, model: b.model, log: (b.log || []).slice(-30) };
       fs.appendFileSync(path.join(DATA, 'bugs.jsonl'), JSON.stringify(rec) + '\n');
-      const admin = 'pavel', lines = rec.log.slice(-8).map(x => `${String(x.t).slice(11, 19)} ${x.k} ${x.h || ''}: ${x.m}`).join('\n');
-      await say(admin, `🐞 <b>Баг от ${esc(USERS[id].name)}</b>\n${esc(rec.text || '(без описания)')}\n\n<i>${esc(rec.hash || '')} · ${esc(rec.lang || '')} ${esc(rec.level || '')} · v${esc(rec.ver || '')} · ${esc(rec.model || '')}</i>\n<pre>${esc(lines || 'ошибок в журнале нет').slice(0, 3000)}</pre>`);
+      // режем сырой текст до экранирования: Telegram принимает максимум 4096 символов, и разрезанный &amp; ломает HTML
+      const admin = 'pavel', lines = rec.log.slice(-8).map(x => `${String(x.t).slice(11, 19)} ${x.k} ${x.h || ''}: ${String(x.m).slice(0, 220)}`).join('\n');
+      const meta = `<i>${esc(String(rec.hash || '').slice(0, 60))} · ${esc(String(rec.lang || '').slice(0, 5))} ${esc(String(rec.level || '').slice(0, 5))} · v${esc(String(rec.ver || '').slice(0, 20))} · ${esc(String(rec.model || '').slice(0, 40))}</i>`;
+      await say(admin, `🐞 <b>Баг от ${esc(USERS[id].name)}</b>\n${esc(rec.text.slice(0, 900) || '(без описания)')}\n\n${meta}\n<pre>${esc((lines || 'ошибок в журнале нет').slice(0, 1600))}</pre>`);
       return send(res, 200, { ok: true }, origin);
     }
     if (p === '/api/settings' && req.method === 'POST') {
       const b = await readBody(req, 10000);
-      if (typeof b.remindAt === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(b.remindAt)) U.remindAt = b.remindAt;
+      if (typeof b.remindAt === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(b.remindAt) && b.remindAt < '23:30') U.remindAt = b.remindAt;
       if (typeof b.muted === 'boolean') U.muted = b.muted;
       saveState(); return send(res, 200, { ok: true, remindAt: U.remindAt, muted: U.muted }, origin);
     }
@@ -297,7 +299,9 @@ async function reminderTick() {
       }
     }
     // 2) Серия под угрозой
-    if (U.remind2 && hm >= '21:30' && hm < '23:30' && U.sent.remind2 !== date && U.sent.remind === date) {
+    // не раньше 21:30 и не раньше чем через 1,5 часа после основного напоминания
+    const r2 = (() => { const [h, m] = U.remindAt.split(':').map(Number), t = h * 60 + m + 90; return t >= 24 * 60 ? '99:99' : `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; })();
+    if (U.remind2 && hm >= '21:30' && hm >= r2 && hm < '23:30' && U.sent.remind2 !== date && U.sent.remind === date) {
       U.sent.remind2 = date; saveState();
       const st = streakOf(id);
       if (!studiedToday(id) && st > 0) {
@@ -346,7 +350,7 @@ async function handle(msg) {
   if (/^\/off/.test(text)) { U.muted = true; saveState(); return say(id, 'Хорошо, пауза. Включить снова: /on'); }
   if (/^\/on/.test(text)) { U.muted = false; saveState(); return say(id, `Напоминания включены, время ${U.remindAt}.`); }
   const t = text.match(/^\/time\s+([01]?\d|2[0-3])[:.]([0-5]\d)$/);
-  if (t) { U.remindAt = `${t[1].padStart(2, '0')}:${t[2]}`; saveState(); return say(id, `Готово, буду писать в ${U.remindAt} ⏰`); }
+  if (t) { const v = `${t[1].padStart(2, '0')}:${t[2]}`; if (v >= '23:30') return say(id, 'Позже 23:29 напоминать не получится, выбери время пораньше 🙂'); U.remindAt = v; saveState(); return say(id, `Готово, буду писать в ${U.remindAt} ⏰`); }
   if (/^\/time/.test(text)) return say(id, 'Напиши так: /time 20:30');
   return say(id, sweet(id) ? 'Я пока умею только напоминать 🐰 Команды: /stats, /pair, /time 20:00, /off, /on, /phrase' : 'Команды: /stats, /pair, /time 20:00, /off, /on, /phrase', openBtn());
 }

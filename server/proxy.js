@@ -5,7 +5,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 const API = process.env.GEMINI_API_BASE || 'https://generativelanguage.googleapis.com/v1beta';
-const MAX_TTS_FILES = 20000;
+const MAX_TTS_BYTES = +(process.env.TTS_CACHE_MB || 300) * 1024 * 1024;
 
 export function createProxy({ dataDir, key }) {
   const dir = path.join(dataDir, 'tts'); fs.mkdirSync(dir, { recursive: true });
@@ -20,13 +20,14 @@ export function createProxy({ dataDir, key }) {
     models = { status: 200, text }; modelsAt = Date.now(); return models;
   }
 
-  function trim() { // не даём кэшу озвучки расти бесконечно
+  function trim() { // кэш озвучки не больше TTS_CACHE_MB (по умолчанию 300 МБ): удаляем то, что давно не звучало
     try {
-      const files = fs.readdirSync(dir); if (files.length <= MAX_TTS_FILES) return;
-      files.map(f => ({ f, t: fs.statSync(path.join(dir, f)).atimeMs })).sort((a, b) => a.t - b.t)
-        .slice(0, files.length - MAX_TTS_FILES + 500).forEach(x => fs.rmSync(path.join(dir, x.f), { force: true }));
+      const files = fs.readdirSync(dir).map(f => { const st = fs.statSync(path.join(dir, f)); return { f, t: st.mtimeMs, b: st.size }; });
+      let total = files.reduce((a, x) => a + x.b, 0); if (total <= MAX_TTS_BYTES) return;
+      for (const x of files.sort((a, b) => a.t - b.t)) { if (total <= MAX_TTS_BYTES * 0.9) break; fs.rmSync(path.join(dir, x.f), { force: true }); total -= x.b; }
     } catch { }
   }
+  trim();
 
   async function generate(model, method, raw) {
     if (!/^[a-z0-9][a-z0-9.\-]{2,80}$/.test(model) || !['generateContent', 'countTokens'].includes(method)) return { status: 400, text: '{"error":{"message":"bad model"}}' };
@@ -38,7 +39,13 @@ export function createProxy({ dataDir, key }) {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: raw, signal: AbortSignal.timeout(115000),
     });
     const text = await r.text();
-    if (r.ok) { if (audio) { stats.tts++; fs.writeFileSync(f, text); if (stats.tts % 200 === 0) trim(); } else stats.ai++; }
+    if (r.ok) {
+      if (audio) { // кэшируем только настоящий звук: пустой ответ навсегда «заглушил» бы фразу
+        stats.tts++;
+        let ok = false; try { ok = (JSON.parse(text).candidates?.[0]?.content?.parts || []).some(x => x.inlineData?.data); } catch { }
+        if (ok) { fs.writeFileSync(f, text); if (stats.tts % 50 === 0) trim(); }
+      } else stats.ai++;
+    }
     else { stats.errors++; if (r.status === 429) stats.quota++; }
     return { status: r.status, text };
   }

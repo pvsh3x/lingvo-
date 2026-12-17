@@ -57,6 +57,7 @@ function takePartner(o, pair) {
   DB.partners[o.name] = { n: o.name, a: o.avatar, st: o.streak, t: o.at, w, today: o.todayXP, srv: true };
   DB.syncInfo = Object.assign(DB.syncInfo || {}, { pair: pair || 0, partner: o.name });
 }
+let restoreAsking = false;
 async function syncNow(full = true) {
   if (!syncOn() || syncBusy) return; syncBusy = true; clearTimeout(syncTimer);
   try {
@@ -64,11 +65,15 @@ async function syncNow(full = true) {
     const j = await syncApi('/api/sync' + (DB.syncInfo?.force ? '?force=1' : ''), { method: 'PUT', body: JSON.stringify(body) });
     takePartner(j.partner, j.pairStreak);
     DB.syncInfo = Object.assign(DB.syncInfo || {}, { at: Date.now(), err: '', ai: !!j.ai, srvLessons: j.lessons !== false });
-    if (j.backupXp && !DB.syncInfo.askedRestore) {
-      DB.syncInfo.askedRestore = true;
+    if (DB.syncInfo.force) delete DB.syncInfo.force; // «не возвращать» действует один раз, дальше сервер снова бережёт копию
+    if (j.backupXp && !DB.syncInfo.askedRestore && !restoreAsking) {
+      restoreAsking = true;
       setTimeout(async () => {
-        if (!confirm(`На сервере есть твой прежний прогресс (${j.backupXp} очков). Вернуть его на этот телефон?`)) { DB.syncInfo.force = true; save(); return; }
-        try { const b = await syncApi('/api/backup'); Object.assign(me(), b.profile, { id: me().id }); save(); toast('Прогресс вернулся 🎉'); route(); } catch (e) { toast('Не получилось: ' + e.message); }
+        try {
+          if (!confirm(`На сервере есть твой прежний прогресс (${j.backupXp} очков). Вернуть его на этот телефон?`)) { DB.syncInfo.askedRestore = true; DB.syncInfo.force = true; save(); syncNow(); return; }
+          const b = await syncApi('/api/backup'); Object.assign(me(), b.profile, { id: me().id }); DB.syncInfo.askedRestore = true; save(); toast('Прогресс вернулся 🎉'); route();
+        } catch (e) { toast('Не получилось вернуть прогресс, спрошу ещё раз позже: ' + e.message); }
+        finally { restoreAsking = false; }
       }, 300);
     }
   } catch (e) { DB.syncInfo = Object.assign(DB.syncInfo || {}, { err: e.name === 'TimeoutError' || e instanceof TypeError ? 'Нет связи с сервером. Включён ли VPN?' : e.message, errAt: Date.now() }); }
@@ -908,6 +913,7 @@ function prefStore() { try { return JSON.parse(localStorage.getItem(PREF_KEY) ||
 function prefetchLesson(idx) {
   if (!aiReady() || idx >= units().length * NODES.length) return;
   const n = nodeInfo(idx); if (n.kind === 'talk' || (n.kind === 'practice' && practiceReady())) return prefetchLesson(idx + 1);
+  if (n.kind === 'practice') Object.assign(n, { kind: 'lesson', part: 5 }); // так же, как в loadLesson и на сервере: один ключ урока
   const k = prefKey(idx); if (prefStore()[k] || pending[k]) return;
   pending[k] = fetchLesson(n).then(ls => { const st = prefStore(); st[k] = ls; lsSet(PREF_KEY, JSON.stringify(st)); return ls; }).finally(() => setTimeout(() => delete pending[k], 0));
   pending[k].catch(() => { });
@@ -1347,7 +1353,7 @@ function extPrefetch(ls) {
   const id = ls.title_ru + '|' + (ls.text || '').slice(0, 40);
   if (extJob && extJob.id === id) return extJob.p;
   const p = ai(teacher(), extPrompt(ls), { temperature: 0.8, timeout: 90000, fast: true })
-    .then(r => (r.exercises || []).filter(e => !lessonHasRussianInTarget({ exercises: [e] })));
+    .then(r => { const ex = (r.exercises || []).filter(e => !lessonHasRussianInTarget({ exercises: [e] })); if (!ex.length) throw new Error('Задания не получились, попробуй ещё раз'); return ex; });
   extJob = { id, p }; p.catch(() => { extJob = null; });
   return p;
 }
@@ -2026,7 +2032,7 @@ A.diag = async () => {
 A.setupLink = async () => {
   const st = DB.settings, pr = PRESETS[+$('#setupWho').value];
   if (!aiReady()) return toast('Сначала подключи ИИ у себя');
-  const cfg = { v: 1, provider: st.provider, key: (pr.name !== me().name && st.setupKey) || st.key, baseUrl: st.baseUrl, oaKey: st.oaKey, oaModel: st.oaModel, models: st.models, model: st.model, theme: st.theme, sync: syncCfg().url && syncCfg().partnerToken && pr.name !== me().name ? { url: syncCfg().url, token: syncCfg().partnerToken } : undefined, profile: { name: pr.name, avatar: pr.avatar, style: pr.style || 'classic', levels: pr.levels } };
+  const cfg = { v: 1, provider: st.provider, key: (pr.name !== me().name && st.setupKey) || (srvAI() ? '' : st.key), ai: srvAI(), baseUrl: st.baseUrl, oaKey: st.oaKey, oaModel: st.oaModel, models: st.models, model: st.model, theme: st.theme, sync: syncCfg().url && syncCfg().partnerToken && pr.name !== me().name ? { url: syncCfg().url, token: syncCfg().partnerToken } : undefined, profile: { name: pr.name, avatar: pr.avatar, style: pr.style || 'classic', levels: pr.levels } };
   const url = location.origin + location.pathname + '#setup=' + btoa(unescape(encodeURIComponent(JSON.stringify(cfg))));
   const text = `Привет! Это наше приложение для английского и испанского 💕 Открой ссылку в браузере (Chrome или Safari) и добавь приложение на главный экран:\n${url}`;
   if (navigator.share) { try { await navigator.share({ text }); return; } catch { } }
@@ -2037,7 +2043,7 @@ function applySetupFromHash() {
   try {
     const cfg = JSON.parse(decodeURIComponent(escape(atob(m[1]))));
     Object.assign(DB.settings, { provider: cfg.provider || 'gemini', key: cfg.key || '', baseUrl: cfg.baseUrl || DB.settings.baseUrl, oaKey: cfg.oaKey || '', oaModel: cfg.oaModel || '', models: cfg.models || [], model: cfg.model || '', theme: cfg.theme || 'auto', admin: false });
-    if (cfg.sync?.url && cfg.sync?.token) DB.settings.sync = { url: cfg.sync.url, token: cfg.sync.token };
+    if (cfg.sync?.url && cfg.sync?.token) { DB.settings.sync = { url: cfg.sync.url, token: cfg.sync.token }; if (cfg.ai) DB.syncInfo = Object.assign(DB.syncInfo || {}, { ai: true }); }
     const pr = cfg.profile;
     let p = DB.profiles.find(x => x.name === pr.name);
     if (!p) { p = { id: uid(), name: pr.name, avatar: pr.avatar, style: pr.style, lang: 'en', goal: 50, interests: '', langs: { en: newLangState(pr.levels.en), es: newLangState(pr.levels.es) } }; DB.profiles.push(p); }
