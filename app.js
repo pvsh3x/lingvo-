@@ -1248,12 +1248,30 @@ async function wbLoad(lvl, ti, more) {
     const r = await ai(teacher(), `Create a vocabulary pack for a Russian-speaking learner of ${target}. Level ${lvl}. Topic: ${t[2]}.
 Give exactly ${WB_SIZE} words or short fixed expressions that natives really use today in this topic, right for level ${lvl} (high-frequency for the level; no rare bookish words, no outdated textbook phrases).${have.length ? ` Do NOT repeat any of: ${have.map(x => x.w).join(', ')}.` : ''}
 ${me().lang === 'es' ? 'For nouns include the article (el/la). Use Spain usage, add a Latin American variant in note_ru when it differs.' : 'For phrasal verbs and collocations give the whole expression.'}
-For each word give 3 short, natural example sentences exactly as a native would say or text them in real life (different situations), each with a Russian translation.
+For each word give ONE short, natural example sentence exactly as a native would say or text it in real life, with a Russian translation. Keep everything short.
 JSON: {"words":[{"w":"","tr":"Russian translation, 1-3 variants","pos":"сущ. / глаг. / прил. / нареч. / фраза","note_ru":"short tip about usage, register or pronunciation, or empty","ex":[{"t":"","ru":""}]}]}`, { fast: true, timeout: 50000, temperature: 0.7 });
     const seen = new Set(have.map(x => norm(x.w)));
     const add = (r.words || []).filter(x => x && x.w && !seen.has(norm(x.w)) && seen.add(norm(x.w)));
-    const all = have.concat(add); await wbSet(k, all); return all;
+    const all = have.concat(add); await wbSet(k, all);
+    setTimeout(() => wbEnrich(lvl, ti), 300); // ещё 2 примера на слово догружаем в фоне
+    return all;
   })().finally(() => delete wbJobs[k]);
+}
+const wbEnrichJobs = {};
+async function wbEnrich(lvl, ti) {
+  const k = wbKey(lvl, ti); if (wbEnrichJobs[k]) return;
+  const list = (await wbGet(k)) || [], need = list.filter(w => (w.ex || []).length < 3).slice(0, WB_SIZE);
+  if (!need.length) return;
+  wbEnrichJobs[k] = true;
+  try {
+    const r = await ai(teacher(), `For each ${langInfo().target} word or expression below, give 2 MORE short natural example sentences, as natives really say or text them, in different situations from the given one, each with a Russian translation.
+${need.map(w => `- ${w.w} (already: ${(w.ex || [])[0]?.t || ''})`).join('\n')}
+JSON: {"items":[{"w":"the word exactly as given","ex":[{"t":"","ru":""},{"t":"","ru":""}]}]}`, { fast: true, timeout: 60000, temperature: 0.7 });
+    const fresh = (await wbGet(k)) || list, by = new Map((r.items || []).map(x => [norm(x.w), x.ex || []]));
+    fresh.forEach(w => { const ex = by.get(norm(w.w)); if (ex && (w.ex || []).length < 3) w.ex = (w.ex || []).concat(ex.filter(e => e && e.t)).slice(0, 3); });
+    await wbSet(k, fresh);
+    if (location.hash === `#words/${lvl}/${ti}`) { const y = scrollY; await renderWordTopic(lvl, ti); scrollTo(0, y); }
+  } catch { } finally { delete wbEnrichJobs[k]; }
 }
 const wbCard = w => L().cards.find(c => norm(c.front) === norm(w.w));
 const wbLearned = c => c && c.type === 'word' && c.interval >= 4;
@@ -1289,6 +1307,8 @@ async function renderWordTopic(lvl, ti) {
   const say = []; const sp = x => { say.push(x); return `A.sayById(${say.length - 1})`; };
   const st = wbStats(list), notIn = list.filter(w => !wbCard(w)).length;
   window.__wb = { lvl, ti, list };
+  if (list.some(w => (w.ex || []).length < 3)) setTimeout(() => wbEnrich(lvl, ti), 500);
+  const nt = WORD_TOPICS[wbBand(lvl)][ti + 1]; if (nt) setTimeout(async () => { if (!((await wbGet(wbKey(lvl, ti + 1))) || []).length) wbLoad(lvl, ti + 1).catch(() => { }); }, 4000);
   const html = `
     <div class="row"><a href="#words" class="icon-btn">←</a><span class="pill ${me().lang}">${t[0]} ${lvl}</span></div>
     <h1>${esc(t[1])}</h1>
