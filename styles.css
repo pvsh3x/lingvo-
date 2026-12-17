@@ -312,3 +312,7 @@ button,a,.opt,.tile{touch-action:manipulation}
 .dd-extra{color:var(--muted)}
 .dd-acc{text-decoration:underline wavy var(--warn);text-underline-offset:4px}
 input[type=date]{color:var(--ink);min-height:50px;-webkit-appearance:none;appearance:none}
+/* «Найди ошибку» */
+#bank .tile.sel{border-color:var(--lang);color:var(--lang);box-shadow:0 4px 0 var(--lang)}
+#bank .tile.right{border-color:var(--good);color:var(--good-d,var(--good));background:color-mix(in srgb,var(--good) 12%,var(--card))}
+#bank .tile.wrong{border-color:var(--bad);color:var(--bad);background:color-mix(in srgb,var(--bad) 10%,var(--card));text-decoration:line-through}
