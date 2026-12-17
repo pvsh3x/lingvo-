@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import * as webpush from 'web-push';
 import { phraseOfDay } from './phrases.js';
 import { createLessons } from './lessons.js';
+import { createProxy } from './proxy.js';
 
 const ENV = process.env;
 const PORT = +(ENV.PORT || 8080);
@@ -36,6 +37,7 @@ const STATE_FILE = path.join(DATA, 'state.json');
 let S = { users: {}, tgOffset: 0 };
 try { S = Object.assign(S, JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'))); } catch { }
 for (const id of Object.keys(USERS)) S.users[id] = Object.assign({ remindAt: '19:00', remind2: true, muted: false, sent: {} }, S.users[id] || {});
+const PROXY = createProxy({ dataDir: DATA, key: ENV.GEMINI_KEY || '' });
 const LESSONS = createLessons({ dataDir: DATA, key: ENV.GEMINI_KEY || '', models: ENV.GEMINI_MODELS });
 
 /* ---------- Веб-пуш (iPhone и др.): ключи VAPID создаются сами при первом запуске ---------- */
@@ -135,7 +137,7 @@ const server = http.createServer(async (req, res) => {
     } : {});
     return res.end();
   }
-  if (p === '/health') return send(res, 200, { ok: true, time: parts(), lessons: LESSONS.enabled ? LESSONS.stats : 'off' }, origin);
+  if (p === '/health') return send(res, 200, { ok: true, time: parts(), lessons: LESSONS.enabled ? LESSONS.stats : 'off', ai: PROXY.enabled ? PROXY.stats : 'off' }, origin);
   const id = auth(req);
   if (!id) return send(res, 401, { error: 'unauthorized' }, origin);
   const U = S.users[id];
@@ -144,7 +146,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, {
         user: id, name: USERS[id].name, partner: publicSummary(USERS[id].partner), pairStreak: pairStreak(),
         bot: bot.username ? { username: bot.username, link: `https://t.me/${bot.username}?start=${linkCode(id)}`, linked: !!U.chatId } : null,
-        remindAt: U.remindAt, muted: U.muted, lessons: LESSONS.enabled, backupAt: U.profileAt || null, pushKey: VAPID.publicKey, pushCount: (U.push || []).length,
+        remindAt: U.remindAt, muted: U.muted, lessons: LESSONS.enabled, ai: PROXY.enabled, backupAt: U.profileAt || null, pushKey: VAPID.publicKey, pushCount: (U.push || []).length,
       }, origin);
     }
     if (p === '/api/sync' && req.method === 'PUT') {
@@ -162,7 +164,7 @@ const server = http.createServer(async (req, res) => {
       }
       saveState();
       if (!was && studiedToday(id)) onStudied(id).catch(e => console.error('notify', e.message));
-      return send(res, 200, { ok: true, partner: publicSummary(USERS[id].partner), pairStreak: pairStreak(), backupXp }, origin);
+      return send(res, 200, { ok: true, partner: publicSummary(USERS[id].partner), pairStreak: pairStreak(), backupXp, ai: PROXY.enabled, lessons: LESSONS.enabled }, origin);
     }
     if (p === '/api/backup' && req.method === 'GET') {
       const f = path.join(DATA, 'profiles', id + '.json');
@@ -178,6 +180,19 @@ const server = http.createServer(async (req, res) => {
         if (b.test) push(id, sweet(id) ? 'Ура, пуш-уведомления работают! 💕' : 'Пуш-уведомления работают ✅').catch(() => { });
       }
       saveState(); return send(res, 200, { ok: true, pushCount: U.push.length }, origin);
+    }
+    if (p.startsWith('/api/gemini/')) { // прокси к Gemini с ключом сервера; ответ Google отдаём как есть
+      if (!PROXY.enabled) return send(res, 503, { error: 'ai off' }, origin);
+      const sendRaw = (code, text) => { res.writeHead(code, Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, origin ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {})); res.end(text); };
+      try {
+        if (p === '/api/gemini/models' && req.method === 'GET') { const r = await PROXY.listModels(); return sendRaw(r.status, r.text); }
+        const m = p.match(/^\/api\/gemini\/models\/([^/:]+):(\w+)$/);
+        if (m && req.method === 'POST') {
+          const raw = await new Promise((ok, fail) => { let size = 0; const ch = []; req.on('data', c => { size += c.length; if (size > 6e6) { fail(new Error('too big')); req.destroy(); } else ch.push(c); }); req.on('end', () => ok(Buffer.concat(ch).toString('utf8'))); req.on('error', fail); });
+          const r = await PROXY.generate(m[1], m[2], raw); return sendRaw(r.status, r.text);
+        }
+        return send(res, 404, { error: 'not found' }, origin);
+      } catch (e) { return send(res, 502, { error: String(e.message || e).slice(0, 200) }, origin); }
     }
     if (p === '/api/lesson' && req.method === 'POST') {
       if (!LESSONS.enabled) return send(res, 503, { error: 'lessons off' }, origin);

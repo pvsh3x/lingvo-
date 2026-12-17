@@ -63,7 +63,7 @@ async function syncNow(full = true) {
     const p = me(), body = { summary: syncSummary(p) }; if (full) body.profile = p;
     const j = await syncApi('/api/sync' + (DB.syncInfo?.force ? '?force=1' : ''), { method: 'PUT', body: JSON.stringify(body) });
     takePartner(j.partner, j.pairStreak);
-    DB.syncInfo = Object.assign(DB.syncInfo || {}, { at: Date.now(), err: '' });
+    DB.syncInfo = Object.assign(DB.syncInfo || {}, { at: Date.now(), err: '', ai: !!j.ai, srvLessons: j.lessons !== false });
     if (j.backupXp && !DB.syncInfo.askedRestore) {
       DB.syncInfo.askedRestore = true;
       setTimeout(async () => {
@@ -237,10 +237,12 @@ const AI_VOICES = [
   ['Sadachbia', 'm', 'живой'], ['Fenrir', 'm', 'эмоциональный'], ['Orus', 'm', 'твёрдый'], ['Schedar', 'm', 'ровный'], ['Enceladus', 'm', 'с придыханием'], ['Algenib', 'm', 'с хрипотцой'], ['Alnilam', 'm', 'решительный'], ['Rasalgethi', 'm', 'серьёзный'], ['Sadaltager', 'm', 'как лектор']];
 const TTS_ACCENTS = { en: [['en-US', '🇺🇸 Американский'], ['en-GB', '🇬🇧 Британский']], es: [['es-ES', '🇪🇸 Испания'], ['es-MX', '🇲🇽 Мексика']] };
 function ttsCfg(lang) { return Object.assign({ voice: lang === 'es' ? 'Leda' : 'Aoede', accent: LANGS[lang].tts }, ((DB.settings.tts || {})[lang]) || {}); }
-function ttsOn() { const s = DB.settings; return s.provider === 'gemini' && !!s.key && (s.tts || {}).mode !== 'system'; }
+function ttsOn() { const s = DB.settings; return s.provider === 'gemini' && (!!s.key || srvAI()) && (s.tts || {}).mode !== 'system'; }
 const ttsMem = new Map(), ttsPending = new Map(); let ttsWarned = 0, speakSeq = 0;
 // лимит закончился — помним это и после перезапуска приложения, чтобы не ждать отказа Google на каждое нажатие
 let ttsBlockedUntil = +localStorage.getItem('lingvo-tts-block') || 0;
+let srvTtsBlocked = 0;
+const ttsAvail = () => (srvAI() && Date.now() >= srvTtsBlocked) || (!!DB.settings.key && Date.now() >= ttsBlockedUntil);
 function ttsBlock(ms) { ttsBlockedUntil = Date.now() + ms; try { localStorage.setItem('lingvo-tts-block', ttsBlockedUntil); } catch { } }
 const TTS_WAIT = 2500; // дольше не ждём живой голос: говорит голос iPhone, а живой докачивается на следующий раз
 const player = new Audio(); player.preload = 'auto';
@@ -255,10 +257,10 @@ function pcmToWav(bytes, rate) {
   h.setUint32(24, rate, true); h.setUint32(28, rate * 2, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); w(36, 'data'); h.setUint32(40, bytes.length, true);
   return new Blob([h.buffer, bytes], { type: 'audio/wav' });
 }
-async function ttsModels() {
+async function ttsModels(g) {
   const s = DB.settings;
   if (s.ttsModels && s.ttsModels.length && s.ttsModelsAt > Date.now() - 7 * 864e5) return s.ttsModels;
-  const r = await tfetch(`${GEMINI}/models?pageSize=200`, { headers: keyHeaders(s.key) }, 15000);
+  const r = await tfetch(`${g.base}/models?pageSize=200`, { headers: g.hd }, 15000);
   if (!r.ok) throw new Error(await errText(r));
   const names = ((await r.json()).models || []).map(m => m.name.replace('models/', '')).filter(n => /tts/.test(n));
   const sc = n => parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]) * 10 + (/flash/.test(n) ? 50 : 0) - (/lite/.test(n) ? 20 : 0) - (/pro/.test(n) ? 40 : 0) - (/preview/.test(n) ? 3 : 0);
@@ -274,7 +276,7 @@ function ttsAudio(text, lang, cfg) { // один запрос на фразу, �
 }
 // заранее готовим живой голос для фраз, которые почти наверняка прозвучат на этом экране
 function ttsWarm(list, lang) {
-  if (!ttsOn() || Date.now() < ttsBlockedUntil) return;
+  if (!ttsOn() || !ttsAvail()) return;
   const L = lang || me().lang;
   [...new Set(list.filter(t => typeof t === 'string' && t.trim() && t.length < 400))].slice(0, 3)
     .reduce((p, t) => p.then(() => ttsAudio(t, L).catch(() => { })), Promise.resolve());
@@ -282,14 +284,19 @@ function ttsWarm(list, lang) {
 async function ttsLoad(text, c, id) {
   const url = 'https://tts.lingvo.local/' + strHash(id);
   let cache; try { cache = await caches.open('lingvo-tts'); const hit = await cache.match(url); if (hit) { const b = await hit.blob(); ttsMem.set(id, b); return b; } } catch { }
+  // сначала сервер (общий кэш для обоих, его лимит), потом свой ключ
+  if (srvAI() && Date.now() >= srvTtsBlocked) { try { return await ttsFrom(gem(), text, c, id, url, cache); } catch (e) { logErr('srvtts', e.message); if (/QUOTA|NETWORK|TIMEOUT/.test(e.message)) srvTtsBlocked = Date.now() + 10 * 60e3; if (!DB.settings.key) throw e; } }
   if (Date.now() < ttsBlockedUntil) throw new Error('QUOTA');
+  return ttsFrom(gem(true), text, c, id, url, cache);
+}
+async function ttsFrom(g, text, c, id, url, cache) {
   let last;
-  const models = await ttsModels(), good = DB.settings.ttsGood;
+  const models = await ttsModels(g), good = DB.settings.ttsGood;
   for (const m of good && models.includes(good) ? [good, ...models.filter(x => x !== good)] : models) {
     for (const withLang of [true, false]) {
       const speechConfig = { voiceConfig: { prebuiltVoiceConfig: { voiceName: c.voice } } };
       if (withLang) speechConfig.languageCode = c.accent;
-      const r = await tfetch(`${GEMINI}/models/${m}:generateContent`, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, keyHeaders(DB.settings.key)),
+      const r = await tfetch(`${g.base}/models/${m}:generateContent`, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, g.hd),
         body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig } }) }, 15000);
       if (r.ok) {
         if (DB.settings.ttsGood !== m) { DB.settings.ttsGood = m; save(); }
@@ -309,7 +316,7 @@ async function ttsLoad(text, c, id) {
       break; // 429/404/прочее — следующая модель
     }
   }
-  if (/QUOTA/.test(last && last.message)) ttsBlock(/day|daily|PerDay/i.test(last.message) ? 3 * 3600e3 : 10 * 60e3);
+  if (/QUOTA/.test(last && last.message) && !g.srv) ttsBlock(/day|daily|PerDay/i.test(last.message) ? 3 * 3600e3 : 10 * 60e3);
   throw last || new Error('NO_TTS');
 }
 async function playBlob(blob, rate) {
@@ -330,7 +337,7 @@ function speak(text, lang, forceVoice, rate, quick) {
   rate = rate || DB.settings.rate || 0.95;
   if (!text) return;
   const L = lang || me().lang;
-  if (!forceVoice && !quick && ttsOn() && Date.now() >= ttsBlockedUntil) {
+  if (!forceVoice && !quick && ttsOn() && ttsAvail()) {
     stopSpeech(); const seq = ++speakSeq, id = `${ttsCfg(L).voice}|${ttsCfg(L).accent}|${text}`;
     if (!ttsMem.has(id)) setTimeout(() => { if (seq === speakSeq && !ttsMem.has(id)) { speakSeq++; sysSpeak(text, L, null, rate); } }, TTS_WAIT);
     ttsAudio(String(text), L).then(b => seq === speakSeq && playBlob(b, rate / 0.95)).catch(e => {
@@ -435,7 +442,14 @@ function listen() {
 
 /* ---------- ИИ ---------- */
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta';
-function aiReady() { const s = DB.settings; return s.provider === 'gemini' ? !!s.key : !!(s.oaKey && s.oaModel); }
+// ИИ через сервер на хабе (ключ только там). Если сервер недоступен или упёрся в лимит — телефон идёт в Google сам, со своим ключом
+const srvAI = () => DB.settings.provider === 'gemini' && syncOn() && !!DB.syncInfo?.ai && !(DB.syncInfo?.noAiUntil > Date.now());
+function gem(direct) {
+  if (!direct && srvAI()) { const c = syncCfg(); return { base: c.url.replace(/\/+$/, '') + '/api/gemini', hd: { Authorization: 'Bearer ' + c.token }, srv: true }; }
+  return { base: GEMINI, hd: keyHeaders(DB.settings.key), srv: false };
+}
+function srvAIPause(ms) { DB.syncInfo = Object.assign(DB.syncInfo || {}, { noAiUntil: Date.now() + ms }); }
+function aiReady() { const s = DB.settings; return s.provider === 'gemini' ? !!s.key || srvAI() : !!(s.oaKey && s.oaModel); }
 
 /* fetch с таймаутом: если Google молчит, показываем понятную ошибку вместо вечного ожидания */
 async function tfetch(url, opts = {}, ms = 45000) {
@@ -447,7 +461,8 @@ async function tfetch(url, opts = {}, ms = 45000) {
 const keyHeaders = key => ({ 'x-goog-api-key': key });
 async function geminiModels(key) {
   aiStatus('Ищу доступные модели…');
-  const r = await tfetch(`${GEMINI}/models?pageSize=200`, { headers: keyHeaders(key) }, 20000);
+  const g = key ? { base: GEMINI, hd: keyHeaders(key) } : gem();
+  const r = await tfetch(`${g.base}/models?pageSize=200`, { headers: g.hd }, 20000);
   if (!r.ok) throw new Error(await errText(r));
   const j = await r.json();
   const names = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace('models/', ''));
@@ -480,6 +495,18 @@ function parseJSON(text) {
 /* messages: [{role:'user'|'model', text}] */
 async function ai(system, messages, opts = {}) {
   if (typeof messages === 'string') messages = [{ role: 'user', text: messages }];
+  if (!opts.direct && srvAI()) {
+    try { return await aiCall(system, messages, Object.assign({}, opts, { _g: gem() })); }
+    catch (e) {
+      logErr('srvai', e.message);
+      if (!DB.settings.key) throw e; // своего ключа нет — запасного пути тоже нет
+      if (/лимит|Лимит|NETWORK|TIMEOUT|связаться|долго/.test(e.message)) srvAIPause(/лимит|Лимит/.test(e.message) ? 30 * 60e3 : 5 * 60e3);
+      return aiCall(system, messages, Object.assign({}, opts, { _g: gem(true) }));
+    }
+  }
+  return aiCall(system, messages, Object.assign({}, opts, { _g: gem(true) }));
+}
+async function aiCall(system, messages, opts) {
   const s = DB.settings;
   if (!aiReady()) { location.hash = '#settings'; throw new Error('Сначала добавь ключ ИИ в настройках'); }
   const temperature = opts.temperature ?? 0.8;
@@ -499,7 +526,7 @@ async function ai(system, messages, opts = {}) {
         contents: messages.map(m => ({ role: m.role === 'model' ? 'model' : 'user', parts: m.audio ? [{ inlineData: { mimeType: 'audio/wav', data: m.audio } }, { text: m.text }] : [{ text: m.text }] })),
         generationConfig: cfg,
       });
-      const url = `${GEMINI}/models/${model}:generateContent`, hd = Object.assign({ 'Content-Type': 'application/json' }, keyHeaders(s.key));
+      const url = `${opts._g.base}/models/${model}:generateContent`, hd = Object.assign({ 'Content-Type': 'application/json' }, opts._g.hd);
       let r;
       try {
         r = await tfetch(url, { method: 'POST', headers: hd, body: body(think ? Object.assign({ thinkingConfig: think }, gen) : gen) }, ms);
@@ -527,7 +554,7 @@ async function ai(system, messages, opts = {}) {
     if (/HTTP 50[0-4]|high demand|overloaded/i.test(lastErr || '') && (opts._again || 0) < 2) {
       aiStatus('Серверы Google заняты, пробую ещё раз…');
       await new Promise(z => setTimeout(z, 2000 + 2000 * (opts._again || 0)));
-      return ai(system, messages, Object.assign({}, opts, { _again: (opts._again || 0) + 1 }));
+      return aiCall(system, messages, Object.assign({}, opts, { _again: (opts._again || 0) + 1 }));
     }
     throw new Error(humanError(lastErr));
   }
@@ -1859,7 +1886,7 @@ function renderSettings() {
       <button class="btn ghost block" style="margin-top:12px" onclick="A.say('${p.lang === 'es' ? '¡Hola! ¿Qué tal?' : 'Hello! How are you today?'}')">🔊 Проверить голос</button>
     </div>
     <div class="card"><b>🎙 Голос озвучки</b>
-      ${DB.settings.provider === 'gemini' && DB.settings.key ? `<div class="seg" style="margin-top:10px"><button class="${ttsOn() ? 'on' : ''}" onclick="A.ttsMode('ai')">✨ Живые голоса</button><button class="${ttsOn() ? '' : 'on'}" onclick="A.ttsMode('system')">📱 Голоса iPhone</button></div>` : ''}
+      ${DB.settings.provider === 'gemini' && (DB.settings.key || srvAI()) ? `<div class="seg" style="margin-top:10px"><button class="${ttsOn() ? 'on' : ''}" onclick="A.ttsMode('ai')">✨ Живые голоса</button><button class="${ttsOn() ? '' : 'on'}" onclick="A.ttsMode('system')">📱 Голоса iPhone</button></div>` : ''}
       <p class="small muted">${ttsOn() ? 'Нейросетевые голоса Google звучат как живые люди. Нажми на голос, чтобы послушать и выбрать. Первый раз фраза грузится секунду-две, потом звучит сразу.' : 'Нажми на голос, чтобы послушать и выбрать его.'}</p>
       <div class="seg">${['en', 'es'].map(l => `<button class="${(view.voiceLang || p.lang) === l ? 'on' : ''}" onclick="A.voiceTab('${l}')">${LANGS[l].flag} ${LANGS[l].name}</button>`).join('')}</div>
       ${ttsOn() ? `<div class="seg" style="margin-top:8px">${TTS_ACCENTS[view.voiceLang || p.lang].map(([k, t]) => `<button class="${ttsCfg(view.voiceLang || p.lang).accent === k ? 'on' : ''}" onclick="A.ttsAccent('${k}')">${t}</button>`).join('')}</div>` : ''}
