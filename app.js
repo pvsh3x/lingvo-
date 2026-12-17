@@ -667,7 +667,7 @@ function route() {
   requestAnimationFrame(() => { document.documentElement.style.background = getComputedStyle(document.body).getPropertyValue('--bg'); });
   document.body.classList.toggle('immersive', ['lesson', 'review', 'placement'].includes(h));
   if (!me()) { $('#tabs').style.display = 'none'; return renderWelcome(); }
-  const map = { home: renderHome, cards: renderCards, review: renderReview, chat: renderChatList, talk: renderTalk, lesson: renderLesson, write: renderWrite, progress: renderProgress, settings: renderSettings, placement: renderPlacement, help: renderHelp, theory: renderTheory, words: renderWords, pron: renderPron, exam: renderExam };
+  const map = { home: renderHome, cards: renderCards, review: renderReview, chat: renderChatList, talk: renderTalk, lesson: renderLesson, write: renderWrite, progress: renderProgress, settings: renderSettings, placement: renderPlacement, help: renderHelp, theory: renderTheory, words: renderWords, pron: renderPron, exam: renderExam, story: renderStory };
   tabs({ review: 'cards', talk: 'chat', lesson: 'home', write: 'home', placement: 'home', help: 'settings', theory: 'home', words: 'cards', pron: 'home', exam: 'home' }[h] || h);
   (map[h] || renderHome)();
   window.scrollTo(0, 0);
@@ -760,6 +760,7 @@ function renderHome() {
     <a class="card task ${due ? '' : 'done'}" href="#review"><div class="ico">🔁</div><div class="grow"><b>Повторение слов</b><div class="small muted">${due ? `${due} карточек ждут — самое полезное за 5 минут` : 'Всё повторено ✓'}</div></div></a>
     <a class="card task" href="#write"><div class="ico">✍️</div><div class="grow"><b>Письмо</b><div class="small muted">Напиши текст — разбор как на экзамене</div></div></a>
     <a class="card task" href="#chat"><div class="ico">🎭</div><div class="grow"><b>Ролевые диалоги</b><div class="small muted">Любая ситуация, исправление ошибок</div></div></a>
+    <a class="card task" href="#story"><div class="ico">🎧</div><div class="grow"><b>Аудиоистории</b><div class="small muted">Живые истории на слух, shadowing и вопросы</div></div></a>
     <a class="card task" href="#pron"><div class="ico">🗣</div><div class="grow"><b>Произношение</b><div class="small muted">Правила, живая речь, упражнения вслух</div></div></a>
     <a class="card task" href="#exam"><div class="ico">🎓</div><div class="grow"><b>${me().lang === 'es' ? 'DELE' : 'IELTS'}</b><div class="small muted">Письмо и устная часть в формате экзамена</div></div></a>
     <a class="card task" href="#placement"><div class="ico">🎯</div><div class="grow"><b>Тест уровня</b><div class="small muted">18 вопросов, A1–C2</div></div></a>`;
@@ -1944,6 +1945,71 @@ A.pronTry = async j => {
     el.textContent = `${sc >= 80 ? '✅' : sc >= 50 ? '🟡' : '🔴'} ${sc}% · услышал: «${t}»`; if (sc >= 80) { sfx('ok'); addXP(2); } else sfx('no');
   } catch { el.textContent = 'Микрофон недоступен'; }
 };
+
+/* ---------- Аудиоистории + shadowing ---------- */
+const STORY_KEY = 'lingvo-stories';
+const STORY_TOPICS = [
+  ['☕', 'Утро в кафе', 'a small awkward but funny moment in a coffee shop'],
+  ['✈️', 'Путешествие', 'a trip where something goes wrong and turns out well'],
+  ['💼', 'Работа', 'a day at work: a meeting, a colleague, a small conflict'],
+  ['💞', 'Отношения', 'a couple planning a weekend and disagreeing about it'],
+  ['🏠', 'Соседи', 'neighbours in an apartment building'],
+  ['🛒', 'Покупки', 'shopping, returning something, talking to a shop assistant'],
+  ['🎉', 'Вечеринка', 'a birthday party with friends'],
+  ['🐶', 'Питомец', 'a pet causing chaos at home'],
+  ['🩺', 'У врача', 'a visit to the doctor or pharmacy'],
+  ['📱', 'Соцсети', 'a funny misunderstanding in a group chat'],
+];
+const storyList = () => { try { return JSON.parse(localStorage.getItem(STORY_KEY) || '[]'); } catch { return []; } };
+function storySave(st) { const l = storyList().filter(x => x.id !== st.id); l.unshift(st); lsSet(STORY_KEY, JSON.stringify(l.slice(0, 12))); }
+function renderStory() {
+  const id = location.hash.split('/')[1];
+  if (id) { const st = storyList().find(x => x.id === id); if (st) return drawStory(st); }
+  const lang = me().lang, mine = storyList().filter(x => x.lang === lang);
+  setView(`<div class="row"><a href="#home" class="icon-btn">←</a></div><h1>🎧 Аудиоистории</h1>${langSwitch()}
+    <p class="muted">Короткая история твоего уровня с живыми фразами носителей. Сначала слушай без текста, потом читай, повторяй за диктором (shadowing) и ответь на вопросы.</p>
+    <div class="card"><b>Своя тема</b><input type="text" id="stTopic" placeholder="например: первый день в Барселоне"><button class="btn block" style="margin-top:8px" onclick="A.storyNew(-1)">Создать историю</button></div>
+    <h2>Темы</h2><div class="wb-grid">${STORY_TOPICS.map((t, i) => `<a class="card wb-topic" onclick="A.storyNew(${i})"><div class="ico">${t[0]}</div><b>${esc(t[1])}</b></a>`).join('')}</div>
+    ${mine.length ? `<h2>Мои истории</h2>${mine.map(x => `<a class="card task" href="#story/${x.id}"><div class="ico">${x.done ? '✅' : '🎧'}</div><div class="grow"><b>${esc(x.title)}</b><div class="small muted">${esc(x.title_ru || '')} · ${x.level}</div></div></a>`).join('')}` : ''}`);
+}
+A.storyNew = async i => {
+  const lang = me().lang, s = L(), topic = i < 0 ? ($('#stTopic').value.trim() || pick(STORY_TOPICS)[2]) : STORY_TOPICS[i][2];
+  setView(`<div class="center" style="margin-top:60px">${mascot('talk', 110, 'bounce')}<p class="muted"><b>Пишу историю…</b></p><div class="spinner"></div><p class="small muted">Обычно 10–25 секунд</p></div>`);
+  const len = { A0: '6-7 very short sentences, present tense, very common words', A1: '7-8 short sentences', A2: '8-10 sentences', B1: '10-12 sentences', B2: '12-14 sentences', C1: '12-15 sentences with idioms', C2: '12-15 rich sentences' }[s.level] || '10 sentences';
+  try {
+    const st = await ai(teacher(), `Write a short story in ${langInfo().target} for listening practice. Topic: ${topic}. Learner level ${s.level}: ${len}.
+It must sound like real native speakers today: include a bit of natural dialogue, everyday colloquial phrases, contractions, fillers where natural. No textbook clichés, no "AI-sounding" lines. ${lang === 'es' ? 'Use Spain Spanish by default.' : ''}
+JSON: {"title":"","title_ru":"","sentences":[{"t":"one sentence","ru":"natural Russian translation"}],"vocab":[{"w":"useful word or phrase from the story","ru":"meaning","note_ru":"how natives use it, short"}] (5-8),"questions":[{"q_ru":"question in Russian about the story","options":["a","b","c"],"a":0}] (3, options in Russian)}`, { temperature: 0.9, timeout: 60000 });
+    if (!st?.sentences?.length) throw new Error('Пустой ответ, попробуй ещё раз');
+    Object.assign(st, { id: uid(), lang, level: s.level, at: Date.now() });
+    storySave(st); location.hash = '#story/' + st.id;
+  } catch (e) { setView(errorCard(e, `A.storyNew(${i})`)); }
+};
+function drawStory(st) {
+  const v = view.story && view.story.id === st.id ? view.story : (view.story = { id: st.id, tr: false, text: false, ans: {} });
+  window.__st = st; const lang = st.lang;
+  const full = st.sentences.map(x => x.t).join(' ');
+  setView(`<div class="row"><a href="#story" class="icon-btn">←</a><span class="pill ${lang}">${LANGS[lang].flag} ${st.level}</span></div>
+    <h1>${esc(st.title)}</h1><p class="muted">${esc(st.title_ru || '')}</p>
+    <div class="card center"><p class="small muted">Шаг 1. Послушай историю целиком, лучше без текста. Потом ещё раз с текстом.</p>
+      <div class="big-audio"><button onclick="A.say(${attr(full)})">🔊</button><button class="slow" onclick="A.slow(${attr(full)})">🐢</button></div></div>
+    ${v.text ? `<div class="card"><div class="row"><b class="grow">Шаг 2. Текст и shadowing</b><button class="btn sm ghost" onclick="view.story.tr=!view.story.tr;drawStory(window.__st)">${v.tr ? 'Скрыть перевод' : 'Перевод'}</button></div>
+      <p class="small muted">Нажми 🔊, послушай фразу и сразу повтори её вслух тем же темпом и с той же интонацией${canMic() ? ', потом нажми 🎤 и запиши себя' : ''}.</p>
+      ${st.sentences.map((x, j) => `<div class="list-item"><div class="grow"><span>${esc(x.t)}</span>${v.tr ? `<div class="small muted">${esc(x.ru)}</div>` : ''}<div class="small" id="ss${j}"></div></div><div class="row"><button class="icon-btn" onclick="A.say(${attr(x.t)})">🔊</button>${canMic() ? `<button class="icon-btn" id="ssb${j}" onclick="A.storyShadow(${j})">🎤</button>` : ''}</div></div>`).join('')}</div>
+    <div class="card"><b>📌 Слова и фразы</b>${(st.vocab || []).map((w, j) => `<div class="list-item"><div class="grow"><b>${esc(w.w)}</b> — ${esc(w.ru)}<div class="small muted">${esc(w.note_ru || '')}</div></div><div class="row"><button class="icon-btn" onclick="A.say(${attr(w.w)})">🔊</button><button class="icon-btn" onclick="A.storyCard(${j})">＋</button></div></div>`).join('')}
+      <button class="btn ghost block sm" style="margin-top:8px" onclick="A.storyCard(-1)">Добавить все в карточки</button></div>
+    <div class="card"><b>❓ Шаг 3. Вопросы</b>${(st.questions || []).map((q, j) => `<p style="margin:12px 0 6px">${esc(q.q_ru)}</p><div class="row wrap">${q.options.map((o, k) => { const a = v.ans[j]; const cls = a === undefined ? 'ghost' : k === q.a ? 'good' : a === k ? 'bad' : 'ghost'; return `<button class="btn sm ${cls}" ${a !== undefined ? 'disabled' : ''} onclick="A.storyAns(${j},${k})">${esc(o)}</button>`; }).join('')}</div>`).join('')}
+      ${Object.keys(v.ans).length === (st.questions || []).length && !st.done ? `<button class="btn block" style="margin-top:12px" onclick="A.storyDone()">Готово ✓</button>` : ''}${st.done ? '<p class="center">✅ История пройдена</p>' : ''}</div>`
+    : `<button class="btn block" onclick="view.story.text=true;drawStory(window.__st)">Показать текст →</button>`}`);
+}
+A.storyShadow = async j => {
+  const x = window.__st.sentences[j], el = $('#ss' + j), b = $('#ssb' + j);
+  try { const wav = await recToggle(b, el); if (!wav) return; const r = await pronCheck(x.t, wav); el.innerHTML = pronHtml(r); if ((r.score || 0) >= 80) { sfx('ok'); addXP(2); } else sfx('no'); }
+  catch (e) { rec = null; b.classList.remove('rec'); el.textContent = 'Микрофон недоступен'; }
+};
+A.storyCard = j => { const st = window.__st; let n = 0; (j < 0 ? st.vocab : [st.vocab[j]]).forEach(w => { if (addCard({ front: w.w, back: w.ru, example: (st.sentences.find(x => norm(x.t).includes(norm(w.w))) || {}).t || '' })) n++; }); save(); toast(n ? `Добавлено в карточки: ${n}` : 'Уже в карточках'); };
+A.storyAns = (j, k) => { const q = window.__st.questions[j]; view.story.ans[j] = k; sfx(k === q.a ? 'ok' : 'no'); drawStory(window.__st); };
+A.storyDone = () => { const st = window.__st, ok = (st.questions || []).filter((q, j) => view.story.ans[j] === q.a).length; st.done = true; storySave(st); addXP(10 + ok * 2); questTick('lessons'); confetti(); toast(`История пройдена! Верно ${ok} из ${st.questions.length}`); drawStory(st); };
 
 /* ---------- Экзамены: IELTS и DELE ---------- */
 const EXAMS = {

@@ -299,3 +299,6 @@ button,a,.opt,.tile{touch-action:manipulation}
 .pron-res{margin-top:6px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--lang) 8%,var(--card));text-align:left;font-size:15px;line-height:1.45}
 .pron-res.ok{background:color-mix(in srgb,var(--good,#22c55e) 12%,var(--card))}
 .pron-res.bad{background:color-mix(in srgb,var(--bad,#ef4444) 10%,var(--card))}
+/* ответы в вопросах к истории */
+.btn.good:disabled{background:var(--good);color:#fff;box-shadow:0 4px 0 var(--good-d)}
+.btn.bad:disabled{background:var(--bad);color:#fff;box-shadow:0 4px 0 var(--bad-d)}
