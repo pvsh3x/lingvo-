@@ -70,9 +70,10 @@ function bunnySVG(mood, accent) {
 
 function sweet() { const p = me(); return !!p && p.style === 'sweet'; }
 function mascotName() { return sweet() ? 'Моти' : 'Лео'; }
+const MASCOT_ACC = { s: { en: '#ff8fb8', es: '#c9a0ff', fr: '#9aa5ff', pt: '#7fd3e0', ja: '#ffab85' }, c: { en: '#5b5bf0', es: '#ff6a3d', fr: '#1e88e5', pt: '#13a36b', ja: '#e5395b' } };
 function mascot(mood = 'happy', size = 80, cls = '') {
-  const es = me() && me().lang === 'es';
-  const inner = sweet() ? bunnySVG(mood, es ? '#c9a0ff' : '#ff8fb8') : foxSVG(mood, es ? '#ff6a3d' : '#5b5bf0');
+  const lg = (me() && me().lang) || 'en';
+  const inner = sweet() ? bunnySVG(mood, MASCOT_ACC.s[lg] || MASCOT_ACC.s.en) : foxSVG(mood, MASCOT_ACC.c[lg] || MASCOT_ACC.c.en);
   return `<svg class="mascot ${cls}" width="${size}" height="${size}" viewBox="0 0 100 104" aria-hidden="true">${inner}</svg>`;
 }
 const CHEERS = ['Отлично!', 'Супер!', 'Так держать!', 'Точно!', 'Великолепно!', 'Браво!', 'Идеально!'];
@@ -136,7 +137,7 @@ function route() {
   stopSpeech(); document.getElementById('wpop')?.remove();
   const h = (location.hash || '#home').slice(1).split('/')[0];
   if (h !== 'progress') view.progSynced = false;
-  document.body.classList.toggle('es', !!me() && me().lang === 'es');
+  for (const k of Object.keys(LANGS)) if (k !== 'en') document.body.classList.toggle(k, !!me() && me().lang === k);
   document.body.classList.toggle('sweet', sweet());
   document.body.classList.toggle('talking', h === 'talk');
   requestAnimationFrame(() => { document.documentElement.style.background = getComputedStyle(document.body).getPropertyValue('--bg'); });
@@ -161,9 +162,9 @@ function renderWelcome() {
   setView(`
     <div class="center" style="margin-top:20px">${mascot('talk', 120, 'bounce')}</div>
     <h1 class="center">Привет! Я Лео 👋</h1>
-    <p class="muted center">Помогу вам заговорить по-английски и по-испански. Кто учится на этом телефоне?</p>
+    <p class="muted center">Помогу вам заговорить на новых языках. Кто учится на этом телефоне?</p>
     <div class="profile-pick" style="margin-top:18px">
-      ${PRESETS.map((p, i) => `<button onclick="A.createProfile(${i})"><span class="av">${p.avatar}</span>${esc(p.name)}<div class="small muted">EN ${p.levels.en} · ES ${p.levels.es}</div></button>`).join('')}
+      ${PRESETS.map((p, i) => `<button onclick="A.createProfile(${i})"><span class="av">${p.avatar}</span>${esc(p.name)}<div class="small muted">${Object.entries(p.levels).map(([k, l]) => LANGS[k].short + ' ' + l).join(' · ')}</div></button>`).join('')}
     </div>
     <button class="btn ghost block" style="margin-top:14px" onclick="A.createProfile(-1)">Другой человек</button>
     ${DB.profiles.length ? `<h2>Уже есть профили</h2>${DB.profiles.map(p => `<button class="opt" onclick="A.switchProfile('${p.id}')">${p.avatar} ${esc(p.name)}</button>`).join('')}` : ''}
@@ -175,17 +176,18 @@ A.createProfile = i => {
     const name = prompt('Как тебя зовут?'); if (!name) return;
     preset = { name, avatar: '🙂', levels: { en: 'A1', es: 'A0' } };
   }
-  const p = { id: uid(), name: preset.name, avatar: preset.avatar, style: preset.style || 'classic', lang: 'en', goal: 50, interests: '', langs: { en: newLangState(preset.levels.en), es: newLangState(preset.levels.es) } };
+  const p = newProfile(preset);
   DB.profiles.push(p); DB.current = p.id; save();
   location.hash = aiReady() ? '#home' : '#help'; route();
 };
 A.switchProfile = id => { DB.current = id; save(); location.hash = '#home'; route(); };
-A.setLang = l => { me().lang = l; save(); route(); };
-A.toggleLang = () => A.setLang(me().lang === 'en' ? 'es' : 'en');
+A.setLang = l => { if (!myLangs().includes(l)) return; me().lang = l; save(); route(); };
+A.toggleLang = () => { const ls = myLangs(); A.setLang(ls[(ls.indexOf(me().lang) + 1) % ls.length]); }; // по кругу по своим языкам
 
 function langSwitch() {
   const p = me();
-  return `<div class="seg">${Object.entries(LANGS).map(([k, v]) => `<button class="${p.lang === k ? 'on' : ''}" onclick="A.setLang('${k}')">${v.flag} ${v.name} · ${p.langs[k].level}</button>`).join('')}</div>`;
+  const ls = myLangs(p), short = ls.length > 2; // больше двух языков — компактно: флаг и уровень
+  return `<div class="seg">${ls.map(k => `<button class="${p.lang === k ? 'on' : ''}" onclick="A.setLang('${k}')">${langInfo(k).flag} ${short ? '' : LANGS[k].name + ' · '}${p.langs[k].level}</button>`).join('')}</div>`;
 }
 function ring(pct, size = 26) {
   const r = 10, c = 2 * Math.PI * r;
@@ -214,7 +216,7 @@ function renderHome() {
   html += homeBanners(p);
   us.forEach((u, ui) => {
     const first = ui * NODES.length, unitDone = cur >= first + NODES.length, locked = cur < first;
-    html += `<div class="unit ${unitDone ? 'done' : locked ? 'locked' : ''}"><small>Юнит ${ui + 1} · ${s.level}</small><b>${u[4]} ${esc(u[0])}</b><div class="g">📐 ${esc(me().lang === 'es' ? u[3] : u[2])}</div><button class="unit-theory" onclick="A.theory(${ui})">📖 Теория</button></div><div class="path">`;
+    html += `<div class="unit ${unitDone ? 'done' : locked ? 'locked' : ''}"><small>Юнит ${ui + 1} · ${s.level}</small><b>${u[4]} ${esc(u[0])}</b><div class="g">📐 ${esc(gram(u))}</div><button class="unit-theory" onclick="A.theory(${ui})">📖 Теория</button></div><div class="path">`;
     NODES.forEach((n, ni) => {
       const idx = first + ni, st = idx < cur ? 'done' : idx === cur ? 'cur' : 'locked';
       const off = offs[(ui * NODES.length + ni) % offs.length];
@@ -244,7 +246,7 @@ function renderHome() {
     <div class="tools">
       <a href="#mytext"><span>📰</span>Свой текст</a><a href="#photo"><span>📸</span>Фото → слова</a><a href="#diary"><span>📔</span>Дневник</a>
       <a href="#explain"><span>🎓</span>Объясни ${mascotName()}</a><a href="#pairs" onclick="view.name=''"><span>👂</span>Пары звуков</a><a href="#levelexam" onclick="view.name=''"><span>🏁</span>Экзамен уровня</a></div>
-    <a class="card task" href="#exam"><div class="ico">🎓</div><div class="grow"><b>${me().lang === 'es' ? 'DELE' : 'IELTS'}</b><div class="small muted">Письмо и устная часть в формате экзамена</div></div></a>
+    <a class="card task" href="#exam"><div class="ico">🎓</div><div class="grow"><b>${exOf().name}</b><div class="small muted">Письмо и устная часть в формате экзамена</div></div></a>
     <a class="card task" href="#placement"><div class="ico">🎯</div><div class="grow"><b>Тест уровня</b><div class="small muted">18 вопросов, A1–C2</div></div></a>`;
   setView(html);
   setTimeout(() => prefetchLesson(cur), 800); setTimeout(() => prefetchLesson(cur + 1), 25000);

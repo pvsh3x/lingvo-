@@ -82,13 +82,13 @@ function lvlWrite() {
   const d = view.data, w = d.writing;
   setView(`<div class="row"><a href="#progress" class="icon-btn">✕</a><div class="bar grow"><i style="width:${d.qs.length / (d.qs.length + 1) * 100}%"></i></div></div>
     <p class="small muted">${SKILL_RU.writing}</p><div class="card"><p>${esc(w.task_ru)}</p><p class="small muted">Примерно ${w.words} слов</p></div>
-    <textarea id="lvlw" style="min-height:200px" autocapitalize="sentences" autocorrect="off" spellcheck="false" oninput="$('#lvlwc').textContent=tokens(this.value).length"></textarea>
+    <textarea id="lvlw" style="min-height:200px" autocapitalize="sentences" autocorrect="off" spellcheck="false" oninput="$('#lvlwc').textContent=wordCount(this.value)"></textarea>
     <p class="small muted">Слов: <span id="lvlwc">0</span></p>
     <button class="btn block" onclick="A.lvlSubmit()">Сдать экзамен</button>`);
 }
 A.lvlSubmit = async () => {
   const d = view.data, text = ($('#lvlw') ? $('#lvlw').value : d.text || '').trim(); d.text = text; // текст не теряется при «Ещё раз»
-  if (tokens(text).length < Math.min(15, d.writing.words / 2) && !confirm('Текст очень короткий. Всё равно сдать?')) return;
+  if (wordCount(text) < Math.min(15, d.writing.words / 2) && !confirm('Текст очень короткий. Всё равно сдать?')) return;
   setView(spinner('Проверяю письмо…'));
   try {
     const r = text ? await ai(teacher(), `Level-exit exam, writing part. Learner level ${d.lv}, target ${d.next}. Task: "${d.writing.task_ru}". Text:\n"""${text}"""\nGrade strictly but fairly like a CEFR examiner: task completion, range, accuracy, coherence.

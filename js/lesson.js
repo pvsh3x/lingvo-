@@ -138,7 +138,7 @@ function lessonPrompt(n) {
   const focus = boss ? `This is the UNIT CHALLENGE: review everything from the unit (theme + grammar) plus the learner's recent mistakes; make it a bit harder, 12 exercises, no intro text needed but still give words and grammar summary.`
     : PARTS[Math.max(0, Math.min(PARTS.length - 1, (n.part || 1) - 1))];
   const beginner = s.level === 'A0' || s.level === 'A1';
-  const prompt = `Create a lesson for the course unit "${u[1]}" (grammar: ${lang === 'es' ? u[3] : u[2]}). ${focus}
+  const prompt = `Create a lesson for the course unit "${u[1]}" (grammar: ${gram(u, lang)}). ${focus}
 Recent learner mistakes — weave in practice for them: ${recentMistakes()}.
 Known words to recycle sometimes: ${s.cards.filter(c => c.type === 'word').slice(-25).map(c => c.front).join(', ') || 'none'}.
 The text must be about ${lenByLevel} words, lively and memorable (mini-story, dialogue, surprising facts), at the learner's level with a little stretch.${beginner ? ' Learner is a beginner: very short simple sentences, most frequent words, explanations very simple.' : ''}${/C1|C2/.test(s.level) ? ' Use idioms, collocations, nuanced grammar and register.' : ''}
@@ -164,7 +164,7 @@ async function fetchLesson(n) {
   // fast: лёгкая модель с минимальным «обдумыванием» — урок готов в 2–4 раза быстрее; при сбое ai() сам переключится на другие модели
   const ls = await ai(teacher(), prompt, { temperature: 0.9, timeout: 90000, fast: true });
   if (!lessonHasRussianInTarget(ls)) return ls;
-  // лёгкая модель вставила русские слова в испанский/английский текст — переделываем умной моделью
+  // лёгкая модель вставила русские слова в текст на изучаемом языке — переделываем умной моделью
   const ls2 = await ai(teacher(), prompt, { temperature: 0.7, timeout: 120000 });
   return lessonHasRussianInTarget(ls2) ? fixRussianInTarget(ls2) : ls2;
 }
@@ -182,16 +182,29 @@ function fixRussianInTarget(ls) { // крайний случай: убираем
   ls.words = (ls.words || []).filter(w => !CYR.test(w.word || ''));
   return ls;
 }
-const tokens = s => String(s).replace(/[.!?¡¿,;:"«»]/g, '').split(/\s+/).filter(Boolean);
+const tokens = s => String(s).replace(/[.!?¡¿,;:"«»。、！？「」]/g, '').split(/\s+/).filter(Boolean);
+/* Кусочки для «собери фразу»: японский ИИ должен разбить пробелами, если не разбил — режем словарём браузера */
+function pieces(x, keepPunct) {
+  const t = keepPunct ? String(x).split(/\s+/).filter(Boolean) : tokens(x);
+  if (t.length > 1 || !JA_RE.test(x) || !(window.Intl && Intl.Segmenter)) return t;
+  const seg = [...new Intl.Segmenter('ja', { granularity: 'word' }).segment(String(x))];
+  return keepPunct ? seg.map(s => s.segment).filter(s => s.trim()) : seg.filter(s => s.isWordLike).map(s => s.segment);
+}
+/* Совпадение сказанного с образцом: по словам, а для японского (пишется без пробелов) — по знакам */
+function speechMatch(want, got) {
+  if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(want)) { const w = [...norm(want).replace(/ /g, '')], g = [...norm(got).replace(/ /g, '')]; if (!w.length) return 0; const pool = g.slice(); let n = 0; for (const c of w) { const i = pool.indexOf(c); if (i >= 0) { n++; pool.splice(i, 1); } } return n / Math.max(w.length, g.length); }
+  const w = tokens(deaccent(String(want).toLowerCase())), g = new Set(tokens(deaccent(String(got).toLowerCase())));
+  return w.length ? w.filter(x => g.has(x)).length / w.length : 0;
+}
 function prepEx(e, beginner) {
   if (e.type === 'order') e.type = 'build';
   if (e.type === 'translate' && beginner) e.type = 'build';
   if (e.type === 'choice') { if (!Array.isArray(e.options) || !e.options[e.answer]) return null; const r = e.options[e.answer]; e.options = shuffle(e.options); e.answer = e.options.indexOf(r); }
   if (e.type === 'gap') { const w = e._p && typeof e.answer === 'number' ? String(e.options[e.answer]) : String(e.answer); let o = [...new Set([w, ...(e.options || []).map(String)])].slice(0, 4); e.options = shuffle(o); e.answer = e.options.indexOf(w); }
-  if (e.type === 'build' || e.type === 'listen') { if (!e.answer) return null; e.pieces = shuffle([...tokens(e.answer), ...(e.extra || []).slice(0, 3).flatMap(tokens)]); }
+  if (e.type === 'build' || e.type === 'listen') { if (!e.answer) return null; e.pieces = shuffle([...pieces(e.answer), ...(e.extra || []).slice(0, 3).flatMap(pieces)]); }
   if (e.type === 'match') { if (!Array.isArray(e.pairs) || e.pairs.length < 2) return null; e.pairs = e.pairs.slice(0, 5); e.left = shuffle(e.pairs.map((p, i) => ({ t: p[0], i }))); e.right = shuffle(e.pairs.map((p, i) => ({ t: p[1], i }))); }
   if (e.type === 'dialog') { if (!e.audio || !Array.isArray(e.options) || !e.options[e.answer]) return null; const r = e.options[e.answer]; e.options = shuffle(e.options); e.answer = e.options.indexOf(r); }
-  if (e.type === 'fix') { if (!e.q || !e.answer || !e.wrong) return null; e.toks = String(e.q).split(/\s+/).filter(Boolean); const w = deaccent(norm(e.wrong)).split(' ')[0]; e.wi = e.toks.findIndex(t => deaccent(norm(t)) === w); if (e.wi < 0) return null; }
+  if (e.type === 'fix') { if (!e.q || !e.answer || !e.wrong) return null; e.toks = JA_RE.test(e.q) ? pieces(e.q, true) : String(e.q).split(/\s+/).filter(Boolean); const w = deaccent(norm(e.wrong)).split(' ')[0]; e.wi = e.toks.findIndex(t => deaccent(norm(t)) === w); if (e.wi < 0) return null; }
   if (e.type === 'reply' && !e.q) return null;
   if (!['match', 'choice', 'build', 'listen', 'gap', 'translate', 'speak', 'fix', 'reply', 'dialog'].includes(e.type)) return null;
   e._p = 1;
@@ -249,7 +262,7 @@ function renderExercise() {
       ${listen ? `<div class="big-audio"><button onclick="A.say(${attr(ex.answer)})">🔊</button><button class="slow" onclick="A.slow(${attr(ex.answer)})">🐢</button></div>` : `<div class="prompt-row">${mascot('talk', 64)}<div class="bubble">${esc(ex.ru)}</div></div>`}
       <div class="answer-line" id="line"></div><div class="bank" id="bank">${ex.pieces.map((w, j) => `<button class="tile" data-j="${j}" onclick="A.tile(${j})">${esc(w)}</button>`).join('')}</div>`;
   } else if (ex.type === 'translate') {
-    body = `<div class="q-title">Напиши по-${me().lang === 'es' ? 'испански' : 'английски'}</div>
+    body = `<div class="q-title">Напиши ${langInfo().po}</div>
       <div class="prompt-row">${mascot('talk', 64)}<div class="bubble">${esc(ex.ru)}</div></div>
       <textarea id="ans" style="min-height:110px" autocapitalize="sentences" autocorrect="off" spellcheck="false" placeholder="Твой перевод" oninput="A.typed(this.value)"></textarea>`;
   } else if (ex.type === 'speak') {
@@ -340,8 +353,7 @@ A.speakEx = async () => {
     const t = await listen();
     b.classList.remove('rec');
     if (!t) { $('#heard').textContent = 'Не расслышал, попробуй ещё раз'; return; }
-    const want = tokens(deaccent(ex.answer.toLowerCase())), got = new Set(tokens(deaccent(t.toLowerCase())));
-    const score = want.filter(w => got.has(w)).length / want.length;
+    const score = speechMatch(ex.answer, t);
     d.speech = { t, score };
     $('#heard').innerHTML = `Ты сказал: «${esc(t)}» · совпадение ${Math.round(score * 100)}%`;
     $('#check').disabled = false;
@@ -373,8 +385,8 @@ JSON: {"correct":true|false,"corrected":"learner's answer with minimal fixes, as
     return result(ok, ex.type === 'gap' ? ex.q.replace('___', right) : right, ex.explain_ru, ok ? null : { front: ex.type === 'gap' ? ex.q : ex.q + ' → ' + ex.options[d.sel], back: right, example: ex.explain_ru || ex.hint_ru || '' });
   }
   if (ex.type === 'build' || ex.type === 'listen') {
-    const got = d.built.map(k => ex.pieces[k]).join(' ');
-    const ok = deaccent(norm(got)) === deaccent(norm(ex.answer));
+    const got = d.built.map(k => ex.pieces[k]).join(' '), flat = x => deaccent(norm(x)).replace(/ /g, '');
+    const ok = flat(got) === flat(ex.answer); // без пробелов: в японском кусочки пишутся слитно
     return result(ok, ex.answer, ex.type === 'listen' ? ex.ru : ex.explain_ru, ok ? null : { front: ex.type === 'listen' ? '🎧 ' + ex.answer : ex.ru, back: ex.answer, example: ex.type === 'listen' ? ex.ru : (ex.explain_ru || '') });
   }
   if (ex.type === 'speak') {
@@ -387,7 +399,7 @@ JSON: {"correct":true|false,"corrected":"learner's answer with minimal fixes, as
     if (norm(val) === norm(ex.answer)) return result(true, ex.answer, ex.explain_ru);
     try {
       const r = await ai(teacher(), `Russian sentence: "${ex.ru}". Reference translation: "${ex.answer}". Learner's translation: "${val}".
-Judge if the learner's translation is correct and natural enough (a different but valid wording is correct; tiny typos or missing accents count as correct but mention them).
+Judge if the learner's translation is correct and natural enough (a different but valid wording is correct; tiny typos or missing accents count as correct but mention them).${langInfo().script ? ' The learner may type Japanese in kana only or in romaji: that is fine if the Japanese itself is correct; in "corrected" always give proper Japanese script.' : ''}
 JSON: {"correct":true|false,"corrected":"learner's sentence with minimal fixes","explain_ru":"short explanation in Russian of mistakes, or a tip"}`, { temperature: 0.2, fast: true });
       return result(!!r.correct, r.correct ? (r.corrected || val) : (r.corrected || ex.answer), r.explain_ru, r.correct ? null : { front: val, back: r.corrected || ex.answer, example: r.explain_ru || '' });
     } catch { const near = deaccent(norm(val)) === deaccent(norm(ex.answer)); return result(near, ex.answer, '', null); }

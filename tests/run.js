@@ -25,6 +25,7 @@ const EXPECT = {
   test22: [/after fixes wrong 0/, /replay instant, new AI lesson calls 0/],
   test23: [/no key: aiReady true from server/, /ai on server quota from phone/],
   test24: [/Сдано/, /pairs 10\/10/, /photo cards \+ 2/, /diary entries 1/],
+  test25: [/old \{"langs":\["en","es"\],"es":120/, /on en,es,fr,pt,ja ptVariantSeg true/, /fr lessonGrammar true/, /pt lessonGrammar true target European Portuguese/, /ja lessonGrammar true/, /ja build correct 1/, /"sm2":1/, /br \{"t":"Brazilian Portuguese","tts":"pt-BR","ex":"Celpe-Bras"/, /back 77 5 es kept 120 1/, /fixProfile en/, /cycle es,fr,pt,ja,en/, /setup en,es,fr,pt,ja en.xp=120/, /errs \[\]/],
 };
 const NEED_SERVER = ['test13b', 'test19']; // им нужен сервер синхронизации на :8093
 

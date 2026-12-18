@@ -2,7 +2,7 @@
   --bg:#fbfaf6; --card:#ffffff; --ink:#1f1d2b; --muted:#7b7889; --line:#ebe8f0; --line2:#dcd8e6;
   --accent:#5b5bf0; --accent-d:#4141c8; --good:#22b55e; --good-d:#17924a; --bad:#ef4b4b; --bad-d:#c43434;
   --warn:#ffb020; --warn-d:#d98e00; --gold:#ffc83d; --gold-d:#e0a400;
-  --en:#5b5bf0; --en-d:#4141c8; --es:#ff6a3d; --es-d:#d94f25;
+  --en:#5b5bf0; --en-d:#4141c8; --es:#ff6a3d; --es-d:#d94f25; --fr:#1e88e5; --fr-d:#1565c0; --pt:#13a36b; --pt-d:#0d7f52; --ja:#e5395b; --ja-d:#bd2342;
   --lang:var(--en); --lang-d:var(--en-d);
   --radius:18px;
   font-family:ui-rounded,"SF Pro Rounded",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
@@ -14,6 +14,7 @@
 }
 html{transition:background-color .25s}
 body.es{--lang:var(--es);--lang-d:var(--es-d)}
+body.fr{--lang:var(--fr);--lang-d:var(--fr-d)} body.pt{--lang:var(--pt);--lang-d:var(--pt-d)} body.ja{--lang:var(--ja);--lang-d:var(--ja-d)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font-size:17px;line-height:1.45}
 body{padding:env(safe-area-inset-top) 0 calc(84px + env(safe-area-inset-bottom));-webkit-user-select:none;user-select:none}
@@ -64,6 +65,11 @@ label{display:block;font-weight:800;margin:14px 0 6px}
 .pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:800;background:var(--line)}
 .pill.en{background:color-mix(in srgb,var(--en) 15%,transparent);color:var(--en)}
 .pill.es{background:color-mix(in srgb,var(--es) 15%,transparent);color:var(--es)}
+.pill.fr{background:color-mix(in srgb,var(--fr) 15%,transparent);color:var(--fr)}
+.pill.pt{background:color-mix(in srgb,var(--pt) 15%,transparent);color:var(--pt)}
+.pill.ja{background:color-mix(in srgb,var(--ja) 15%,transparent);color:var(--ja)}
+.seg.wrap{flex-wrap:wrap}.seg.wrap button{flex:1 1 30%;min-width:0;white-space:nowrap}
+.lang-row{justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)}
 .seg{display:flex;background:var(--line);border-radius:14px;padding:4px;gap:4px}
 .seg button{flex:1;border:0;background:transparent;border-radius:11px;padding:9px;font-weight:800;cursor:pointer}
 .seg button.on{background:var(--card);box-shadow:0 2px 0 var(--line2)}
@@ -206,7 +212,7 @@ details summary{cursor:pointer;font-weight:700}
 /* ---------- Стиль «Нежный розовый» ---------- */
 body.sweet{
   --bg:#ffe4ef; --card:#ffffff; --ink:#3d2433; --muted:#9c6a86; --line:#ffd3e4; --line2:#ffbcd5;
-  --en:#ff6fa5; --en-d:#e04f87; --es:#b27bf2; --es-d:#9159d6;
+  --en:#ff6fa5; --en-d:#e04f87; --es:#b27bf2; --es-d:#9159d6; --fr:#7f8cf5; --fr-d:#5f6bd6; --pt:#3fb6c9; --pt-d:#2793a5; --ja:#f28a5b; --ja-d:#d4693a;
   --good:#3cc99a; --good-d:#25a57b; --bad:#ff6b81; --bad-d:#e0475f; --gold:#ffc4dc; --gold-d:#f59ac0;
   --lang:var(--en); --lang-d:var(--en-d);
   background-image:radial-gradient(circle at 10% 12%,rgba(255,255,255,.55) 0,transparent 160px),radial-gradient(circle at 92% 55%,rgba(214,180,255,.35) 0,transparent 220px),radial-gradient(circle at 20% 88%,rgba(255,150,195,.28) 0,transparent 180px),linear-gradient(170deg,#ffeef5 0%,#ffd9e8 55%,#fcd3ea 100%);
@@ -215,6 +221,7 @@ body.sweet{
 :root[data-theme=dark] body.sweet{--bg:#3a1830;--card:#4a2140;--ink:#fff0f7;--muted:#e3b3cc;--line:#5c2c4f;--line2:#73385f;--gold:#b0507f;--gold-d:#8a3a63;background-image:radial-gradient(circle at 12% 10%,rgba(255,120,180,.28) 0,transparent 240px),radial-gradient(circle at 90% 50%,rgba(190,130,255,.22) 0,transparent 280px),radial-gradient(circle at 15% 90%,rgba(255,105,170,.2) 0,transparent 240px),linear-gradient(170deg,#4a1c3b 0%,#371530 55%,#2c1228 100%)}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) body.sweet{--bg:#3a1830;--card:#4a2140;--ink:#fff0f7;--muted:#e3b3cc;--line:#5c2c4f;--line2:#73385f;--gold:#b0507f;--gold-d:#8a3a63;background-image:radial-gradient(circle at 12% 10%,rgba(255,120,180,.28) 0,transparent 240px),radial-gradient(circle at 90% 50%,rgba(190,130,255,.22) 0,transparent 280px),radial-gradient(circle at 15% 90%,rgba(255,105,170,.2) 0,transparent 240px),linear-gradient(170deg,#4a1c3b 0%,#371530 55%,#2c1228 100%)}}
 body.sweet.es{--lang:var(--es);--lang-d:var(--es-d)}
+body.sweet.fr{--lang:var(--fr);--lang-d:var(--fr-d)} body.sweet.pt{--lang:var(--pt);--lang-d:var(--pt-d)} body.sweet.ja{--lang:var(--ja);--lang-d:var(--ja-d)}
 body.sweet .topbar{background:transparent}
 body.sweet .unit{background:linear-gradient(135deg,var(--lang),color-mix(in srgb,var(--lang) 55%,#ffd1e6))}
 body.sweet .unit::after{content:"♡ ✿ ♡";background:none;width:auto;height:auto;right:14px;top:10px;font-size:20px;letter-spacing:6px;opacity:.55;border-radius:0}

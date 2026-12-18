@@ -84,7 +84,7 @@ const WORD_TOPICS = {
   adv: [['📊', 'Бизнес и переговоры', 'business, negotiation, presentations'], ['⚖️', 'Политика и право', 'politics, law, rights'], ['🔬', 'Наука и исследования', 'science, research, data'],
     ['🌍', 'Экология и климат', 'environment, sustainability, climate change'], ['🧠', 'Психология', 'psychology, mental health, behaviour'], ['🎭', 'Культура и искусство', 'culture, art, literature'], ['📰', 'Медиа и журналистика', 'media, journalism, fake news'],
     ['💹', 'Экономика', 'economy, finance, markets'], ['🏙', 'Город и общество', 'urban life, inequality, social issues'], ['🎓', 'Образование', 'education systems, learning'], ['🧩', 'Идиомы', 'idioms natives really use today'],
-    ['🔗', 'Связки для эссе', 'advanced linking devices for IELTS/DELE essays'], ['🗣', 'Сленг и живая речь', 'current slang and very informal spoken language (not offensive)'], ['🎯', 'Точные глаголы', 'precise verbs instead of basic ones (get, make, do)'],
+    ['🔗', 'Связки для эссе', 'advanced linking devices for exam essays'], ['🗣', 'Сленг и живая речь', 'current slang and very informal spoken language (not offensive)'], ['🎯', 'Точные глаголы', 'precise verbs instead of basic ones (get, make, do)'],
     ['🪞', 'Нюансы и оттенки', 'nuanced adjectives and adverbs to sound natural'], ['⚠️', 'Ложные друзья', 'false friends for Russian speakers and confusing word pairs'], ['🤝', 'Дипломатичная речь', 'hedging, softening, polite disagreement'], ['💡', 'Абстрактные понятия', 'abstract nouns for discussions and essays']],
 };
 const wbBand = lvl => ['A0', 'A1'].includes(lvl) ? 'basic' : ['A2', 'B1'].includes(lvl) ? 'mid' : 'adv';
@@ -103,7 +103,7 @@ async function wbLoad(lvl, ti, more) {
     const t = WORD_TOPICS[wbBand(lvl)][ti], target = langInfo().target;
     const r = await ai(teacher(), `Create a vocabulary pack for a Russian-speaking learner of ${target}. Level ${lvl}. Topic: ${t[2]}.
 Give exactly ${WB_SIZE} words or short fixed expressions that natives really use today in this topic, right for level ${lvl} (high-frequency for the level; no rare bookish words, no outdated textbook phrases).${have.length ? ` Do NOT repeat any of: ${have.map(x => x.w).join(', ')}.` : ''}
-${me().lang === 'es' ? 'For nouns include the article (el/la). Use Spain usage, add a Latin American variant in note_ru when it differs.' : 'For phrasal verbs and collocations give the whole expression.'}
+${langInfo().card}
 For each word give ONE short, natural example sentence exactly as a native would say or text it in real life, with a Russian translation. Keep everything short.
 JSON: {"words":[{"w":"","tr":"Russian translation, 1-3 variants","pos":"сущ. / глаг. / прил. / нареч. / фраза","note_ru":"short tip about usage, register or pronunciation, or empty","ex":[{"t":"","ru":""}]}]}`, { fast: true, timeout: 50000, temperature: 0.7 });
     const seen = new Set(have.map(x => norm(x.w)));

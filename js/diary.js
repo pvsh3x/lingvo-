@@ -17,8 +17,8 @@ function renderDiary() {
     <h1>📔 Дневник</h1>${langSwitch()}
     <div class="greet">${mascot('talk', 54)}<div class="bubble">${today ? withPet('Сегодня запись уже есть. Можно написать ещё одну', 0.5) : esc(diaryQ())}</div></div>
     <div class="card"><p class="small muted">2–5 предложений на ${langInfo().prep}. Пиши как получается: я исправлю, покажу, как сказал бы носитель, и добавлю ошибки в повторение.${st ? ` 🔥 Дневник ${st} ${plural(st, 'день', 'дня', 'дней')} подряд` : ''}</p>
-      <textarea id="diary" style="min-height:150px" autocapitalize="sentences" autocorrect="off" spellcheck="false" placeholder="Today I…" oninput="$('#dwc').textContent=tokens(this.value).length">${esc(view.diaryDraft || '')}</textarea>
-      <div class="row small muted"><span class="grow">Слов: <span id="dwc">${tokens(view.diaryDraft || '').length}</span></span></div>
+      <textarea id="diary" style="min-height:150px" autocapitalize="sentences" autocorrect="off" spellcheck="false" placeholder="Today I…" oninput="$('#dwc').textContent=wordCount(this.value)">${esc(view.diaryDraft || '')}</textarea>
+      <div class="row small muted"><span class="grow">Слов: <span id="dwc">${wordCount(view.diaryDraft || '')}</span></span></div>
       <button class="btn block" style="margin-top:8px" onclick="A.diarySend()">Проверить</button></div>
     <div id="dres"></div>
     ${list.length ? `<h2>Записи</h2>${list.slice().reverse().slice(0, 30).map((e, i) => `<details class="card"><summary><b>${new Date(e.t).toLocaleDateString('ru', { day: 'numeric', month: 'long' })}</b> <span class="small muted">${esc(e.text.slice(0, 50))}…</span></summary>
@@ -26,7 +26,7 @@ function renderDiary() {
 }
 A.diarySend = async () => {
   if (!$('#diary')) return; const text = ($('#diary').value || '').trim(); view.diaryDraft = text;
-  if (tokens(text).length < 4) return toast('Напиши хотя бы одно-два предложения');
+  if (wordCount(text) < 4) return toast('Напиши хотя бы одно-два предложения');
   $('#dres').innerHTML = spinner('Читаю…');
   try {
     const r = await ai(teacher(), `Diary entry by the learner (CEFR ${L().level}), answering: "${diaryQ()}".

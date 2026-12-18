@@ -8,20 +8,19 @@ function renderSettings() {
     <h1>Настройки</h1>
     <div class="card"><b>${p.avatar} Профиль</b>
       <label>Имя</label><input type="text" value="${esc(p.name)}" onchange="A.setP('name',this.value)">
-      <div class="row"><div class="grow"><label>Английский</label><select onchange="A.setLvl('en',this.value)">${LEVELS.map(l => `<option ${p.langs.en.level === l ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-      <div class="grow"><label>Испанский</label><select onchange="A.setLvl('es',this.value)">${LEVELS.map(l => `<option ${p.langs.es.level === l ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+      <label>Мои языки и уровни</label>${langRows(p)}
       <label>Интересы (уроки и темы подстроятся)</label><input type="text" value="${esc(p.interests)}" placeholder="футбол, психология, IT, кулинария…" onchange="A.setP('interests',this.value)">
       <label>Дневная цель</label><select onchange="A.setP('goal',+this.value)">${[[30, 'Легко · 30'], [50, 'Нормально · 50'], [80, 'Серьёзно · 80'], [120, 'Интенсив · 120']].map(([v, t]) => `<option value="${v}" ${p.goal === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <label>Стиль</label><div class="seg"><button class="${p.style !== 'sweet' ? 'on' : ''}" onclick="A.setStyle('classic')">🦊 Классика</button><button class="${p.style === 'sweet' ? 'on' : ''}" onclick="A.setStyle('sweet')">🌸 Нежный розовый</button></div>
       <label>Тема</label><div class="seg">${[['light', '☀️ Светлая'], ['dark', '🌙 Тёмная'], ['auto', '📱 Авто']].map(([k, t]) => `<button class="${st.theme === k ? 'on' : ''}" onclick="A.setTheme('${k}')">${t}</button>`).join('')}</div>
       <label class="row" style="justify-content:space-between">Звуки в уроках <input type="checkbox" ${st.mute ? '' : 'checked'} onchange="A.setMute(!this.checked)" style="width:24px;height:24px"></label>
       <label>Скорость озвучки</label><input type="range" min="0.6" max="1.2" step="0.05" value="${st.rate}" style="width:100%" onchange="A.setRate(this.value)">
-      <button class="btn ghost block" style="margin-top:12px" onclick="A.say('${p.lang === 'es' ? '¡Hola! ¿Qué tal?' : 'Hello! How are you today?'}')">🔊 Проверить голос</button>
+      <button class="btn ghost block" style="margin-top:12px" onclick="A.say(${attr(langInfo().hello)})">🔊 Проверить голос</button>
     </div>
     <div class="card"><b>🎙 Голос озвучки</b>
       ${DB.settings.provider === 'gemini' && (DB.settings.key || srvAI()) ? `<div class="seg" style="margin-top:10px"><button class="${ttsOn() ? 'on' : ''}" onclick="A.ttsMode('ai')">✨ Живые голоса</button><button class="${ttsOn() ? '' : 'on'}" onclick="A.ttsMode('system')">📱 Голоса iPhone</button></div>` : ''}
       <p class="small muted">${ttsOn() ? 'Нейросетевые голоса Google звучат как живые люди. Нажми на голос, чтобы послушать и выбрать. Первый раз фраза грузится секунду-две, потом звучит сразу.' : 'Нажми на голос, чтобы послушать и выбрать его.'}</p>
-      <div class="seg">${['en', 'es'].map(l => `<button class="${(view.voiceLang || p.lang) === l ? 'on' : ''}" onclick="A.voiceTab('${l}')">${LANGS[l].flag} ${LANGS[l].name}</button>`).join('')}</div>
+      <div class="seg wrap">${myLangs(p).map(l => `<button class="${(view.voiceLang || p.lang) === l ? 'on' : ''}" onclick="A.voiceTab('${l}')">${langInfo(l).flag} ${LANGS[l].name}</button>`).join('')}</div>
       ${ttsOn() ? `<div class="seg" style="margin-top:8px">${TTS_ACCENTS[view.voiceLang || p.lang].map(([k, t]) => `<button class="${ttsCfg(view.voiceLang || p.lang).accent === k ? 'on' : ''}" onclick="A.ttsAccent('${k}')">${t}</button>`).join('')}</div>` : ''}
       <div class="seg" style="margin-top:8px">${[['', 'Все'], ['f', 'Женские'], ['m', 'Мужские']].map(([k, t]) => `<button class="${(view.voiceG || '') === k ? 'on' : ''}" onclick="A.voiceG('${k}')">${t}</button>`).join('')}</div>
       <div id="voiceList" class="voice-list"></div>
@@ -33,7 +32,7 @@ function renderSettings() {
     <p class="small muted">Технические настройки. Вероника их не увидит, если настроить её телефон по ссылке ниже.</p>
     <div class="card"><b>🔗 Настроить телефон Вероники</b>
       <p class="small muted">Создай ссылку и отправь её Веронике в личные сообщения. Она откроет ссылку в Safari, и приложение само настроится: ключ ИИ, её профиль, уровни и розовый стиль. Ссылка содержит ключ, поэтому не публикуй её.</p>
-      <select id="setupWho">${PRESETS.map((x, i) => `<option value="${i}" ${x.name === 'Вероника' ? 'selected' : ''}>${x.avatar} ${esc(x.name)} · EN ${x.levels.en} · ES ${x.levels.es}</option>`).join('')}</select>
+      <select id="setupWho">${PRESETS.map((x, i) => `<option value="${i}" ${x.name === 'Вероника' ? 'selected' : ''}>${x.avatar} ${esc(x.name)} · ${Object.entries(x.levels).map(([k, l]) => LANGS[k].short + ' ' + l).join(' · ')}</option>`).join('')}</select>
       <label>Отдельный ключ Gemini для неё (по желанию)</label><input type="password" id="setupKey" value="${esc(st.setupKey || '')}" placeholder="если пусто, будет твой ключ" autocomplete="off" onchange="DB.settings.setupKey=this.value.trim();save()">
       <p class="small muted">Ключ из другого проекта Google даёт ей свой бесплатный лимит, и вы не будете тратить общий.</p>
       <button class="btn block" style="margin-top:10px" onclick="A.setupLink()">Создать ссылку</button></div>
@@ -133,6 +132,23 @@ A.srvRestore = async () => {
 };
 A.setP = (k, v) => { me()[k] = v; save(); };
 A.setLvl = (l, v) => { me().langs[l].level = v; save(); toast('Уровень: ' + v); };
+/* Языки: подключить новый (с A0), выключить (прогресс сохраняется и вернётся при включении), вариант португальского */
+function langRows(p) {
+  const on = myLangs(p);
+  return `<div class="lang-rows">${Object.entries(LANGS).map(([k, v]) => { const act = on.includes(k), s = p.langs[k];
+    return `<div class="row lang-row"><label class="row grow" style="gap:8px;margin:0;cursor:pointer"><input type="checkbox" ${act ? 'checked' : ''} ${act && on.length === 1 ? 'disabled' : ''} onchange="A.langOn('${k}',this.checked)" style="width:22px;height:22px;flex:0 0 auto">${langInfo(k).flag} ${v.name}</label>
+      ${act ? `<select style="width:auto" onchange="A.setLvl('${k}',this.value)">${LEVELS.map(l => `<option ${s.level === l ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}</div>
+      ${act && k === 'pt' ? `<div class="seg" style="margin:4px 0 8px">${[['eu', '🇵🇹 Португалия'], ['br', '🇧🇷 Бразилия']].map(([x, t]) => `<button class="${(p.ptVariant || 'eu') === x ? 'on' : ''}" onclick="A.ptVariant('${x}')">${t}</button>`).join('')}</div>` : ''}`; }).join('')}
+    <p class="small muted">Отметь язык, чтобы начать его учить. Если снять галочку, язык спрячется, а прогресс сохранится.</p></div>`;
+}
+A.langOn = (k, on) => {
+  const p = me(); p.langsOff = (p.langsOff || []).filter(x => x !== k);
+  if (on) { if (!p.langs[k]) p.langs[k] = newLangState('A0'); toast(`${LANGS[k].flag} ${LANGS[k].name}: добавлен. Уровень можно поменять рядом`); }
+  else { if (myLangs(p).length <= 1) return renderSettings(); p.langsOff.push(k); if (p.lang === k) p.lang = myLangs(p)[0]; }
+  if (view.voiceLang && !myLangs(p).includes(view.voiceLang)) view.voiceLang = '';
+  save(); renderSettings();
+};
+A.ptVariant = x => { const p = me(); p.ptVariant = x; setTts('pt', { accent: langInfo('pt').tts }); save(); renderSettings(); toast(x === 'br' ? '🇧🇷 Теперь уроки по-бразильски, отличия Португалии будут в пояснениях' : '🇵🇹 Теперь уроки как в Португалии, отличия Бразилии будут в пояснениях'); };
 /* Проверка запросов разного размера: помогает найти проблемы VPN (MTU) и блокировки DNS */
 A.diag = async () => {
   const out = $('#diag'), st = DB.settings, log = t => { out.textContent += t + '\n'; };
@@ -162,7 +178,7 @@ A.setupLink = async () => {
   if (!aiReady()) return toast('Сначала подключи ИИ у себя');
   const cfg = { v: 1, provider: st.provider, key: (pr.name !== me().name && st.setupKey) || (srvAI() ? '' : st.key), ai: srvAI(), baseUrl: st.baseUrl, oaKey: st.oaKey, oaModel: st.oaModel, models: st.models, model: st.model, theme: st.theme, sync: syncCfg().url && syncCfg().partnerToken && pr.name !== me().name ? { url: syncCfg().url, token: syncCfg().partnerToken } : undefined, profile: { name: pr.name, avatar: pr.avatar, style: pr.style || 'classic', levels: pr.levels } };
   const url = location.origin + location.pathname + '#setup=' + btoa(unescape(encodeURIComponent(JSON.stringify(cfg))));
-  const text = `Привет! Это наше приложение для английского и испанского 💕 Открой ссылку в браузере (Chrome или Safari) и добавь приложение на главный экран:\n${url}`;
+  const text = `Привет! Это наше приложение для изучения языков 💕 Открой ссылку в браузере (Chrome или Safari) и добавь приложение на главный экран:\n${url}`;
   if (navigator.share) { try { await navigator.share({ text }); return; } catch { } }
   try { await navigator.clipboard.writeText(text); toast('Ссылка скопирована'); } catch { prompt('Скопируй ссылку:', url); }
 };
@@ -174,8 +190,8 @@ function applySetupFromHash() {
     if (cfg.sync?.url && cfg.sync?.token) { DB.settings.sync = { url: cfg.sync.url, token: cfg.sync.token }; if (cfg.ai) DB.syncInfo = Object.assign(DB.syncInfo || {}, { ai: true }); }
     const pr = cfg.profile;
     let p = DB.profiles.find(x => x.name === pr.name);
-    if (!p) { p = { id: uid(), name: pr.name, avatar: pr.avatar, style: pr.style, lang: 'en', goal: 50, interests: '', langs: { en: newLangState(pr.levels.en), es: newLangState(pr.levels.es) } }; DB.profiles.push(p); }
-    else p.style = pr.style;
+    if (!p) { p = newProfile(pr); DB.profiles.push(p); }
+    else { p.style = pr.style; for (const [k, l] of Object.entries(pr.levels || {})) if (LANGS[k] && !p.langs[k]) p.langs[k] = newLangState(l); } // новые языки из ссылки добавляются, старый прогресс не трогаем
     DB.current = p.id; save();
     history.replaceState(null, '', location.pathname + '#home');
     setTimeout(() => { toast(`Всё готово, ${pr.name}! Можно учиться 🌸`); confetti(); }, 400);
@@ -195,7 +211,9 @@ function applyTheme() {
   requestAnimationFrame(() => { document.documentElement.style.background = getComputedStyle(document.body).getPropertyValue('--bg'); });
 }
 A.setRate = v => { DB.settings.rate = +v; save(); };
-const VOICE_SAMPLE = { en: "Hey! I'm so glad you're here. Let's practise a little today, shall we?", es: '¡Hola! Qué bien que estés aquí. ¿Practicamos un poquito hoy?' };
+const VOICE_SAMPLE = { en: "Hey! I'm so glad you're here. Let's practise a little today, shall we?", es: '¡Hola! Qué bien que estés aquí. ¿Practicamos un poquito hoy?',
+  fr: "Coucou ! Je suis trop contente que tu sois là. On pratique un peu aujourd'hui ?", pt: 'Olá! Que bom que estás aqui. Vamos praticar um bocadinho hoje?', ja: 'こんにちは！きてくれて うれしいです。きょうも すこし れんしゅう しましょうか？' };
+const voiceSample = l => l === 'pt' && me().ptVariant === 'br' ? 'Oi! Que bom que você está aqui. Vamos praticar um pouquinho hoje?' : VOICE_SAMPLE[l] || VOICE_SAMPLE.en;
 function fillVoiceList() {
   const box = document.getElementById('voiceList'); if (!box) return;
   const lang = view.voiceLang || me().lang, g = view.voiceG || '';
@@ -216,12 +234,12 @@ function fillVoiceList() {
 }
 A.ttsMode = m => { DB.settings.tts = Object.assign({}, DB.settings.tts, { mode: m }); save(); renderSettings(); };
 function setTts(lang, patch) { const t = DB.settings.tts = Object.assign({}, DB.settings.tts); t[lang] = Object.assign({}, t[lang], patch); save(); }
-A.ttsAccent = k => { const lang = view.voiceLang || me().lang; setTts(lang, { accent: k }); renderSettings(); speak(VOICE_SAMPLE[lang], lang); };
+A.ttsAccent = k => { const lang = view.voiceLang || me().lang; setTts(lang, { accent: k }); renderSettings(); speak(voiceSample(lang), lang); };
 A.pickAiVoice = n => {
   const lang = view.voiceLang || me().lang; setTts(lang, { voice: n }); fillVoiceList();
   const el = [...document.querySelectorAll('.voice-item')].find(e => e.querySelector('b').textContent === n);
   if (el) { el.classList.add('loading'); setTimeout(() => el.classList.remove('loading'), 2500); }
-  speak(VOICE_SAMPLE[lang], lang);
+  speak(voiceSample(lang), lang);
 };
 A.voiceTab = l => { view.voiceLang = l; renderSettings(); };
 A.voiceG = g => { view.voiceG = g; renderSettings(); };
@@ -229,7 +247,7 @@ A.pickVoice = i => {
   const v = (window.__voices || [])[i]; if (!v) return;
   const lang = v.lang.slice(0, 2);
   DB.settings.voice = Object.assign({}, DB.settings.voice, { [lang]: v.name }); save();
-  speak(VOICE_SAMPLE[lang] || VOICE_SAMPLE.en, lang, v); fillVoiceList();
+  speak(voiceSample(lang), lang, v); fillVoiceList();
 };
 A.setProv = v => { DB.settings.provider = v; save(); renderSettings(); };
 A.setModel = v => { DB.settings.model = v; save(); toast('Модель: ' + v); };
@@ -293,7 +311,7 @@ function fetchTheory(ui) {
   const u = units()[ui], lang = me().lang, s = L(), k = `${lang}:${s.level}:${ui}`;
   const have = cacheGet(THEORY_KEY, k); if (have) return Promise.resolve(have);
   if (theoryJobs[k]) return theoryJobs[k];
-  return theoryJobs[k] = ai(teacher(), `Write a clear, friendly theory page for the unit "${u[1]}", grammar focus: ${lang === 'es' ? u[3] : u[2]}. Level ${s.level}. Explain in Russian like the best tutor would: simple words, comparisons with Russian, memory tricks, a compact table where useful. Examples must be natural, the way natives really speak today (not textbook clichés). Mention register (formal vs everyday) and, for Spanish, Spain vs Latin America differences when relevant.
+  return theoryJobs[k] = ai(teacher(), `Write a clear, friendly theory page for the unit "${u[1]}", grammar focus: ${gram(u, lang)}. Level ${s.level}. Explain in Russian like the best tutor would: simple words, comparisons with Russian, memory tricks, a compact table where useful. Examples must be natural, the way natives really speak today (not textbook clichés). Mention register (formal vs everyday) and regional variant differences when relevant.
 JSON: {"title_ru":"","intro_ru":"1-2 sentences: why this matters in real life","sections":[{"h":"section title in Russian","text_ru":"explanation, 2-6 sentences","table":[["header1","header2"],["row","row"]] or [],"examples":[{"t":"natural target sentence","ru":"Russian"}]}] (2-3 sections),"mistakes":[{"wrong":"typical mistake of Russian speakers","right":"correct","why_ru":""}] (3),"real_life":[{"book":"textbook way","real":"what natives actually say","note_ru":"when/why"}] (3-4),"summary_ru":"3 bullet-style lines, separated by \\n"}`, { fast: true, timeout: 40000, temperature: 0.6 })
     .then(t => { cacheSet(THEORY_KEY, k, t); return t; }).finally(() => delete theoryJobs[k]);
 }

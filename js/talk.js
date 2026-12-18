@@ -33,8 +33,8 @@ function renderTalk() {
   if (view.name !== 'talk' || view.data.id !== id) {
     let sc;
     if (id === 'unit') { const n = view.node || { ui: Math.min(Math.floor(prog() / NODES.length), units().length - 1) }; const u = units()[n.ui];
-      sc = { id: 'unit', e: u[4], t: u[0], role: `a character in this situation: ${u[5]}. Steer the talk to the unit theme "${u[1]}" and naturally make the learner use: ${me().lang === 'es' ? u[3] : u[2]}` }; }
-    else if (id === 'exam') { const ex = EXAMS[me().lang]; sc = { id: 'exam', e: '🎙', t: ex.name + ' · устная часть', role: ex.speak, exam: ex.name }; }
+      sc = { id: 'unit', e: u[4], t: u[0], role: `a character in this situation: ${u[5]}. Steer the talk to the unit theme "${u[1]}" and naturally make the learner use: ${gram(u)}` }; }
+    else if (id === 'exam') { const ex = exOf(); sc = { id: 'exam', e: '🎙', t: ex.name + ' · устная часть', role: ex.speak, exam: ex.name }; }
     else sc = id === 'own' ? { id: 'own', e: '🎭', t: 'Своя ситуация', role: `a fitting character in this situation described by the learner (in Russian): "${view.data.ownRole || 'free chat'}"` } : SCENARIOS.find(s => s.id === id) || SCENARIOS[0];
     view.name = 'talk'; view.data = { id, sc, msgs: [], fixes: [], words: [], busy: true, goal: id === 'unit' ? 6 : 0 };
     drawTalk(); talkTurn(null); return;
@@ -186,7 +186,7 @@ function tickTimer() {
   upd(); wTimerInt = setInterval(upd, 1000);
 }
 A.examTimer = () => { const d = view.data; d.timer = { start: Date.now(), min: examMin(d.exam) }; d.draft = $('#txt')?.value || d.draft; renderWrite(); toast('Время пошло. Удачи! 🍀'); };
-A.wc = t => { view.data.draft = t.value; $('#wc').textContent = (t.value.trim().split(/\s+/).filter(Boolean).length) + ' слов'; };
+A.wc = t => { view.data.draft = t.value; $('#wc').textContent = wordCount(t.value) + ' слов' + (JA_RE.test(t.value) ? ' · ' + t.value.replace(/\s/g, '').length + ' знаков' : ''); };
 A.newWrite = () => { view.data = { exam: view.data.exam }; newWriteTask(); };
 async function newWriteTask() {
   setView(spinner('Придумываю тему…'));
@@ -200,10 +200,10 @@ async function newWriteTask() {
 }
 A.checkWrite = async () => {
   const d = view.data, text = ($('#txt').value || '').trim();
-  if (text.split(/\s+/).length < 3) return toast('Напиши хотя бы пару предложений');
+  if (wordCount(text) < 3) return toast('Напиши хотя бы пару предложений');
   d.draft = text; if (d.timer && !d.timer.end) d.timer.end = Date.now(); setView(spinner('Проверяю как экзаменатор…'));
   try {
-    const examRule = d.exam ? ` This is ${d.exam[2]}. Grade it strictly with official ${me().lang === 'es' ? 'DELE B2 criteria (Adecuación a la tarea, Coherencia, Corrección, Alcance; each 0-3) and say whether it would likely be APTO' : 'IELTS Writing band descriptors (Task Achievement/Response, Coherence and Cohesion, Lexical Resource, Grammatical Range and Accuracy; each 0-9) and an overall band'}. Put them into "criteria" and the overall result into "exam_score".` : '';
+    const examRule = d.exam ? ` This is ${d.exam[2]}. Grade it strictly with official ${exOf().crit}. Put them into "criteria" and the overall result into "exam_score".` : '';
     const r = await ai(teacher(), `Writing task: "${d.task.task}". Learner's text:\n"""${text}"""\nEvaluate it like a kind but rigorous examiner.${examRule} JSON: {"exam_score":"overall band or result, or empty if not an exam","criteria":[{"name":"","score":"","comment_ru":""}] (empty if not an exam),"score":0-100 for this level,"cefr":"CEFR level this text demonstrates","comment_ru":"2-3 sentences: what's good and the single most important thing to improve","mistakes":[{"wrong":"exact fragment","right":"corrected","explain_ru":"short reason"}],"corrected":"full text with minimal corrections","better":"rewrite of the text one CEFR level higher, natural and native-like","words":[{"word":"","translation":""}] (3-5 useful words or phrases for this topic, slightly above level)}`, { temperature: 0.3 });
     d.result = r; if (d.exam) logExam('write', r.exam_score);
     (r.mistakes || []).forEach(m => addCard({ type: 'fix', front: m.wrong, back: m.right, example: m.explain_ru }));
