@@ -55,7 +55,7 @@ function nodeInfo(idx) {
 /* Уроки готовятся заранее, пока ты на главной: открываются мгновенно */
 const PREF_KEY = 'lingvo-prefetch2'; localStorage.removeItem('lingvo-prefetch');
 const pending = {};
-function prefKey(idx) { return `${me().id}:${me().lang}:${L().level}:${idx}`; }
+function prefKey(idx) { return `${me().id}:${lkey()}:${L().level}:${idx}`; }
 function prefStore() { try { return JSON.parse(localStorage.getItem(PREF_KEY) || '{}'); } catch { return {}; } }
 function prefetchLesson(idx) {
   if (!aiReady() || idx >= units().length * NODES.length) return;
@@ -183,6 +183,8 @@ function fixRussianInTarget(ls) { // крайний случай: убираем
   return ls;
 }
 const tokens = s => String(s).replace(/[.!?¡¿,;:"«»。、！？「」]/g, '').split(/\s+/).filter(Boolean);
+// японский ответ показываем слитно: пробелы ИИ ставит только чтобы нарезать кусочки
+const jaJoin = s => String(s).replace(/([\u3040-\u30ff\u4e00-\u9fff])\s+(?=[\u3040-\u30ff\u4e00-\u9fff])/g, '$1');
 /* Кусочки для «собери фразу»: японский ИИ должен разбить пробелами, если не разбил — режем словарём браузера */
 function pieces(x, keepPunct) {
   const t = keepPunct ? String(x).split(/\s+/).filter(Boolean) : tokens(x);
@@ -201,7 +203,7 @@ function prepEx(e, beginner) {
   if (e.type === 'translate' && beginner) e.type = 'build';
   if (e.type === 'choice') { if (!Array.isArray(e.options) || !e.options[e.answer]) return null; const r = e.options[e.answer]; e.options = shuffle(e.options); e.answer = e.options.indexOf(r); }
   if (e.type === 'gap') { const w = e._p && typeof e.answer === 'number' ? String(e.options[e.answer]) : String(e.answer); let o = [...new Set([w, ...(e.options || []).map(String)])].slice(0, 4); e.options = shuffle(o); e.answer = e.options.indexOf(w); }
-  if (e.type === 'build' || e.type === 'listen') { if (!e.answer) return null; e.pieces = shuffle([...pieces(e.answer), ...(e.extra || []).slice(0, 3).flatMap(pieces)]); }
+  if (e.type === 'build' || e.type === 'listen') { if (!e.answer) return null; e.pieces = shuffle([...pieces(e.answer), ...(e.extra || []).slice(0, 3).flatMap(pieces)]); e.answer = jaJoin(e.answer); }
   if (e.type === 'match') { if (!Array.isArray(e.pairs) || e.pairs.length < 2) return null; e.pairs = e.pairs.slice(0, 5); e.left = shuffle(e.pairs.map((p, i) => ({ t: p[0], i }))); e.right = shuffle(e.pairs.map((p, i) => ({ t: p[1], i }))); }
   if (e.type === 'dialog') { if (!e.audio || !Array.isArray(e.options) || !e.options[e.answer]) return null; const r = e.options[e.answer]; e.options = shuffle(e.options); e.answer = e.options.indexOf(r); }
   if (e.type === 'fix') { if (!e.q || !e.answer || !e.wrong) return null; e.toks = JA_RE.test(e.q) ? pieces(e.q, true) : String(e.q).split(/\s+/).filter(Boolean); const w = deaccent(norm(e.wrong)).split(' ')[0]; e.wi = e.toks.findIndex(t => deaccent(norm(t)) === w); if (e.wi < 0) return null; }

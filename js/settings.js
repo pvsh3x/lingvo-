@@ -308,7 +308,7 @@ function cacheSet(store, k, v) { let o = {}; try { o = JSON.parse(localStorage.g
 A.theory = ui => { view.name = ''; location.hash = '#theory/' + ui; };
 const theoryJobs = {};
 function fetchTheory(ui) {
-  const u = units()[ui], lang = me().lang, s = L(), k = `${lang}:${s.level}:${ui}`;
+  const u = units()[ui], lang = me().lang, s = L(), k = `${lkey(lang)}:${s.level}:${ui}`;
   const have = cacheGet(THEORY_KEY, k); if (have) return Promise.resolve(have);
   if (theoryJobs[k]) return theoryJobs[k];
   return theoryJobs[k] = ai(teacher(), `Write a clear, friendly theory page for the unit "${u[1]}", grammar focus: ${gram(u, lang)}. Level ${s.level}. Explain in Russian like the best tutor would: simple words, comparisons with Russian, memory tricks, a compact table where useful. Examples must be natural, the way natives really speak today (not textbook clichés). Mention register (formal vs everyday) and regional variant differences when relevant.
@@ -317,7 +317,7 @@ JSON: {"title_ru":"","intro_ru":"1-2 sentences: why this matters in real life","
 }
 async function renderTheory() {
   const ui = +(location.hash.split('/')[1] || 0), u = units()[ui], lang = me().lang, s = L();
-  const k = `${lang}:${s.level}:${ui}`;
+  const k = `${lkey(lang)}:${s.level}:${ui}`;
   let t = cacheGet(THEORY_KEY, k);
   if (!t) {
     setView(spinner('Готовлю понятное объяснение темы…'));

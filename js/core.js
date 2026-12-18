@@ -29,6 +29,8 @@ function langInfo(lang) { const p = me(), k = lang || (p && p.lang) || 'en'; ret
 const GIDX = { en: 2, es: 3, fr: 6, pt: 7, ja: 8 };
 function gram(u, lang) { return u[GIDX[lang || me().lang]] || u[2]; }
 /* Языки профиля: те, что подключены (есть прогресс) и не выключены. Новые языки подключаются в Профиле */
+/* Ключ кэшей языка: бразильский португальский хранит уроки, теорию и слова отдельно от европейского */
+function lkey(lang) { const p = me(), k = lang || p.lang; return k === 'pt' && p.ptVariant === 'br' ? 'pt-br' : k; }
 function myLangs(p = me()) { return Object.keys(LANGS).filter(k => p.langs[k] && !(p.langsOff || []).includes(k)); }
 const LEVELS = ['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 const PRESETS = [

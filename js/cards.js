@@ -93,7 +93,7 @@ const wbMem = {};
 async function wbGet(k) { if (wbMem[k]) return wbMem[k]; try { const c = await caches.open('lingvo-words'), r = await c.match('https://words.lingvo.local/' + encodeURIComponent(k)); return r ? (wbMem[k] = await r.json()) : null; } catch { return null; } }
 async function wbSet(k, v) { wbMem[k] = v; try { const c = await caches.open('lingvo-words'); await c.put('https://words.lingvo.local/' + encodeURIComponent(k), new Response(JSON.stringify(v), { headers: { 'Content-Type': 'application/json' } })); } catch { } }
 const wbJobs = {};
-function wbKey(lvl, ti) { return `${me().lang}:${lvl}:${ti}`; }
+function wbKey(lvl, ti) { return `${lkey()}:${lvl}:${ti}`; }
 async function wbLoad(lvl, ti, more) {
   const k = wbKey(lvl, ti);
   if (wbJobs[k]) return wbJobs[k];
