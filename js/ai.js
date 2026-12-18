@@ -156,8 +156,8 @@ function teacher() {
     `All explanations and translations for the learner are in Russian. Learner interests: ${p.interests || 'путешествия, кино и сериалы, еда, отношения, работа, повседневная жизнь'}. ` +
     `AUTHENTIC LANGUAGE IS THE TOP PRIORITY: use only words, phrases and sentences that native speakers really say today in everyday life, at work, in messages and on social media. ` +
     `Before using any phrase, check: "Would a real native say this, in this situation, today?" If not, replace it. Never use stiff textbook clichés or weird made-up sentences. ` +
-    `Prefer contractions and natural spoken forms (gonna, I'd, ¿qué tal?, vale, o sea) where natives use them, and mark register when it matters. For Spanish, default to Spain but note common Latin American alternatives. ` +
-    `The learner's targets are B2–C1 and passing ${langInfo().short === 'EN' ? 'IELTS' : 'DELE'}: build real skills in speaking, writing, listening to natives and reading. ` +
+    langInfo().note + ' ' +
+    `The learner's targets are B2–C1 and passing ${langInfo().exam}: build real skills in speaking, writing, listening to natives and reading. ` +
     `Always answer with valid JSON only, exactly in the requested schema.`;
 }
 function recentMistakes(n = 8) {

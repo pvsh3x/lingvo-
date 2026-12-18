@@ -1,4 +1,4 @@
-/* Lingvo · Произношение, аудиоистории, экзамены IELTS/DELE */
+/* Lingvo · Произношение, аудиоистории, экзамены (IELTS, DELE, DELF, CAPLE/Celpe-Bras, JLPT) */
 'use strict';
 
 /* ---------- Произношение ---------- */
@@ -25,7 +25,39 @@ const PRON = {
     ['🔗', 'Слияние слов', 'linking words in fast speech (sinalefa) and how natives really sound'],
     ['🎵', 'Интонация и ритм', 'syllable-timed rhythm and question intonation'],
   ],
+  fr: [
+    ['👄', 'Французские гласные', 'French vowels: u vs ou (tu/tout), é vs è, the rounded eu sounds, no Russian-style reduction'],
+    ['👃', 'Носовые гласные', 'nasal vowels an/en, on, in/un: vent, vont, vin; how not to pronounce the n'],
+    ['🌀', 'Французский R', 'the uvular French R, how to make it from the back of the throat'],
+    ['🔕', 'Немые буквы', 'silent final consonants and e muet; which endings you hear (the CaReFuL rule)'],
+    ['🔗', 'Liaison и enchaînement', 'liaison (les amis, vous avez), enchaînement and when liaison is forbidden'],
+    ['🗜', 'Как говорят быстро', 'fast everyday speech: je sais pas → chais pas, il y a → y a, tu es → t\'es, dropped e'],
+    ['🎵', 'Ударение и ритм', 'stress always on the last syllable of the rhythmic group, French melody and question intonation'],
+    ['✍️', 'Акценты на буквах', 'é è ê à ç ë: what each accent does to the sound'],
+  ],
+  pt: [
+    ['👄', 'Открытые и закрытые гласные', 'open vs closed e and o (avó/avô, sede, olho), stressed vowels'],
+    ['👃', 'Носовые звуки', 'nasal vowels and diphthongs ão, ãe, õe, -em (pão, mãe, também)'],
+    ['🤫', 'Редукция гласных', 'vowel reduction: European Portuguese swallows unstressed vowels (telefone, pequeno), Brazil keeps them'],
+    ['🌀', 'R и RR', 'tap r vs strong rr and initial r: guttural in Portugal and Rio, other variants in Brazil'],
+    ['🐍', 'S как «ш»', 's and z at the end of syllables: [ʃ] in Portugal and Rio (mesmo, dez), [s] in São Paulo'],
+    ['🅻', 'LH, NH и L', 'lh and nh (filho, vinho), dark l at the end of a syllable (Brasil, mal)'],
+    ['🇧🇷', 'Бразилия vs Португалия', 'key pronunciation differences: ti/di as chi/dji in Brazil, reduced vowels in Portugal, different rhythm'],
+    ['🎵', 'Ударение и ритм', 'stress rules and written accents (á, â, ã, é, ê), sentence rhythm'],
+  ],
+  ja: [
+    ['🅰️', 'Пять гласных', 'the five Japanese vowels a i u e o, short and clean; unrounded u'],
+    ['⏳', 'Долгие гласные', 'long vowels change meaning: おばさん/おばあさん, おじさん/おじいさん, ここ/こうこう'],
+    ['⏸', 'Удвоенные согласные っ', 'small tsu: a short pause before the consonant (きて/きって, さか/さっか)'],
+    ['🎶', 'Мора и ритм', 'mora timing: every kana takes the same time, ん counts as a full beat'],
+    ['🌀', 'Звук R/L', 'the Japanese r: a light tap between Russian р and л'],
+    ['🤫', 'Оглушение гласных', 'devoiced i and u: です sounds like dess, します like shimass'],
+    ['📈', 'Тональное ударение', 'pitch accent: はし (chopsticks vs bridge), あめ (rain vs candy)'],
+    ['🔤', 'Сложные слоги', 'つ, ふ, しゅ/しょ, ん before different consonants, small ゃゅょ'],
+  ],
 };
+/* Экзамен языка: у португальского свой для Бразилии */
+const exOf = (lang = me().lang) => lang === 'pt' && me().ptVariant === 'br' ? EXAMS.ptbr : EXAMS[lang];
 const PRON_KEY = 'lingvo-pron';
 function renderPron() {
   const i = location.hash.split('/')[1];
@@ -33,11 +65,11 @@ function renderPron() {
   const lang = me().lang;
   setView(`<div class="row"><a href="#home" class="icon-btn">←</a></div><h1>🗣 Произношение</h1>${langSwitch()}
     <p class="muted">Правила с объяснением для русскоязычных, примеры для прослушивания и упражнения вслух.</p>
-    <a class="card task" href="#pairs" onclick="view.name=''"><div class="ico">👂</div><div class="grow"><b>Минимальные пары</b><div class="small muted">ship / sheep, pero / perro: учимся слышать и говорить разницу</div></div></a>
-    ${PRON[lang].map((p, k) => `<a class="card task" href="#pron/${k}"><div class="ico">${p[0]}</div><div class="grow"><b>${esc(p[1])}</b>${cacheGet(PRON_KEY, lang + k) ? '<div class="small muted">✓ открыто</div>' : ''}</div></a>`).join('')}`);
+    <a class="card task" href="#pairs" onclick="view.name=''"><div class="ico">👂</div><div class="grow"><b>Минимальные пары</b><div class="small muted">${(PAIRS[lang] || PAIRS.en)[0].p[0].join(' / ')}: учимся слышать и говорить разницу</div></div></a>
+    ${PRON[lang].map((p, k) => `<a class="card task" href="#pron/${k}"><div class="ico">${p[0]}</div><div class="grow"><b>${esc(p[1])}</b>${cacheGet(PRON_KEY, lkey() + k) ? '<div class="small muted">✓ открыто</div>' : ''}</div></a>`).join('')}`);
 }
 async function renderPronTopic(i) {
-  const lang = me().lang, p = PRON[lang][i], k = lang + i;
+  const lang = me().lang, p = PRON[lang][i], k = lkey() + i;
   let t = cacheGet(PRON_KEY, k);
   if (!t) {
     setView(spinner('Готовлю урок произношения…'));
@@ -75,8 +107,7 @@ A.pronTry = async j => {
   el.textContent = 'Слушаю…';
   try {
     const t = await listen(); if (!t) { el.textContent = 'Не расслышал, ещё раз'; return; }
-    const w = tokens(deaccent(want.toLowerCase())), got = new Set(tokens(deaccent(t.toLowerCase())));
-    const sc = Math.round(w.filter(x => got.has(x)).length / w.length * 100);
+    const sc = Math.round(speechMatch(want, t) * 100);
     el.textContent = `${sc >= 80 ? '✅' : sc >= 50 ? '🟡' : '🔴'} ${sc}% · услышал: «${t}»`; if (sc >= 80) { sfx('ok'); addXP(2); } else sfx('no');
   } catch { el.textContent = 'Микрофон недоступен'; }
 };
@@ -113,7 +144,7 @@ A.storyNew = async i => {
   const len = { A0: '6-7 very short sentences, present tense, very common words', A1: '7-8 short sentences', A2: '8-10 sentences', B1: '10-12 sentences', B2: '12-14 sentences', C1: '12-15 sentences with idioms', C2: '12-15 rich sentences' }[s.level] || '10 sentences';
   try {
     const st = await ai(teacher(), `Write a short story in ${langInfo().target} for listening practice. Topic: ${topic}. Learner level ${s.level}: ${len}.
-It must sound like real native speakers today: include a bit of natural dialogue, everyday colloquial phrases, contractions, fillers where natural. No textbook clichés, no "AI-sounding" lines. ${lang === 'es' ? 'Use Spain Spanish by default.' : ''}
+It must sound like real native speakers today: include a bit of natural dialogue, everyday colloquial phrases, contractions, fillers where natural. No textbook clichés, no "AI-sounding" lines. ${langInfo().note}
 JSON: {"title":"","title_ru":"","sentences":[{"t":"one sentence","ru":"natural Russian translation"}],"vocab":[{"w":"useful word or phrase from the story","ru":"meaning","note_ru":"how natives use it, short"}] (5-8),"questions":[{"q_ru":"question in Russian about the story","options":["a","b","c"],"a":0}] (3, options in Russian)}`, { temperature: 0.9, timeout: 60000 });
     if (!st?.sentences?.length) throw new Error('Пустой ответ, попробуй ещё раз');
     Object.assign(st, { id: uid(), lang, level: s.level, at: Date.now() });
@@ -125,7 +156,7 @@ function drawStory(st) {
   window.__st = st; const lang = st.lang;
   if (v.dict) return drawDictation(st, v.dict);
   const full = st.sentences.map(x => x.t).join(' ');
-  setView(`<div class="row"><a href="#story" class="icon-btn">←</a><span class="pill ${lang}">${LANGS[lang].flag} ${st.level}</span></div>
+  setView(`<div class="row"><a href="#story" class="icon-btn">←</a><span class="pill ${lang}">${langInfo(lang).flag} ${st.level}</span></div>
     <h1>${esc(st.title)}</h1><p class="muted">${esc(st.title_ru || '')}</p>
     <div class="card center"><p class="small muted">Шаг 1. Послушай историю целиком, лучше без текста. Потом ещё раз с текстом.</p>
       <div class="big-audio"><button onclick="A.say(${attr(full)})">🔊</button><button class="slow" onclick="A.slow(${attr(full)})">🐢</button></div></div>
@@ -140,9 +171,11 @@ function drawStory(st) {
       ${Object.keys(v.ans).length === (st.questions || []).length && !st.done ? `<button class="btn block" style="margin-top:12px" onclick="A.storyDone()">Готово ✓</button>` : ''}${st.done ? '<p class="center">✅ История пройдена</p>' : ''}</div>`
     : `<button class="btn block" onclick="view.story.text=true;drawStory(window.__st)">Показать текст →</button>`}`);
 }
-function tapWords(t, j) { let k = 0; return t.split(/(\s+)/).map(w => /\p{L}/u.test(w) ? `<span class="tw" onclick="A.storyWord(${j},${k++})">${esc(w)}</span>` : esc(w)).join(''); }
+/* Слова фразы для нажатия: в японском пробелов нет, режем словарём браузера (Intl.Segmenter) */
+function tapParts(t) { t = String(t || ''); return JA_RE.test(t) && window.Intl && Intl.Segmenter ? [...new Intl.Segmenter('ja', { granularity: 'word' }).segment(t)].map(x => x.segment) : t.split(/(\s+)/); }
+function tapWords(t, j) { let k = 0; return tapParts(t).map(w => /\p{L}/u.test(w) ? `<span class="tw" onclick="A.storyWord(${j},${k++})">${esc(w)}</span>` : esc(w)).join(''); }
 A.storyWord = async (j, k) => {
-  const st = window.__st, sent = st.sentences[j].t, word = sent.split(/\s+/).filter(w => /\p{L}/u.test(w))[k].replace(/^[^\p{L}]+|[^\p{L}'’]+$/gu, '');
+  const st = window.__st, sent = st.sentences[j].t, word = tapParts(sent).filter(w => /\p{L}/u.test(w))[k].replace(/^[^\p{L}]+|[^\p{L}'’]+$/gu, '');
   const key = j + ':' + word.toLowerCase(); st.gloss = st.gloss || {};
   let box = $('#wpop'); if (!box) { box = document.createElement('div'); box.id = 'wpop'; box.className = 'wpop card'; document.body.appendChild(box); }
   const draw = g => { box.innerHTML = `<div class="row"><div class="grow"><b>${esc(g.lemma || word)}</b> <span class="muted small">${esc(g.pos || '')}</span><div>${esc(g.ru || '…')}</div>${g.note_ru ? `<div class="small muted">${esc(g.note_ru)}</div>` : ''}</div>
@@ -157,7 +190,7 @@ A.storyWord = async (j, k) => {
 A.storyWordAdd = key => { const g = window.__st.gloss[key]; if (addCard({ front: g.lemma, back: g.ru, example: g.ex })) { save(); toast('Добавлено в карточки'); } else toast('Уже в карточках'); };
 /* Диктант: сравнение по словам (LCS), без ИИ, работает мгновенно */
 function wordDiff(want, got) {
-  const W = want.split(/\s+/).filter(Boolean), G = got.split(/\s+/).filter(Boolean);
+  const sp = x => tapParts(x).filter(w => /[\p{L}\p{N}]/u.test(w)), W = sp(want), G = sp(got);
   const nw = W.map(w => deaccent(norm(w))), ng = G.map(w => deaccent(norm(w)));
   const L = Array.from({ length: W.length + 1 }, () => new Array(G.length + 1).fill(0));
   for (let i = W.length - 1; i >= 0; i--) for (let j = G.length - 1; j >= 0; j--) L[i][j] = nw[i] === ng[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
@@ -209,11 +242,33 @@ const EXAMS = {
   en: { name: 'IELTS', writing: [
     ['w2', 'Writing Task 2 — эссе', 'IELTS Academic/General Writing Task 2 essay (opinion, discussion, problem-solution or two-part question), 250+ words, 40 minutes', 250],
     ['w1g', 'Writing Task 1 — письмо (General)', 'IELTS General Training Writing Task 1 letter (formal, semi-formal or informal), 150+ words, 20 minutes', 150],
-  ], speak: 'an official IELTS Speaking examiner. Run a realistic test: Part 1 (4-5 short questions about familiar topics), then Part 2 (give a cue card with a topic and 3-4 bullet points, ask the candidate to speak for 1-2 minutes), then Part 3 (abstract discussion questions linked to Part 2). Ask ONE question at a time, keep a neutral friendly examiner tone, move between parts naturally' },
+  ], targets: ['6.0', '6.5', '7.0', '7.5', '8.0'], crit: 'IELTS Writing band descriptors (Task Achievement/Response, Coherence and Cohesion, Lexical Resource, Grammatical Range and Accuracy; each 0-9) and an overall band',
+  speak: 'an official IELTS Speaking examiner. Run a realistic test: Part 1 (4-5 short questions about familiar topics), then Part 2 (give a cue card with a topic and 3-4 bullet points, ask the candidate to speak for 1-2 minutes), then Part 3 (abstract discussion questions linked to Part 2). Ask ONE question at a time, keep a neutral friendly examiner tone, move between parts naturally' },
   es: { name: 'DELE', writing: [
     ['t1', 'Expresión escrita — Tarea 1 (B2)', 'DELE B2 Expresión e interacción escritas, Tarea 1: a letter/email or forum reply reacting to a given situation or text, 150-180 words', 150],
     ['t2', 'Expresión escrita — Tarea 2 (B2)', 'DELE B2 Expresión e interacción escritas, Tarea 2: article, review, opinion text or report based on given data, 150-180 words', 150],
-  ], speak: 'an official DELE B2 oral examiner (Expresión e interacción orales). Run a realistic test: Tarea 1 (the candidate gives a short opinion on proposals about a problem, then you discuss), Tarea 2 (describe a photo situation in words and imagine what happens, then talk about personal experience), Tarea 3 (comment on survey data and give opinion). Ask ONE question at a time, in Spanish, neutral and friendly' },
+  ], targets: ['B2', 'C1'], crit: 'DELE B2 criteria (Adecuación a la tarea, Coherencia, Corrección, Alcance; each 0-3) and say whether it would likely be APTO',
+  speak: 'an official DELE B2 oral examiner (Expresión e interacción orales). Run a realistic test: Tarea 1 (the candidate gives a short opinion on proposals about a problem, then you discuss), Tarea 2 (describe a photo situation in words and imagine what happens, then talk about personal experience), Tarea 3 (comment on survey data and give opinion). Ask ONE question at a time, in Spanish, neutral and friendly' },
+  fr: { name: 'DELF', writing: [
+    ['pe', 'Production écrite (B2) — эссе-мнение', 'DELF B2 Production écrite: an argumentative text (formal letter, opinion article or forum contribution) taking a clear position on a given issue, 250+ words', 250],
+    ['pe1', 'Production écrite (B1) — письмо', 'DELF B1 Production écrite: an essay, letter or forum post expressing your opinion and experience on a general topic, 160+ words', 160],
+  ], targets: ['B1', 'B2', 'C1'], crit: 'DELF B2 Production écrite grid (Respect de la consigne, Correction sociolinguistique, Capacité à argumenter, Cohérence et cohésion, Lexique, Morphosyntaxe; total out of 25) and say whether it would likely pass (12.5+/25)',
+    speak: 'an official DELF B2 oral examiner (Production orale). Run a realistic test: give the candidate a short provocative document (2-3 sentences summarising an opinion piece), let them present the problem and defend a point of view, then debate with them, playing devil\'s advocate. Ask ONE question at a time, in French, using vous, neutral and friendly' },
+  pt: { name: 'CAPLE', writing: [
+    ['d1', 'Produção escrita — carta/e-mail (B2)', 'CAPLE DIPLE (B2) Produção escrita, part 1: a formal or semi-formal letter or e-mail reacting to a given situation, 120-150 words, European Portuguese', 120],
+    ['d2', 'Produção escrita — texto de opinião (B2)', 'CAPLE DIPLE (B2) Produção escrita, part 2: an opinion or argumentative text on a social topic, 180-220 words, European Portuguese', 180],
+  ], targets: ['B1', 'B2', 'C1'], crit: 'CAPLE writing criteria (Adequação à tarefa, Coesão e coerência, Correção gramatical, Vocabulário, Ortografia; each 0-5) and say whether it would likely pass. If the text is written in Brazilian Portuguese, accept it but note the European equivalents',
+    speak: 'an official CAPLE DIPLE (B2) oral examiner. Run a realistic test: 1) short interview about the candidate (work, studies, plans), 2) the candidate describes and comments on a situation you describe in words, 3) a discussion where you defend different opinions. Ask ONE question at a time, in European Portuguese, neutral and friendly' },
+  ja: { name: 'JLPT', writing: [
+    ['s1', '作文 — короткое сочинение', 'a Japanese composition (作文) on an everyday topic in です/ます style, 200-300 characters, the kind of writing used to prepare for JLPT reading and real life (JLPT itself has no writing part)', 200],
+    ['s2', 'メール — письмо', 'a polite Japanese e-mail to a teacher, colleague or host family (request, thanks or apology), 150-250 characters, correct keigo for the situation', 150],
+  ], targets: ['N5', 'N4', 'N3', 'N2', 'N1'], crit: 'JLPT-oriented criteria (task completion, grammar for the target N level, vocabulary and kanji usage, naturalness and register; each 0-5) and give the JLPT level (N5-N1) the text corresponds to',
+    speak: 'a friendly Japanese conversation examiner in the style of an OPI interview (JLPT has no speaking part, this trains real speaking): warm-up questions, then describing daily life and past experiences, then giving and supporting an opinion, then a short role-play. Ask ONE question at a time, in polite Japanese at the learner\'s level' },
+  ptbr: { name: 'Celpe-Bras', writing: [
+    ['c1', 'Tarefa escrita — e-mail ou carta', 'Celpe-Bras writing task: after reading a short text you summarise, an e-mail or letter to a given reader with a clear purpose (complaint, request, recommendation), 150-200 words, Brazilian Portuguese', 150],
+    ['c2', 'Tarefa escrita — artigo ou post', 'Celpe-Bras writing task: an article, blog post or opinion text for a given audience based on information you are given, 180-220 words, Brazilian Portuguese', 180],
+  ], targets: ['Intermediário', 'Intermediário Superior', 'Avançado', 'Avançado Superior'], crit: 'Celpe-Bras holistic writing grid (adequação contextual: purpose, reader and genre; adequação discursiva: coherence and cohesion; adequação linguística: vocabulary and grammar; each 0-5) and the certificate level it corresponds to',
+    speak: 'an official Celpe-Bras oral examiner (interação face a face). Run a realistic test: 5 minutes of personal questions, then describe in words an image or short text on a social topic, ask the candidate to comment and compare with their country, then discuss. Ask ONE question at a time, in Brazilian Portuguese, friendly' },
 };
 /* План к дате экзамена: сколько осталось, что делать на этой неделе, история результатов */
 function logExam(type, score) { const p = me(); p.examLog = (p.examLog || []).concat({ lang: p.lang, type, score: String(score || '—'), at: Date.now() }).slice(-60); save(); }
@@ -224,11 +279,11 @@ function examPlan(p, lang = p.lang) {
   const phase = days > 84 ? 'base' : days > 28 ? 'format' : 'mock';
   const need = { base: { write: 1, speak: 1 }, format: { write: 2, speak: 1 }, mock: { write: 3, speak: 2 } }[phase];
   const log = (p.examLog || []).filter(x => x.lang === lang && x.at >= weekStart());
-  return { name: EXAMS[lang].name, days, phase, need, target: e.target, wk: { write: log.filter(x => x.type === 'write').length, speak: log.filter(x => x.type === 'speak').length } };
+  return { name: exOf(lang).name, days, phase, need, target: e.target, wk: { write: log.filter(x => x.type === 'write').length, speak: log.filter(x => x.type === 'speak').length } };
 }
 function examPlanCard(p) {
-  const lang = p.lang, e = (p.exams || {})[lang] || {}, ep = examPlan(p), ex = EXAMS[lang];
-  const targets = lang === 'es' ? ['B2', 'C1'] : ['6.0', '6.5', '7.0', '7.5', '8.0'];
+  const lang = p.lang, e = (p.exams || {})[lang] || {}, ep = examPlan(p), ex = exOf(lang);
+  const targets = ex.targets;
   const phaseTxt = { base: 'Этап 1, база. Больше уроков, историй и слов, раз в неделю задание в формате экзамена.', format: 'Этап 2, формат. Каждую неделю эссе и письмо с таймером, устная часть, разбор ошибок.', mock: 'Этап 3, пробные экзамены. Всё строго по времени, повторяй свои ошибки и шаблоны фраз.' };
   const hist = (p.examLog || []).filter(x => x.lang === lang).slice(-6).reverse();
   return `<div class="card"><b>📅 Мой экзамен</b>
@@ -242,13 +297,13 @@ function examPlanCard(p) {
 }
 A.examSet = (k, v) => { const p = me(); p.exams = p.exams || {}; p.exams[p.lang] = Object.assign({}, p.exams[p.lang], { [k]: v }); save(); renderExam(); };
 function renderExam() {
-  const lang = me().lang, ex = EXAMS[lang];
+  const lang = me().lang, ex = exOf(lang);
   setView(`<div class="row"><a href="#home" class="icon-btn">←</a></div><h1>🎓 ${ex.name}</h1>${langSwitch()}
     <p class="muted">Задания в формате настоящего экзамена с оценкой по официальным критериям. Цель — уровень B2–C1.</p>
     ${examPlanCard(me())}
     <h2>✍️ Письмо</h2>
-    ${ex.writing.map(w => `<a class="card task" onclick="A.examWrite('${w[0]}')"><div class="ico">📝</div><div class="grow"><b>${esc(w[1])}</b><div class="small muted">от ${w[3]} слов · оценка как на экзамене</div></div></a>`).join('')}
+    ${ex.writing.map(w => `<a class="card task" onclick="A.examWrite('${w[0]}')"><div class="ico">📝</div><div class="grow"><b>${esc(w[1])}</b><div class="small muted">от ${w[3]} ${lang === 'ja' ? 'знаков' : 'слов'} · оценка как на экзамене</div></div></a>`).join('')}
     <h2>🗣 Устная часть</h2>
     <a class="card task" href="#talk/exam"><div class="ico">🎙</div><div class="grow"><b>Разговор с экзаменатором</b><div class="small muted">Все части устного экзамена по очереди и итоговая оценка</div></div></a>`);
 }
-A.examWrite = id => { const w = EXAMS[me().lang].writing.find(x => x[0] === id); view.name = 'write'; view.data = { exam: w }; location.hash = '#write'; newWriteTask(); };
+A.examWrite = id => { const w = exOf().writing.find(x => x[0] === id); view.name = 'write'; view.data = { exam: w }; location.hash = '#write'; newWriteTask(); };

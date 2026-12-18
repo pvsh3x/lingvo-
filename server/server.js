@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import * as webpush from 'web-push';
-import { phraseOfDay } from './phrases.js';
+import { phraseOfDay, PHRASES } from './phrases.js';
 import { createLessons } from './lessons.js';
 import { createProxy } from './proxy.js';
 
@@ -255,17 +255,19 @@ const g = (id, m, f) => USERS[id].g === 'f' ? f : m;
 const PET = ['солнышко', 'зайка', 'умничка'];
 const petMaybe = id => sweet(id) && Math.random() < 0.4 ? `, ${pick(PET)}` : '';
 const lang = id => S.users[id].summary?.lang || 'en';
+const LANG_GEN = { en: 'английского', es: 'испанского', fr: 'французского', pt: 'португальского', ja: 'японского' };
+const FLAGS = { en: '🇬🇧', es: '🇪🇸', fr: '🇫🇷', pt: '🇵🇹', ja: '🇯🇵' };
 function phraseBlock(id, dateKey = today()) {
-  const L = lang(id) === 'es' ? 'es' : 'en';
+  const l = lang(id), br = l === 'pt' && S.users[id].summary?.pv === 'br', L = br ? 'ptbr' : PHRASES[l] ? l : 'en';
   const [ph, tr, ex] = phraseOfDay(L, dateKey);
-  return `${L === 'es' ? '🇪🇸' : '🇬🇧'} <b>Фраза дня:</b> ${esc(ph)}\n<i>${esc(tr)}</i>\n${esc(ex)}`;
+  return `${br ? '🇧🇷' : FLAGS[L] || '🇬🇧'} <b>Фраза дня:</b> ${esc(ph)}\n<i>${esc(tr)}</i>\n${esc(ex)}`;
 }
 const who = id => sweet(id) ? 'Моти 🐰' : 'Лео 🦊';
 
 function statsText(id) {
   const s = S.users[id].summary;
   if (!s) return `Я пока не ${sweet(id) ? 'видела' : 'видел'} прогресса. Открой приложение, и оно само пришлёт данные.`;
-  const langs = Object.entries(s.langs || {}).map(([k, v]) => `${k === 'es' ? '🇪🇸' : '🇬🇧'} ${v.level} · ${v.wk} очков за неделю · ${v.learned} слов выучено`).join('\n');
+  const langs = Object.entries(s.langs || {}).map(([k, v]) => `${k === 'pt' && s.pv === 'br' ? '🇧🇷' : FLAGS[k] || k} ${v.level} · ${v.wk} очков за неделю · ${v.learned} слов выучено`).join('\n');
   return `🔥 Серия: <b>${streakOf(id)}</b> дн.${s.freezes ? ` · 🧊 ${s.freezes}` : ''}\nСегодня: <b>${todayXP(id)}</b> из ${s.goal || 50} очков\n${langs}\n💞 Вместе подряд: <b>${pairStreak()}</b> дн.`;
 }
 
@@ -293,7 +295,7 @@ async function reminderTick() {
       } else {
         const st = streakOf(id);
         const head = sweet(id)
-          ? pick([`Привет${petMaybe(id)} 🌸 Я соскучилась! Пару минут английского?`, `Это ${who(id)}. Давай чуть-чуть позанимаемся вместе? 💕`, `Небольшой урок перед отдыхом${petMaybe(id)}? Я рядом 🐰`])
+          ? pick([`Привет${petMaybe(id)} 🌸 Я соскучилась! Пару минут ${LANG_GEN[lang(id)] || 'практики'}?`, `Это ${who(id)}. Давай чуть-чуть позанимаемся вместе? 💕`, `Небольшой урок перед отдыхом${petMaybe(id)}? Я рядом 🐰`])
           : pick(['🦊 Пора на короткий урок. 5 минут, и день засчитан.', '🦊 Лео на связи: сегодня ещё не было практики. Начнём?', '🦊 Маленький шаг сегодня = большой результат к экзамену.']);
         const sTxt = st > 0 ? `\n🔥 Серия: ${st} дн. Не дадим ей прерваться.` : '';
         await notify(id, `${head}${sTxt}\n\n${phraseBlock(id)}\n\n<i>Если ты уже ${g(id, 'занимался', 'занималась')}, просто открой приложение, чтобы я увидел${sweet(id) ? 'а' : ''}.</i>`, openBtn(sweet(id) ? '🌸 Открыть урок' : '▶️ Открыть урок'));

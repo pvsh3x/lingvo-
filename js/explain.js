@@ -4,7 +4,7 @@
 function explainTopics() {
   const lang = me().lang, us = units(), cur = Math.min(Math.floor(prog() / NODES.length), us.length - 1);
   // темы пройденных юнитов и текущего: объяснять можно только то, что уже встречалось
-  return us.slice(0, cur + 1).map((u, i) => ({ i, title: u[0], g: lang === 'es' ? u[3] : u[2], e: u[4] })).reverse();
+  return us.slice(0, cur + 1).map((u, i) => ({ i, title: u[0], g: gram(u, lang), e: u[4] })).reverse();
 }
 function renderExplain() {
   const d = view.name === 'explain' ? view.data : null;
@@ -34,7 +34,7 @@ function renderExplain() {
 A.explainPick = i => { const t = explainTopics().find(x => x.i === i); view.name = 'explain'; view.data = { topic: t, round: 0 }; renderExplain(); };
 A.explainSend = async () => {
   const d = view.data, text = ($('#expl').value || '').trim();
-  if (tokens(text).length < 5) return toast('Напиши чуть подробнее');
+  if (wordCount(text) < 5) return toast('Напиши чуть подробнее');
   const btn = document.querySelector('button[onclick="A.explainSend()"]'); btn.disabled = true; btn.textContent = `${mascotName()} думает…`;
   try {
     const first = !d.r;

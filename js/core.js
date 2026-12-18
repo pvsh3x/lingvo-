@@ -1,16 +1,41 @@
 /* Lingvo · Ядро. Файлы грузятся по порядку (index.html), у всех общая область видимости.
-   Lingvo — личное приложение для английского и испанского. Без сервера: данные в браузере, ИИ через ключ пользователя. */
+   Lingvo — личное приложение для английского, испанского, французского, португальского и японского. Без сервера: данные в браузере, ИИ через ключ пользователя. */
 'use strict';
 
 /* ---------- Константы ---------- */
 const LANGS = {
-  en: { name: 'Английский', prep: 'английском', short: 'EN', flag: '🇬🇧', target: 'English', tts: 'en-US' },
-  es: { name: 'Испанский', prep: 'испанском', short: 'ES', flag: '🇪🇸', target: 'Spanish (Spain, but mention Latin American variants when useful)', tts: 'es-ES' },
+  en: { name: 'Английский', prep: 'английском', po: 'по-английски', short: 'EN', flag: '🇬🇧', target: 'English', tts: 'en-US', exam: 'IELTS', voice: 'Aoede', hello: 'Hello! How are you today?',
+    note: "Prefer contractions and natural spoken forms (gonna, I'd, kinda) where natives use them, and mark register when it matters.",
+    card: 'For phrasal verbs and collocations give the whole expression.' },
+  es: { name: 'Испанский', prep: 'испанском', po: 'по-испански', short: 'ES', flag: '🇪🇸', target: 'Spanish (Spain, but mention Latin American variants when useful)', tts: 'es-ES', exam: 'DELE', voice: 'Leda', hello: '¡Hola! ¿Qué tal?',
+    note: 'Prefer natural spoken forms (¿qué tal?, vale, o sea) and mark register when it matters. Default to Spain but note common Latin American alternatives.',
+    card: 'For nouns include the article (el/la). Use Spain usage, add a Latin American variant in note_ru when it differs.' },
+  fr: { name: 'Французский', prep: 'французском', po: 'по-французски', short: 'FR', flag: '🇫🇷', target: 'French (France)', tts: 'fr-FR', exam: 'DELF', voice: 'Leda', hello: 'Salut ! Ça va ?',
+    note: "Use natural spoken French: on instead of nous, the dropped ne in casual speech (je sais pas, t'as vu ?), du coup, carrément, trop bien; always mark tu vs vous. Default to France, mention Québec or Belgian variants only when striking. Point out liaison and silent letters when they matter.",
+    card: "For nouns include the article (le/la/l'/un/une) so the gender is visible. Mention a tricky liaison or silent ending in note_ru." },
+  pt: { name: 'Португальский', prep: 'португальском', po: 'по-португальски', short: 'PT', flag: '🇵🇹', target: 'European Portuguese (Portugal)', tts: 'pt-PT', exam: 'CAPLE', voice: 'Leda', hello: 'Olá! Tudo bem?',
+    note: 'Use natural spoken European Portuguese (tu, estou a fazer, fixe, pá, pronto, giro). In the Russian explanations always point out how it is said in Brazil when it differs (🇧🇷: você, estou fazendo, ônibus, café da manhã, legal).',
+    card: 'For nouns include the article (o/a). Use Portugal usage; if the word or form differs in Brazil, add it in note_ru as 🇧🇷 ….' },
+  ja: { name: 'Японский', prep: 'японском', po: 'по-японски', short: 'JA', flag: '🇯🇵', target: 'Japanese (standard Tokyo Japanese)', tts: 'ja-JP', exam: 'JLPT', voice: 'Leda', hello: 'こんにちは！げんきですか？', script: true,
+    note: 'Use natural modern Japanese: polite です/ます by default, and show the casual forms friends really use (だよね, じゃん, ちゃう) with a register note. WRITING: at A0-A1 write mostly in hiragana/katakana with only the most basic kanji; from A2 use normal kanji. Wherever a Japanese word appears next to Russian (words, translations, match pairs), add the kana reading and romaji in the Russian part, e.g. "студент (がくせい, gakusei)". In "build" and "listen" exercises split the answer and the distractors into short chunks separated by single spaces (e.g. "わたし は がくせい です"), never inside a word; everywhere else write Japanese normally without spaces.',
+    card: 'If the word has kanji, put the kana reading and romaji in front of the Russian translation in "ru", e.g. "(がくせい, gakusei) студент".' },
 };
+/* Португальский: по умолчанию европейский (так хочет Вероника), бразильский — переключатель в Профиле */
+const PT_BR = { flag: '🇧🇷', target: 'Brazilian Portuguese', tts: 'pt-BR', exam: 'Celpe-Bras', hello: 'Oi! Tudo bem?',
+  note: 'Use natural spoken Brazilian Portuguese (você, a gente, tá, pra, né?, beleza, legal). In the Russian explanations always point out how it is said in Portugal when it differs (🇵🇹: tu, estou a fazer, autocarro, pequeno-almoço, fixe).',
+  card: 'For nouns include the article (o/a). Use Brazilian usage; if the word or form differs in Portugal, add it in note_ru as 🇵🇹 ….' };
+function langInfo(lang) { const p = me(), k = lang || (p && p.lang) || 'en'; return k === 'pt' && p && p.ptVariant === 'br' ? Object.assign({}, LANGS.pt, PT_BR) : LANGS[k]; }
+/* Грамматика юнита для языка: [2] EN, [3] ES, [6] FR, [7] PT, [8] JA (см. curriculum.js) */
+const GIDX = { en: 2, es: 3, fr: 6, pt: 7, ja: 8 };
+function gram(u, lang) { return u[GIDX[lang || me().lang]] || u[2]; }
+/* Языки профиля: те, что подключены (есть прогресс) и не выключены. Новые языки подключаются в Профиле */
+/* Ключ кэшей языка: бразильский португальский хранит уроки, теорию и слова отдельно от европейского */
+function lkey(lang) { const p = me(), k = lang || p.lang; return k === 'pt' && p.ptVariant === 'br' ? 'pt-br' : k; }
+function myLangs(p = me()) { return Object.keys(LANGS).filter(k => p.langs[k] && !(p.langsOff || []).includes(k)); }
 const LEVELS = ['A0', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 const PRESETS = [
   { name: 'Павел', avatar: '🧔', levels: { en: 'A2', es: 'A0' } },
-  { name: 'Вероника', avatar: '🌸', levels: { en: 'B1', es: 'A2' }, style: 'sweet' },
+  { name: 'Вероника', avatar: '🌸', levels: { en: 'B1', es: 'A2', fr: 'A0', pt: 'A0', ja: 'A0' }, style: 'sweet' },
 ];
 const STORE = 'lingvo-v1';
 const DAY = 86400000;
@@ -49,8 +74,8 @@ async function syncApi(path, opts = {}) {
 }
 function syncSummary(p) {
   const days = {}; for (let i = 0; i < 21; i++) { const k = todayKey(new Date(Date.now() - i * DAY)); const x = dayXP(p, k); if (x) days[k] = x; }
-  const langs = {}; for (const k of Object.keys(LANGS)) { const s = p.langs[k]; langs[k] = { level: s.level, xp: s.xp, cards: s.cards.length, learned: s.cards.filter(c => c.reps >= 3).length, wk: last7(s), lessons: s.lessons }; }
-  return { name: p.name, avatar: p.avatar, style: p.style, lang: p.lang, streak: streak(p), freezes: p.freezes || 0, goal: p.goal, today: { key: todayKey(), xp: dayXP(p, todayKey()) }, days, langs, at: Date.now() };
+  const langs = {}; for (const k of myLangs(p)) { const s = p.langs[k]; langs[k] = { level: s.level, xp: s.xp, cards: s.cards.length, learned: s.cards.filter(c => c.reps >= 3).length, wk: last7(s), lessons: s.lessons }; }
+  return { name: p.name, avatar: p.avatar, style: p.style, lang: p.lang, pv: p.ptVariant, streak: streak(p), freezes: p.freezes || 0, goal: p.goal, today: { key: todayKey(), xp: dayXP(p, todayKey()) }, days, langs, at: Date.now() };
 }
 function takePartner(o, pair) {
   if (!o) return;
@@ -81,18 +106,30 @@ async function syncNow(full = true) {
   finally { syncMute = true; save(); syncMute = false; syncBusy = false; }
 }
 
+function newProfile(pr) {
+  const langs = {}; for (const [k, l] of Object.entries(pr.levels || { en: 'A1', es: 'A0' })) if (LANGS[k]) langs[k] = newLangState(l);
+  return { id: uid(), name: pr.name, avatar: pr.avatar || '🙂', style: pr.style || 'classic', lang: 'en' in langs ? 'en' : Object.keys(langs)[0], goal: 50, interests: '', langs };
+}
+/* Профиль мог прийти из старой копии или с выключенным языком: текущий язык всегда один из включённых */
+function fixProfile(p) { if (!p || !p.langs) return; if (!myLangs(p).length) p.langsOff = []; if (!myLangs(p).includes(p.lang)) p.lang = myLangs(p)[0]; }
 function newLangState(level) { return { level, xp: 0, days: {}, cards: [], lessons: 0, chats: 0, writings: 0, topics: [] }; }
-function me() { return DB.profiles.find(p => p.id === DB.current); }
+function me() { const p = DB.profiles.find(p => p.id === DB.current); if (p && p.langs && !(p.langs[p.lang] && !(p.langsOff || []).includes(p.lang))) fixProfile(p); return p; }
 function L() { const p = me(); return p.langs[p.lang]; }
-function langInfo() { return LANGS[me().lang]; }
 
 /* ---------- Утилиты ---------- */
+const JA_RE = /[\u3040-\u30ff\u4e00-\u9fff]/;
+// число слов: в японском пробелов нет, считаем по словарю браузера (Intl.Segmenter), иначе ~2 знака на слово
+function wordCount(t) {
+  t = String(t || ''); if (!JA_RE.test(t)) return t.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length;
+  if (window.Intl && Intl.Segmenter) return [...new Intl.Segmenter('ja', { granularity: 'word' }).segment(t)].filter(x => x.isWordLike).length;
+  return Math.ceil(t.replace(/[\s。、！？「」]/g, '').length / 2);
+}
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const attr = s => esc(JSON.stringify(s));
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 const todayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const norm = s => String(s || '').toLowerCase().replace(/[¿¡.,!?;:"'«»“”’()\-–—]/g, ' ').replace(/\s+/g, ' ').trim();
+const norm = s => String(s || '').toLowerCase().replace(/[¿¡.,!?;:"'«»“”’()\-–—。、！？「」『』・〜…　]/g, ' ').replace(/\s+/g, ' ').trim();
 const deaccent = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[a[i], a[j]] = [a[j], a[i]]; } return a; };
 function toast(msg, ms = 2400) {
@@ -213,11 +250,12 @@ function loadVoices() { voices = speechSynthesis.getVoices(); if (document.getEl
 if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; setTimeout(loadVoices, 600); }
 /* Каталог голосов: пол и акцент по известным именам (Apple, Google, Microsoft), «шуточные» голоса скрываем */
 const VOICE_JUNK = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|junior|ralph|kathy|deranged|hysterical)\b/i;
-const VOICE_F = /\b(samantha|ava|allison|susan|victoria|zoe|zoey|nicky|karen|catherine|moira|tessa|kate|serena|martha|fiona|veena|isha|sangeeta|joelle|evelyn|noelle|female|zira|jenny|aria|hazel|libby|sonia|michelle|emma|natasha|clara|monica|mónica|paulina|marisol|angelica|angélica|isabela|soledad|francisca|esperanza|elvira|helena|laura|sabina|dalia|elena|ximena|camila|lucia|lucía|paloma|google español|google us english)\b/i;
-const VOICE_M = /\b(alex|aaron|tom|fred|evan|nathan|daniel|arthur|oliver|gordon|lee|rishi|male|david|mark|guy|george|ryan|william|thomas|jorge|juan|diego|carlos|pablo|raul|raúl|alvaro|álvaro|jorge|jaime|gonzalo|tomas|tomás)\b/i;
+const VOICE_F = /\b(samantha|ava|allison|susan|victoria|zoe|zoey|nicky|karen|catherine|moira|tessa|kate|serena|martha|fiona|veena|isha|sangeeta|joelle|evelyn|noelle|female|zira|jenny|aria|hazel|libby|sonia|michelle|emma|natasha|clara|monica|mónica|paulina|marisol|angelica|angélica|isabela|soledad|francisca|esperanza|elvira|helena|laura|sabina|dalia|elena|ximena|camila|lucia|lucía|paloma|google español|google us english|amelie|amélie|audrey|aurelie|aurélie|marie|virginie|denise|julie|joana|catarina|luciana|fernanda|francisca|raquel|ines|inês|kyoko|o-ren|nanami|ayumi|haruka|sayaka|mizuki|google français|google português|google 日本語)\b/i;
+const VOICE_M = /\b(alex|aaron|tom|fred|evan|nathan|daniel|arthur|oliver|gordon|lee|rishi|male|david|mark|guy|george|ryan|william|thomas|jorge|juan|diego|carlos|pablo|raul|raúl|alvaro|álvaro|jorge|jaime|gonzalo|tomas|tomás|nicolas|henri|claude|antoine|paul|felipe|duarte|joaquim|ricardo|hattori|otoya|ichiro|keita)\b/i;
 const ACCENTS = { 'en-US': '🇺🇸 США', 'en-GB': '🇬🇧 Британия', 'en-AU': '🇦🇺 Австралия', 'en-IE': '🇮🇪 Ирландия', 'en-ZA': '🇿🇦 ЮАР', 'en-IN': '🇮🇳 Индия', 'en-NZ': '🇳🇿 Н. Зеландия', 'en-CA': '🇨🇦 Канада', 'en-SC': '🏴 Шотландия',
-  'es-ES': '🇪🇸 Испания', 'es-MX': '🇲🇽 Мексика', 'es-AR': '🇦🇷 Аргентина', 'es-CO': '🇨🇴 Колумбия', 'es-CL': '🇨🇱 Чили', 'es-US': '🇺🇸 США (лат.)', 'es-419': '🌎 Латинская Ам.' };
-const ACC_ORDER = ['en-US', 'en-GB', 'es-ES', 'es-MX', 'en-AU', 'en-IE', 'en-CA', 'es-AR', 'es-CO', 'es-US', 'es-CL'];
+  'es-ES': '🇪🇸 Испания', 'es-MX': '🇲🇽 Мексика', 'es-AR': '🇦🇷 Аргентина', 'es-CO': '🇨🇴 Колумбия', 'es-CL': '🇨🇱 Чили', 'es-US': '🇺🇸 США (лат.)', 'es-419': '🌎 Латинская Ам.',
+  'fr-FR': '🇫🇷 Франция', 'fr-CA': '🇨🇦 Квебек', 'fr-BE': '🇧🇪 Бельгия', 'fr-CH': '🇨🇭 Швейцария', 'pt-PT': '🇵🇹 Португалия', 'pt-BR': '🇧🇷 Бразилия', 'ja-JP': '🇯🇵 Япония' };
+const ACC_ORDER = ['en-US', 'en-GB', 'es-ES', 'es-MX', 'fr-FR', 'pt-PT', 'pt-BR', 'ja-JP', 'fr-CA', 'en-AU', 'en-IE', 'en-CA', 'es-AR', 'es-CO', 'es-US', 'es-CL'];
 function voiceInfo(v) {
   const lc = v.lang.replace('_', '-'), nm = v.name.replace(/^(Microsoft|Google)\s+/i, '');
   const g = VOICE_F.test(v.name) && !/\bmale\b/i.test(v.name) ? 'f' : VOICE_M.test(v.name) ? 'm' : '';
@@ -233,7 +271,7 @@ function voicesFor(lang) {
 function pickVoice(lang) {
   const want = (DB.settings.voice || {})[lang], list = voicesFor(lang);
   if (want) { const v = voices.find(v => v.name === want); if (v) return v; }
-  const code = LANGS[lang].tts;
+  const code = langInfo(lang).tts;
   const x = list.find(x => x.lc === code && x.v.localService) || list.find(x => x.lc === code) || list[0];
   return x && x.v;
 }
@@ -243,8 +281,8 @@ const AI_VOICES = [
   ['Callirrhoe', 'f', 'непринуждённый'], ['Despina', 'f', 'плавный'], ['Laomedeia', 'f', 'весёлый'], ['Autonoe', 'f', 'бодрый'], ['Erinome', 'f', 'чёткий'], ['Kore', 'f', 'уверенный'], ['Gacrux', 'f', 'зрелый'], ['Pulcherrima', 'f', 'энергичный'],
   ['Puck', 'm', 'жизнерадостный'], ['Achird', 'm', 'дружелюбный'], ['Zubenelgenubi', 'm', 'разговорный'], ['Umbriel', 'm', 'спокойный'], ['Algieba', 'm', 'бархатный'], ['Charon', 'm', 'как диктор'], ['Iapetus', 'm', 'чёткий'],
   ['Sadachbia', 'm', 'живой'], ['Fenrir', 'm', 'эмоциональный'], ['Orus', 'm', 'твёрдый'], ['Schedar', 'm', 'ровный'], ['Enceladus', 'm', 'с придыханием'], ['Algenib', 'm', 'с хрипотцой'], ['Alnilam', 'm', 'решительный'], ['Rasalgethi', 'm', 'серьёзный'], ['Sadaltager', 'm', 'как лектор']];
-const TTS_ACCENTS = { en: [['en-US', '🇺🇸 Американский'], ['en-GB', '🇬🇧 Британский']], es: [['es-ES', '🇪🇸 Испания'], ['es-MX', '🇲🇽 Мексика']] };
-function ttsCfg(lang) { return Object.assign({ voice: lang === 'es' ? 'Leda' : 'Aoede', accent: LANGS[lang].tts }, ((DB.settings.tts || {})[lang]) || {}); }
+const TTS_ACCENTS = { en: [['en-US', '🇺🇸 Американский'], ['en-GB', '🇬🇧 Британский']], es: [['es-ES', '🇪🇸 Испания'], ['es-MX', '🇲🇽 Мексика']], fr: [['fr-FR', '🇫🇷 Франция'], ['fr-CA', '🇨🇦 Квебек']], pt: [['pt-PT', '🇵🇹 Португалия'], ['pt-BR', '🇧🇷 Бразилия']], ja: [['ja-JP', '🇯🇵 Токио']] };
+function ttsCfg(lang) { const li = langInfo(lang); return Object.assign({ voice: li.voice || 'Aoede', accent: li.tts }, ((DB.settings.tts || {})[lang]) || {}); }
 function ttsOn() { const s = DB.settings; return s.provider === 'gemini' && (!!s.key || srvAI()) && (s.tts || {}).mode !== 'system'; }
 const ttsMem = new Map(), ttsPending = new Map(); let ttsWarned = 0, speakSeq = 0;
 // лимит закончился — помним это и после перезапуска приложения, чтобы не ждать отказа Google на каждое нажатие
@@ -360,7 +398,7 @@ function speak(text, lang, forceVoice, rate, quick) {
 function sysSpeak(text, lang, forceVoice, rate) {
   try { player.pause(); } catch { }
   if (!('speechSynthesis' in window)) return;
-  const ss = window.speechSynthesis, code = LANGS[lang].tts;
+  const ss = window.speechSynthesis, code = langInfo(lang).tts;
   if (!voices.length) loadVoices();
   const make = () => {
     const u = new SpeechSynthesisUtterance(text);

@@ -14,15 +14,15 @@ function renderMyText() {
   setView(`<div class="row"><a href="#home" class="icon-btn">←</a></div>
     <h1>📰 Урок по своему тексту</h1>${langSwitch()}
     <div class="card"><p class="small">Вставь любой текст на ${langInfo().prep}: статью, песню, кусок субтитров из сериала, пост. Я сделаю из него урок: слова, грамматику, «как говорят в жизни» и задания. Это самый живой язык.</p>
-      <textarea id="mytext" style="min-height:180px" autocorrect="off" spellcheck="false" placeholder="Вставь текст сюда" oninput="$('#mtc').textContent=tokens(this.value).length">${esc(view.myDraft || '')}</textarea>
-      <div class="row small muted"><span class="grow">Слов: <span id="mtc">${tokens(view.myDraft || '').length}</span></span>${navigator.clipboard?.readText ? '<button class="btn sm soft" onclick="A.myPaste()">📋 Вставить</button>' : ''}</div>
+      <textarea id="mytext" style="min-height:180px" autocorrect="off" spellcheck="false" placeholder="Вставь текст сюда" oninput="$('#mtc').textContent=wordCount(this.value)">${esc(view.myDraft || '')}</textarea>
+      <div class="row small muted"><span class="grow">Слов: <span id="mtc">${wordCount(view.myDraft || '')}</span></span>${navigator.clipboard?.readText ? '<button class="btn sm soft" onclick="A.myPaste()">📋 Вставить</button>' : ''}</div>
       <button class="btn block" style="margin-top:10px" onclick="A.myTextGo()">Сделать урок</button></div>
     ${list.length ? `<h2>Мои тексты</h2>${list.map((x, i) => `<a class="card task" onclick="A.myTextOpen(${i})"><div class="ico">📄</div><div class="grow"><b>${esc(x.title)}</b><div class="small muted">${new Date(x.t).toLocaleDateString('ru')} · открывается мгновенно</div></div></a>`).join('')}` : ''}`);
 }
-A.myPaste = async () => { try { const t = await navigator.clipboard.readText(); $('#mytext').value = t; $('#mtc').textContent = tokens(t).length; } catch { toast('Не получилось прочитать буфер: вставь текст вручную'); } };
+A.myPaste = async () => { try { const t = await navigator.clipboard.readText(); $('#mytext').value = t; $('#mtc').textContent = wordCount(t); } catch { toast('Не получилось прочитать буфер: вставь текст вручную'); } };
 A.myTextGo = async () => {
   const text = ($('#mytext') ? $('#mytext').value : view.myDraft || '').trim(); view.myDraft = text; // при «Ещё раз» поля уже нет — берём сохранённый текст
-  const n = tokens(text).length;
+  const n = wordCount(text);
   if (n < 15) return toast('Нужно хотя бы 15 слов');
   if ((text.match(/[А-Яа-яЁё]/g) || []).length > text.length * 0.3) return toast(`Это похоже на русский текст. Нужен текст на ${langInfo().prep}`);
   const len = { A0: 50, A1: 70, A2: 110, B1: 170, B2: 230, C1: 280, C2: 320 }[L().level];
