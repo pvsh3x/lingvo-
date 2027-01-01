@@ -194,7 +194,7 @@ function renderVerbs() {
     <div class="chips">${ts.map(x => `<button class="${x === t ? 'on' : ''}" onclick="A.verbTense('${x.id}')">${x.n}</button>`).join('')}</div>
     <div class="card"><b>${t.n}</b> <span class="small muted">${t.ru}</span><p>${esc(t.why)}</p>
       ${per ? `<div style="overflow-x:auto"><table class="tbl vt"><tr><th></th>${show.map(v => `<th>${v[0]}</th>`).join('')}</tr>${per.persons().map(i => `<tr><td class="muted">${per.who[i]}</td>${show.map(v => `<td><b>${verbMain(per.conj(v, t.id)[i])}</b></td>`).join('')}</tr>`).join('')}</table></div>` : ''}
-      ${ja ? `<table class="tbl vt">${show.map(v => `<tr><td lang="ja" style="white-space:nowrap">${v[0]}</td><td lang="ja"><b>${jaConj(v, t.id)}</b><br><small class="muted">${romaji(jaConj(v, t.id, true))}</small></td><td class="small muted">${JA_GROUP[v[2]]}</td></tr>`).join('')}</table>` : ''}</div>
+      ${ja ? `<table class="tbl vt">${show.map(v => `<tr><td lang="ja" style="white-space:nowrap">${v[0]}</td><td lang="ja" style="white-space:nowrap"><b>${jaConj(v, t.id)}</b><br><small class="muted">${romaji(jaConj(v, t.id, true))}</small></td><td class="small muted">${JA_GROUP[v[2]]}</td></tr>`).join('')}</table>` : ''}</div>
     <button class="btn block" onclick="A.verbs('${t.id}')">Тренировать · 10 форм, 2 минуты</button>
     <h2>Глаголы</h2><p class="small muted">Нажми на глагол, чтобы увидеть все формы. ${verbList().slice(0, 10 + st.r * 2).length} из ${verbList().length} уже в тренировке, с каждым раундом добавляются новые.</p>
     <div class="vgrid">${verbList().map(v => `<a class="${known(v)}" href="#verbs/${encodeURIComponent(v[0])}"><b lang="${lang}">${esc(v[0])}</b><span class="small muted">${esc(verbRu(v))}</span></a>`).join('')}</div>`);
