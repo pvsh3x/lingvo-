@@ -1,6 +1,7 @@
 /* Lingvo · «Читать» и «Слушать»: своя библиотека текстов по уровням. Тексты открываются сразу и без ИИ.
    Тексты лежат в js/lib-<язык>.js. Формат одного текста:
      # УРОВЕНЬ тип значок Название / Перевод названия     (тип: story, dialog, fact, note)
+     Японский: 駅《えき》 — чтение иероглифа, над словом рисуется фуригана
      предложение | перевод        (реплика: Имя> предложение | перевод; пустая строка = новый абзац)
      + слово = перевод = заметка
      ? вопрос * верный ответ | неверный | неверный
@@ -8,18 +9,36 @@
 'use strict';
 const LIB_KINDS = { story: ['Истории', 'Короткие сюжеты'], dialog: ['Диалоги', 'Как говорят в жизни'], fact: ['Как там живут', 'Страны, привычки, язык'], note: ['Личное', 'Сообщения, дневники, письма'] };
 const LIB_RAW = {}, libMem = {};
+/* Французский: перед ? ! : ; и внутри « » неразрывный пробел, чтобы знак не уехал на новую строку */
+const frSpace = s => s.replace(/ (?=[?!:;»])/g, '\u00a0').replace(/« /g, '«\u00a0');
 const hasLib = (lang = me().lang) => !!LIB_RAW[lang];
+/* Японское чтение: «駅《えき》に» → текст «駅に» и пометки [начало, длина, чтение] */
+function rubyParse(s) {
+  const r = []; let t = '';
+  s.split(/《(.+?)》/).forEach((x, i) => { if (i % 2) { const from = r.length ? r[r.length - 1][0] + r[r.length - 1][1] : 0, n = t.slice(from).match(/[\u3400-\u9fff々〆]+$/); if (n) r.push([t.length - n[0].length, n[0].length, x]); } else t += x; });
+  return { t, r };
+}
+const rubyTag = (w, rt) => `<ruby>${esc(w)}<rt>${esc(rt)}</rt></ruby>`;
+/* Кусок текста [from, to) с чтением над иероглифами */
+function rubyHtml(t, r, from = 0, to = t.length) {
+  let h = '', i = from;
+  while (i < to) { const m = (r || []).find(x => x[0] <= i && i < x[0] + x[1]); if (m) { if (i === m[0]) h += rubyTag(t.slice(i, i + m[1]), m[2]); i = m[0] + m[1]; } else h += esc(t[i++]); }
+  return h;
+}
+const rubyText = s => s.replace(/《.+?》/g, '');
+/* Слово для запоминания: чтение и ромадзи ставим перед переводом, как в уроках */
+function jaWord(s, ru) { const w = rubyText(s), m = s.match(/《(.+?)》/), k = m ? m[1] : w, y = k.replace(/ /g, ''); return { w, tr: `(${y === w ? '' : y + ', '}${romaji(k)}) ${ru}` }; }
 function libAll(lang = me().lang) {
   if (!LIB_RAW[lang]) return []; if (libMem[lang]) return libMem[lang];
-  return libMem[lang] = LIB_RAW[lang].trim().split(/^# /m).filter(Boolean).map(b => {
+  return libMem[lang] = (lang === 'fr' ? frSpace(LIB_RAW.fr) : LIB_RAW[lang]).trim().split(/^# /m).filter(Boolean).map(b => {
     const [head, ...rows] = b.trimEnd().split('\n'), [, level, kind, e, title, title_ru] = head.match(/^(\S+) (\S+) (\S+) (.+?) \/ (.+)$/);
     const t = { id: `lib-${lang}-${level}-${kind}`, lib: true, lang, level, kind, e, title, title_ru, sentences: [], vocab: [], questions: [] }; let par = 0;
     for (const r of rows) {
       if (!r.trim()) par++;
-      else if (r.startsWith('+ ')) { const [w, ru, note] = r.slice(2).split(' = '); t.vocab.push({ w, ru, note_ru: note || '' }); }
+      else if (r.startsWith('+ ')) { const [w, ru, note] = r.slice(2).split(' = '); const ja = lang === 'ja' && jaWord(w, ru); t.vocab.push({ w: ja ? ja.w : w, ru: ja ? ja.tr : ru, note_ru: note || '' }); }
       else if (r.startsWith('? ')) { // порядок ответов постоянный для текста, но верный не всегда первый
         const [q, a] = r.slice(2).split(' * '), o = a.split(' | '), k = (t.questions.length + title.length) % o.length, right = o.shift(); o.splice(k, 0, right); t.questions.push({ q_ru: q, options: o, a: k }); }
-      else { const [l, ru] = r.split(' | '), m = l.match(/^([\p{L} ]{1,14})> (.+)$/u); t.sentences.push({ t: m ? m[2] : l, ru, who: m ? m[1] : '', p: par }); }
+      else { const [l, ru] = r.split(' | '), m = l.match(/^([\p{L} ]{1,14})> (.+)$/u); const x = rubyParse(m ? m[2] : l); t.sentences.push({ t: x.t, r: x.r, ru, who: m ? m[1] : '', p: par }); }
     }
     t.words = wordCount(t.sentences.map(x => x.t).join(' ')); return t;
   });
@@ -65,7 +84,7 @@ function renderRead() {
   if (id) { const st = libStory(id, 'read'); return st ? drawRead(st) : (location.hash = '#read'); }
   const own = myTexts().length;
   setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div><h1>Читать</h1>${langSwitch()}
-    ${hasLib() ? libShelves('read') : `<p class="muted">Библиотека пока есть на испанском и английском. Для остальных языков сделай урок из любого своего текста.</p>`}
+    ${hasLib() ? libShelves('read') : `<p class="muted">Для этого языка библиотеки пока нет. Сделай урок из любого своего текста.</p>`}
     <div class="sec"><h2>Своё</h2></div>
     <a class="card task" href="#mytext"><div class="ico">📄</div><div class="grow"><b>Урок по своему тексту</b><div class="small muted">${own ? `Сохранено: ${own}. ` : ''}Статья, песня, субтитры: сделаю из них урок</div></div><span>›</span></a>`);
 }
@@ -78,7 +97,7 @@ function drawRead(st) {
     <h1 lang="${st.lang}">${esc(st.title)}</h1><p class="muted">${esc(st.title_ru)}</p>
     <div class="row"><button class="btn sm ghost" onclick="A.say(${attr(st.sentences.map(x => x.t).join(' '))})">🔊 Вслух</button><button class="btn sm ghost" onclick="view.story.tr=!view.story.tr;A.keepY(()=>drawRead(window.__st))">${v.tr ? 'Скрыть перевод' : 'Перевод'}</button></div>
     <p class="small muted">Нажми на слово, чтобы увидеть перевод.</p>
-    <article class="rtext" lang="${st.lang}">${pars.map((p, i) => `<p class="${p.who ? 'line' : ''}${i && !p.who && pars[i - 1].who ? ' gap' : ''}">${p.who && (!i || pars[i - 1].who !== p.who) ? `<b>${esc(p.who)}</b> ` : ''}${p.s.map(([x, j]) => tapWords(x.t, j)).join(' ')}</p>${v.tr ? `<p class="rtr" lang="ru">${p.s.map(([x]) => esc(x.ru)).join(' ')}</p>` : ''}`).join('')}</article>
+    <article class="rtext" lang="${st.lang}">${pars.map((p, i) => `<p class="${p.who ? 'line' : ''}${i && !p.who && pars[i - 1].who ? ' gap' : ''}">${p.who && (!i || pars[i - 1].who !== p.who) ? `<b>${esc(p.who)}</b> ` : ''}${p.s.map(([x, j]) => tapWords(x.t, j, x.r)).join(st.lang === 'ja' ? '' : ' ')}</p>${v.tr ? `<p class="rtr" lang="ru">${p.s.map(([x]) => esc(x.ru)).join(' ')}</p>` : ''}`).join('')}</article>
     ${storyVocab(st)}${storyQuiz(st, v, 'Понял ли смысл')}
     ${st.done ? `${next ? `<a class="btn block" href="${libHref(next, 'read')}">Дальше: ${esc(next.title)}</a>` : ''}<a class="btn ghost block" style="margin-top:10px" href="#story/${st.id}">🎧 Послушать этот текст</a>` : ''}`);
 }

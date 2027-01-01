@@ -165,7 +165,7 @@ function drawStory(st) {
     ${v.text ? `<div class="card"><div class="row"><b class="grow">Шаг 2. Текст и shadowing</b><button class="btn sm ghost" onclick="view.story.tr=!view.story.tr;drawStory(window.__st)">${v.tr ? 'Скрыть перевод' : 'Перевод'}</button></div>
       <p class="small muted">Нажми 🔊, послушай фразу и сразу повтори её вслух тем же темпом и с той же интонацией${canMic() ? ', потом нажми 🎤 и запиши себя' : ''}.</p>
       <p class="small muted">Нажми на любое слово, чтобы увидеть перевод.</p>
-      ${st.sentences.map((x, j) => `<div class="list-item"><div class="grow">${x.who ? `<small class="muted">${esc(x.who)}</small><br>` : ''}<span>${tapWords(x.t, j)}</span>${v.tr ? `<div class="small muted">${esc(x.ru)}</div>` : ''}<div class="small" id="ss${j}"></div></div><div class="row"><button class="icon-btn" onclick="A.say(${attr(x.t)})">🔊</button>${canMic() ? `<button class="icon-btn" id="ssb${j}" onclick="A.storyShadow(${j})">🎤</button>` : ''}</div></div>`).join('')}</div>
+      ${st.sentences.map((x, j) => `<div class="list-item"><div class="grow">${x.who ? `<small class="muted">${esc(x.who)}</small><br>` : ''}<span>${tapWords(x.t, j, x.r)}</span>${v.tr ? `<div class="small muted">${esc(x.ru)}</div>` : ''}<div class="small" id="ss${j}"></div></div><div class="row"><button class="icon-btn" onclick="A.say(${attr(x.t)})">🔊</button>${canMic() ? `<button class="icon-btn" id="ssb${j}" onclick="A.storyShadow(${j})">🎤</button>` : ''}</div></div>`).join('')}</div>
     ${storyVocab(st)}
     <a class="card task" onclick="view.story.dict={i:0,res:[]};drawStory(window.__st)"><div class="ico">✍️</div><div class="grow"><b>Диктант по истории</b><div class="small muted">Слушаешь фразу и пишешь её. Лучшая тренировка на слух и орфографию${st.dictBest != null ? ` · рекорд ${st.dictBest}%` : ''}</div></div></a>
     ${storyQuiz(st, v, 'Шаг 3. Вопросы')}`
@@ -181,7 +181,7 @@ function storyQuiz(st, v, title) {
 }
 /* Слова фразы для нажатия: в японском пробелов нет, режем словарём браузера (Intl.Segmenter) */
 function tapParts(t) { t = String(t || ''); return JA_RE.test(t) && window.Intl && Intl.Segmenter ? [...new Intl.Segmenter('ja', { granularity: 'word' }).segment(t)].map(x => x.segment) : t.split(/(\s+)/); }
-function tapWords(t, j) { let k = 0; return tapParts(t).map(w => /\p{L}/u.test(w) ? `<span class="tw" onclick="A.storyWord(${j},${k++})">${esc(w)}</span>` : esc(w)).join(''); }
+function tapWords(t, j, r) { let k = 0, at = 0; return tapParts(t).map(w => { const h = r && r.length ? rubyHtml(t, r, at, at + w.length) : esc(w); at += w.length; return /\p{L}/u.test(w) ? `<span class="tw" onclick="A.storyWord(${j},${k++})">${h}</span>` : h; }).join(''); }
 A.storyWord = async (j, k) => {
   const st = window.__st, sent = st.sentences[j].t, word = tapParts(sent).filter(w => /\p{L}/u.test(w))[k].replace(/^[^\p{L}]+|[^\p{L}'’]+$/gu, '');
   const key = j + ':' + word.toLowerCase(); st.gloss = st.gloss || {}; window.__wp = key;

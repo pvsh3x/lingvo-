@@ -70,7 +70,7 @@ function renderReview() {
   }
   const reverse = card.type === 'word' && card.reps >= 2 && card.reps % 2 === 0; // вспомни слово по переводу
   const front = card.type === 'fix' ? `<div class="small muted">Как правильно?</div><div class="front" style="font-size:22px">${esc(card.front)}</div>` : `<div class="front">${esc(reverse ? card.back : card.front)}</div>${reverse ? '<div class="small muted">вспомни на ' + langInfo().prep + '</div>' : ''}`;
-  const back = card.type === 'fix' ? `<div class="back"><b>${esc(card.back)}</b><div class="small muted">${esc(card.example)}</div></div>` : `<div class="back"><b>${esc(reverse ? card.front : card.back)}</b>${(card.exs || []).length ? `<div class="wb-ex" style="text-align:left;margin-top:10px">${card.exs.map(e => `<button class="wb-exb" onclick="event.stopPropagation();A.say(${attr(e.t)})"><span>🔊</span><span><b>${esc(e.t)}</b><br><span class="small muted">${esc(e.ru)}</span></span></button>`).join('')}</div>` : `<div class="small muted" style="margin-top:6px">${esc(card.example)}</div>`}</div>`;
+  const back = card.type === 'fix' ? `<div class="back"><b>${esc(card.back)}</b><div class="small muted">${esc(card.example)}</div></div>` : `<div class="back"><b>${esc(reverse ? card.front : card.back)}</b>${(card.exs || []).length ? `<div class="wb-ex" style="text-align:left;margin-top:10px">${card.exs.map(e => `<button class="wb-exb" onclick="event.stopPropagation();A.say(${attr(e.t)})"><span>🔊</span><span><b>${rubyHtml(e.t, e.r)}</b><br><span class="small muted">${esc(e.ru)}</span></span></button>`).join('')}</div>` : `<div class="small muted" style="margin-top:6px">${esc(card.example)}</div>`}</div>`;
   setView(`
     <div class="row"><a href="${d.back || '#cards'}" class="icon-btn">✕</a><div class="grow small muted">Осталось ${d.queue.length}</div></div>
     <div class="card flash" onclick="A.flip()">${front}${d.shown ? back : '<p class="small muted" style="margin-top:20px">нажми, чтобы увидеть ответ</p>'}</div>
@@ -117,7 +117,13 @@ const WB_SIZE = 15;
 const wbMem = {};
 /* Тема: обычная из WORD_TOPICS или готовая коллекция из js/sets.js (номера с 100) */
 function wbTopic(lvl, ti) { if (ti < 100) return WORD_TOPICS[wbBand(lvl)][ti]; const s = WORD_SETS[ti - 100]; return s && [s.e, s.n, s.about]; }
-function wbReady(k) { const [lang, , ti] = k.split(':'), s = +ti >= 100 && WORD_SETS[ti - 100]; return s && s[lang] ? s[lang].trim().split('\n').map(r => { const [w, tr, pos, t, ru] = r.split(' = '); return { w, tr, pos, note_ru: '', ex: [{ t, ru }] }; }) : null; }
+function wbReady(k) {
+  const [lang, , ti] = k.split(':'), s = +ti >= 100 && WORD_SETS[ti - 100]; if (!s || !s[lang]) return null;
+  return (lang === 'fr' ? frSpace(s.fr) : s[lang]).trim().split('\n').map(x => {
+    const [w, tr, pos, t, ru] = x.split(' = '); if (lang !== 'ja') return { w, tr, pos, note_ru: '', ex: [{ t, ru }] };
+    return Object.assign(jaWord(w, tr), { pos, note_ru: '', ex: [Object.assign(rubyParse(t), { ru })] });
+  });
+}
 async function wbGet(k) { if (wbMem[k]) return wbMem[k]; try { const c = await caches.open('lingvo-words'), r = await c.match('https://words.lingvo.local/' + encodeURIComponent(k)); return r ? (wbMem[k] = await r.json()) : wbReady(k); } catch { return wbReady(k); } }
 async function wbSet(k, v) { wbMem[k] = v; try { const c = await caches.open('lingvo-words'); await c.put('https://words.lingvo.local/' + encodeURIComponent(k), new Response(JSON.stringify(v), { headers: { 'Content-Type': 'application/json' } })); } catch { } }
 const wbJobs = {};
@@ -203,7 +209,7 @@ async function renderWordTopic(lvl, ti) {
       <div class="row"><button class="icon-btn" onclick="${sp(w.w)}">🔊</button><div class="grow"><b style="font-size:20px">${esc(w.w)}</b> <span class="small muted">${esc(w.pos || '')}</span><div>${esc(w.tr)}</div></div>
       ${wbLearned(c) ? '<span class="wb-badge ok">✓ выучено</span>' : c ? '<span class="wb-badge">учу</span>' : `<button class="btn sm soft" onclick="A.wbAdd(${i})">＋</button>`}</div>
       ${w.note_ru ? `<div class="small muted" style="margin-top:6px">💡 ${esc(w.note_ru)}</div>` : ''}
-      <div class="wb-ex">${(w.ex || []).map(e => `<button class="wb-exb" onclick="${sp(e.t)}"><span>🔊</span><span><b>${esc(e.t)}</b><br><span class="small muted">${esc(e.ru)}</span></span></button>`).join('')}</div></div>`; }).join('')}
+      <div class="wb-ex">${(w.ex || []).map(e => `<button class="wb-exb" onclick="${sp(e.t)}"><span>🔊</span><span><b>${rubyHtml(e.t, e.r)}</b><br><span class="small muted">${esc(e.ru)}</span></span></button>`).join('')}</div></div>`; }).join('')}
     <button class="btn ghost block" id="wbMore" onclick="A.wbMore()">➕ Ещё ${WB_SIZE} слов по теме</button>`;
   window.__say = say; setView(html);
 }

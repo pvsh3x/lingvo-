@@ -228,3 +228,5 @@ to ghost = пропасть без объяснений = глаг. = He ghosted
 my bad = мой косяк = фраза = My bad, I got the time wrong. = Мой косяк, я перепутал время.
 lowkey = слегка, вроде как = нареч. = I'm lowkey nervous about it. = Я немного нервничаю из-за этого.` },
 ];
+/* Наборы других языков лежат в js/sets-<язык>.js: девять блоков в том же порядке, каждый начинается строкой «# …» */
+function setsAdd(lang, raw) { raw.trim().split(/^# .*\n/m).slice(1).forEach((b, i) => { WORD_SETS[i][lang] = b; }); }

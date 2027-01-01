@@ -1,4 +1,5 @@
-/* Lingvo · Глаголы: тренажёр спряжений (испанский) и форм глагола (английский). Всё считается в телефоне, без ИИ и без сети */
+/* Lingvo · Глаголы: тренажёр спряжений (испанский, французский, португальский) и форм глагола (английский, японский).
+   Всё считается в телефоне, без ИИ и без сети. Испанский и английский здесь, остальные данные в js/verbs-more.js */
 'use strict';
 
 /* ---------- Испанский: правила + исключения ---------- */
@@ -101,38 +102,64 @@ const VERB_T = {
 };
 const hasVerbs = (lang = me().lang) => !!VERB_T[lang];
 const verbTenses = () => VERB_T[me().lang].filter(t => t.lv <= LEVELS.indexOf(L().level));
-const verbList = () => me().lang === 'es' ? ES_VERBS : EN_VERBS;
-const verbRu = v => me().lang === 'es' ? v[1] : v[3];
+/* Языки со спряжением по лицам. У английского и японского лиц нет: там просто формы глагола.
+   Французский и португальский добавляет js/verbs-more.js */
+const VERB_P = {
+  es: { list: () => ES_VERBS, who: ES_WHO, conj: (v, t) => esConj(v[0], t), persons: () => esPersons(), show: ['hablar', 'comer', 'vivir'], keys: 'áéíóúñ' },
+};
+const verbP = () => VERB_P[me().lang];
+const verbList = () => { const p = verbP(); return p ? p.list() : me().lang === 'ja' ? JA_VERBS : EN_VERBS; };
+const jaKana = () => LEVELS.indexOf(L().level) < 2; // на A0–A1 формы показываем каной
+const verbRu = v => me().lang === 'ja' ? `${v[0] === v[1] ? '' : v[1] + ' · '}${romaji(v[1])} · ${v[3]}` : verbP() ? v[1] : v[3];
 const verbState = () => { const s = L(); return s.verbs = s.verbs || { r: 0, f: {} }; };
 // vosotros говорят только в Испании: с мексиканским акцентом его не спрашиваем
 const esPersons = () => ttsCfg('es').accent === 'es-MX' ? [0, 1, 2, 3, 5] : [0, 1, 2, 3, 4, 5];
+/* Первый вариант формы: его показываем и произносим */
+const verbMain = f => f.split(' / ')[0];
+const verbSayF = f => verbMain(f).replace(/\(.*?\)/g, '');
+/* je + гласная = j’ */
+const verbWho = (i, f) => me().lang === 'fr' && i === 0 && /^[aeiouyéèêàâôîû]|^h/.test(f) ? 'j’' : verbP().who[i];
 function verbAuto() { const ts = verbTenses(), st = verbState(); return ts[st.r % ts.length]; }
-function verbRow(v, t) { return me().lang === 'es' ? esPersons().map(i => `${ES_WHO[i]} ${esConj(v[0], t)[i]}`).join(' · ') : `${v[0]} · ${enForm(v, 'past')} · ${enForm(v, 'pp')}`; }
+function verbRow(v, t) {
+  const p = verbP();
+  if (p) { const f = p.conj(v, t); return p.persons().map(i => (verbWho(i, f[i]) + ' ' + verbMain(f[i])).replace('’ ', '’')).join(' · '); }
+  if (me().lang === 'ja') { const f = jaConj(v, t), k = jaConj(v, t, true); return `${v[0]} → ${f}${f === k ? '' : `（${k}）`} · ${romaji(k)} · ${JA_GROUP[v[2]]}`; }
+  return `${v[0]} · ${enForm(v, 'past')} · ${enForm(v, 'pp')}`;
+}
 const enWho = { s3: 'she', ing: 'I am', past: 'yesterday', pp: 'I have' };
 
 /* Раунд: 10 форм. Сначала выбор из вариантов, потом пишешь сам; где ошибался, спрашиваем чаще */
 function buildVerbRound(t) {
-  const es = me().lang === 'es', st = verbState(), list = verbList().filter(v => es || !(v[0] === 'be' && t.id === 'past') && !(t.id === 'ing' && EN_STATIVE.includes(v[0])));
+  const per = verbP(), ja = me().lang === 'ja', st = verbState();
+  const list = verbList().filter(v => per || (ja ? jaOk(v, t.id) : !(v[0] === 'be' && t.id === 'past') && !(t.id === 'ing' && EN_STATIVE.includes(v[0]))));
   const open = list.slice(0, 10 + st.r * 2), bad = v => (st.f[v[0] + '|' + t.id] || [0, 0]);
   const w = new Map(open.map(v => [v, Math.random() + bad(v)[1] * 1.5 - Math.min(bad(v)[0], 6) * 0.12]));
-  const verbs = open.slice().sort((a, b) => w.get(b) - w.get(a)).slice(0, 10), pers = es ? [...shuffle(esPersons()), ...shuffle(esPersons())] : [];
-  const ex = verbs.map((v, i) => {
-    const p = pers[i], forms = es ? esConj(v[0], t.id) : null, full = es ? forms[p] : enForm(v, t.id), alts = full.split(' / ');
-    const all = es ? verbTenses().flatMap(x => esConj(v[0], x.id)) : [v[0], 's3', 'ing', 'past', 'pp'].map((x, k) => k ? enForm(v, x) : x).flatMap(x => x.split(' / '));
-    const wrongEn = es ? [] : [v[0] + (/e$/.test(v[0]) ? 'd' : 'ed'), v[0] + 's', v[0] + 'ing', v[0] + 'en'];
-    const near = es ? [...shuffle(forms), ...shuffle(all)] : [...shuffle(all), ...shuffle(wrongEn)];
-    const opts = [...new Set(near.filter(x => !alts.includes(x)))].slice(0, 3);
-    const plain = deaccent(alts[0]);
-    return { type: 'form', inf: v[0], ru: verbRu(v), who: es ? ES_WHO[p] : enWho[t.id], tense: t.n, tid: t.id, tense_ru: t.ru, answer: alts[0], alts, options: i < 5 ? opts : null,
-      strict: plain !== alts[0] && all.includes(plain), // habló без ударения = hablo, это уже другая форма
-      explain_ru: verbRow(v, t.id) };
-  });
+  const verbs = open.slice().sort((a, b) => w.get(b) - w.get(a)).slice(0, 10), pers = per ? [1, 2, 3].flatMap(() => shuffle(per.persons())) : [];
+  const ex = verbs.map((v, i) => (per ? verbExP(v, t, pers[i], i) : ja ? verbExJa(v, t) : verbExEn(v, t, i)));
   return { title_ru: 'Глаголы: ' + t.n, topic: 'verbs', _lang: lkey(), words: [], exercises: ex.map(e => prepEx(e)).filter(Boolean) };
 }
-function verbTrack(ex, ok) { const f = verbState().f, k = ex.inf + '|' + ex.tid, x = f[k] || [0, 0]; if (ok) { x[0]++; x[1] = Math.max(0, x[1] - 1); } else { x[1] = Math.min(5, x[1] + 2); } f[k] = x; }
+const verbEx = (v, t, x) => Object.assign({ type: 'form', key: v[0], inf: v[0], ru: verbRu(v), tense: t.n, tid: t.id, tense_ru: t.ru, explain_ru: verbRow(v, t.id) }, x);
+const verbPick = (near, alts) => [...new Set(near.filter(x => x && !alts.includes(x)))].slice(0, 3);
+function verbExP(v, t, p, i) {
+  const per = verbP(), forms = per.conj(v, t.id), full = forms[p], alts = (per.alts || (f => f.split(' / ')))(full), main = alts[0], all = verbTenses().flatMap(x => per.conj(v, x.id)).flatMap(x => x.split(' / '));
+  const near = [...shuffle(forms.map(verbMain)), ...shuffle(all)], plain = deaccent(main);
+  return verbEx(v, t, { who: verbWho(p, full), answer: main, alts, options: i < 5 ? verbPick(near, alts) : null,
+    strict: plain !== main && !alts.includes(plain) && all.includes(plain) }); // habló без ударения = hablo, это уже другая форма
+}
+function verbExEn(v, t, i) {
+  const alts = enForm(v, t.id).split(' / '), all = [v[0], ...['s3', 'ing', 'past', 'pp'].map(x => enForm(v, x))].flatMap(x => x.split(' / '));
+  const wrong = [v[0] + (/e$/.test(v[0]) ? 'd' : 'ed'), v[0] + 's', v[0] + 'ing', v[0] + 'en'];
+  return verbEx(v, t, { who: enWho[t.id], answer: alts[0], alts, options: i < 5 ? verbPick([...shuffle(all), ...shuffle(wrong)], alts) : null, strict: false });
+}
+/* Японский: всегда выбор из вариантов, клавиатуру с каной не требуем */
+function verbExJa(v, t) {
+  const k = jaKana(), a = jaConj(v, t.id, k), other = verbTenses().filter(x => jaOk(v, x.id)).map(x => jaConj(v, x.id, k));
+  return verbEx(v, t, { who: v[k ? 1 : 0] + ' →', inf: k ? romaji(v[1]) : v[1], ru: v[3], answer: a, alts: [a], options: verbPick([...shuffle(jaWrong(v, t.id, k)).slice(0, 2), ...shuffle(other), ...jaWrong(v, t.id, k)], [a, v[k ? 1 : 0]]), strict: false });
+}
+function verbTrack(ex, ok) { const f = verbState().f, k = (ex.key || ex.inf) + '|' + ex.tid, x = f[k] || [0, 0]; if (ok) { x[0]++; x[1] = Math.max(0, x[1] - 1); } else { x[1] = Math.min(5, x[1] + 2); } f[k] = x; }
 /* Проверка написанной формы: забытое ударение прощаем с подсказкой, если без него это не другая форма */
 function formCheck(ex, val) {
-  const who = (ex.who || '').split(' / ').map(norm).find(w => norm(val).startsWith(w + ' ')), v = who ? norm(val).slice(who.length + 1) : norm(val), hit = ex.alts.find(a => norm(a) === v);
+  const typed = norm(val).replace(/^(que|qu) (?=\S+ )/, ''), who = (ex.who || '').split(' / ').map(norm).find(w => typed.startsWith(w + ' ')), v = who ? typed.slice(who.length + 1) : typed, hit = ex.alts.find(a => norm(a) === v);
   if (hit) return { ok: true };
   if (!ex.strict && ex.alts.some(a => deaccent(norm(a)) === deaccent(v))) return { ok: true, acc: true };
   return { ok: false, acc: ex.alts.some(a => deaccent(norm(a)) === deaccent(v)) };
@@ -146,24 +173,32 @@ A.verbTense = id => { view.verbT = me().lang + id; renderVerbs(); };
 A.formKey = c => { const i = $('#ans'), a = i.selectionStart ?? i.value.length, b = i.selectionEnd ?? a; i.value = i.value.slice(0, a) + c + i.value.slice(b); i.focus(); i.setSelectionRange(a + 1, a + 1); A.typed(i.value); };
 
 /* ---------- Экран ---------- */
+const verbName = () => verbP() ? 'Спряжение' : me().lang === 'ja' ? 'Формы глаголов' : 'Глаголы';
+function verbForms(v, t) { // одна карточка: все лица времени
+  const p = verbP(), f = p.conj(v, t.id);
+  return `<div class="card"><b>${t.n}</b> <span class="small muted">${t.ru}</span><div class="vf">${p.persons().map(i => `<span class="muted">${verbWho(i, f[i])}</span><b onclick="A.verbSay(${attr(f[i])})">${esc(f[i])}</b>`).join('')}</div></div>`;
+}
 function renderVerbs() {
   const back = '<div class="row"><a href="#learn" class="icon-btn">←</a></div>';
-  if (!hasVerbs()) return setView(`${back}<h1>🔤 Глаголы</h1>${langSwitch()}<div class="card center">${mascot('happy', 80)}<p>Тренажёр форм пока есть для испанского и английского.</p></div>`);
-  const ts = verbTenses(), es = me().lang === 'es', q = decodeURIComponent(location.hash.split('/')[1] || ''), one = verbList().find(v => v[0] === q);
-  if (one) return setView(`<div class="row"><a href="#verbs" class="icon-btn">←</a></div><h1>${esc(one[0])}</h1><p class="muted">${esc(verbRu(one))}</p>
-    ${es ? ts.map(t => `<div class="card"><b>${t.n}</b> <span class="small muted">${t.ru}</span><div class="vf">${esPersons().map(i => `<span class="muted">${ES_WHO[i]}</span><b onclick="A.verbSay(${attr(esConj(one[0], t.id)[i])})">${esc(esConj(one[0], t.id)[i])}</b>`).join('')}</div></div>`).join('')
+  if (!hasVerbs()) return setView(`${back}<h1>🔤 Глаголы</h1>${langSwitch()}<div class="card center">${mascot('happy', 80)}<p>Для этого языка тренажёра форм пока нет.</p></div>`);
+  const lang = me().lang, ja = lang === 'ja', ts = verbTenses(), per = verbP(), q = decodeURIComponent(location.hash.split('/')[1] || ''), one = verbList().find(v => v[0] === q);
+  if (one) return setView(`<div class="row"><a href="#verbs" class="icon-btn">←</a></div><h1 lang="${lang}">${esc(one[0])}</h1><p class="muted">${esc(verbRu(one))}</p>
+    ${per ? ts.map(t => verbForms(one, t)).join('')
+    : ja ? `<div class="card"><p class="small muted">${JA_GROUP[one[2]]}</p><div class="vf">${ts.filter(t => jaOk(one, t.id)).map(t => { const f = jaConj(one, t.id), k = jaConj(one, t.id, true); return `<span class="muted">${t.ru}</span><b lang="ja" onclick="A.verbSay(${attr(f)})">${esc(f)}<small class="muted">${f === k ? '' : esc(k) + ' · '}${romaji(k)}</small></b>`; }).join('')}</div></div>`
     : `<div class="card"><div class="vf">${VERB_T.en.map(t => `<span class="muted">${t.n}</span><b onclick="A.verbSay(${attr(enForm(one, t.id).replace(' / ', ', '))})">${esc(enForm(one, t.id))}</b>`).join('')}</div></div>`}
     <p class="small muted">Нажми на форму, чтобы услышать её.</p>`);
-  const t = ts.find(x => me().lang + x.id === view.verbT) || verbAuto(), st = verbState();
+  const t = ts.find(x => lang + x.id === view.verbT) || verbAuto(), st = verbState();
   const known = v => { const x = st.f[v[0] + '|' + t.id]; return !x ? '' : x[1] ? 'bad' : x[0] >= 2 ? 'ok' : ''; };
-  setView(`${back}<h1>${es ? 'Спряжение' : 'Формы глаголов'}</h1>${langSwitch()}
+  const show = per ? per.show.map(n => verbList().find(v => v[0] === n)) : ja ? ['飲む', '食べる', 'する', '来る'].map(n => JA_VERBS.find(v => v[0] === n)) : [];
+  setView(`${back}<h1>${per ? 'Спряжение' : 'Формы глаголов'}</h1>${langSwitch()}
     <div class="chips">${ts.map(x => `<button class="${x === t ? 'on' : ''}" onclick="A.verbTense('${x.id}')">${x.n}</button>`).join('')}</div>
     <div class="card"><b>${t.n}</b> <span class="small muted">${t.ru}</span><p>${esc(t.why)}</p>
-      ${es ? `<div style="overflow-x:auto"><table class="tbl vt"><tr><th></th><th>hablar</th><th>comer</th><th>vivir</th></tr>${esPersons().map(i => `<tr><td class="muted">${ES_WHO[i]}</td>${['hablar', 'comer', 'vivir'].map(v => `<td><b>${esConj(v, t.id)[i]}</b></td>`).join('')}</tr>`).join('')}</table></div>` : ''}</div>
+      ${per ? `<div style="overflow-x:auto"><table class="tbl vt"><tr><th></th>${show.map(v => `<th>${v[0]}</th>`).join('')}</tr>${per.persons().map(i => `<tr><td class="muted">${per.who[i]}</td>${show.map(v => `<td><b>${verbMain(per.conj(v, t.id)[i])}</b></td>`).join('')}</tr>`).join('')}</table></div>` : ''}
+      ${ja ? `<table class="tbl vt">${show.map(v => `<tr><td lang="ja">${v[0]}</td><td lang="ja"><b>${jaConj(v, t.id)}</b><br><small class="muted">${romaji(jaConj(v, t.id, true))}</small></td><td class="small muted">${JA_GROUP[v[2]]}</td></tr>`).join('')}</table>` : ''}</div>
     <button class="btn block" onclick="A.verbs('${t.id}')">Тренировать · 10 форм, 2 минуты</button>
     <h2>Глаголы</h2><p class="small muted">Нажми на глагол, чтобы увидеть все формы. ${verbList().slice(0, 10 + st.r * 2).length} из ${verbList().length} уже в тренировке, с каждым раундом добавляются новые.</p>
-    <div class="vgrid">${verbList().map(v => `<a class="${known(v)}" href="#verbs/${encodeURIComponent(v[0])}"><b>${esc(v[0])}</b><span class="small muted">${esc(verbRu(v))}</span></a>`).join('')}</div>`);
+    <div class="vgrid">${verbList().map(v => `<a class="${known(v)}" href="#verbs/${encodeURIComponent(v[0])}"><b lang="${lang}">${esc(v[0])}</b><span class="small muted">${esc(verbRu(v))}</span></a>`).join('')}</div>`);
 }
 // формы озвучивает голос телефона: бесплатный лимит живых голосов не тратится
-A.verbSay = t => speak(t, null, null, null, true);
+A.verbSay = t => speak(verbSayF(t), null, null, null, true);
 ROUTES.verbs = [renderVerbs, 'learn'];
