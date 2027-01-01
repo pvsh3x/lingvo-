@@ -13,17 +13,18 @@ export function createLessons({ dataDir, key, models: envModels }) {
   const jobs = new Map(); // key -> Promise
   const queue = []; let running = 0;
   let models = (envModels || '').split(',').map(s => s.trim()).filter(Boolean); // GEMINI_MODELS: порядок задан вручную
+  let modelsAt = Date.now();
   const cool = new Map(); // модель → до какого времени она отдыхает (лимит, перегрузка)
   const stats = { made: 0, reviewed: 0, rejected: 0, failed: 0, served: 0 };
 
   async function pickModels() {
-    if (models.length) return models;
-    const r = await fetch(`${API}/models?pageSize=200`, { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(15000) });
-    const j = await r.json();
+    if (models.length && (envModels || Date.now() - modelsAt < 24 * 3600e3)) return models; // раз в сутки смотрим, не появились ли модели новее
+    let j; try { const r = await fetch(`${API}/models?pageSize=200`, { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(15000) }); j = await r.json(); if (!r.ok) throw new Error('models HTTP ' + r.status); } catch (e) { if (models.length) return models; throw e; }
     const names = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace('models/', ''))
       .filter(n => /^gemini-/.test(n) && !/tts|image|audio|live|embedding|robotics|computer/.test(n));
     const score = n => (/flash/.test(n) ? 50 : 0) - (/preview|exp/.test(n) ? 20 : 0) + parseFloat((n.match(/gemini-(\d+(\.\d+)?)/) || [0, 0])[1]) * 5 - (/pro/.test(n) ? 200 : 0);
     const top = names.sort((a, b) => score(b) - score(a)), lite = n => /lite/.test(n);
+    if (!top.length && models.length) return models; modelsAt = Date.now();
     models = [...top.filter(n => !lite(n)).slice(0, 4), ...top.filter(lite).slice(0, 2)];
     if (!models.length) throw new Error('no gemini models');
     console.log('lesson models:', models.join(', '));
@@ -82,7 +83,7 @@ export function createLessons({ dataDir, key, models: envModels }) {
       try {
         const ls = await gemini(model, system, prompt, attempt ? 0.7 : 0.9);
         const bad = check(ls, name);
-        if (!bad) { if (rev) { const r = await review(ls, system, rev, quick); if (r) { ls._review = r; stats.reviewed++; } } ls._model = model; ls._at = Date.now(); fs.writeFileSync(file(k), JSON.stringify(ls)); stats.made++; return ls; }
+        if (!bad) { if (rev) { const r = await review(ls, system, rev, quick); if (r) { ls._review = r; stats.reviewed++; } } ls._model = model; ls._at = Date.now(); try { fs.writeFileSync(file(k) + '.tmp', JSON.stringify(ls)); fs.renameSync(file(k) + '.tmp', file(k)); } catch (e) { console.error('lesson save', e.message); } stats.made++; return ls; }
         stats.rejected++; lastErr = bad; console.log('lesson rejected', model, bad);
       } catch (e) {
         lastErr = e.message; console.log('lesson error', model, e.message);

@@ -25,7 +25,7 @@ A.myTextGo = async () => {
   const n = wordCount(text);
   if (n < 15) return toast('Нужно хотя бы 15 слов');
   if ((text.match(/[А-Яа-яЁё]/g) || []).length > text.length * 0.3) return toast(`Это похоже на русский текст. Нужен текст на ${langInfo().prep}`);
-  const len = { A0: 50, A1: 70, A2: 110, B1: 170, B2: 230, C1: 280, C2: 320 }[L().level];
+  const lang = me().lang, still = stay(), len = { A0: 50, A1: 70, A2: 110, B1: 170, B2: 230, C1: 280, C2: 320 }[L().level];
   setView(`<div class="center" style="margin-top:60px">${mascot('talk', 110, 'bounce')}<p class="muted"><b>Готовлю урок по твоему тексту…</b></p><div class="spinner"></div><p class="small muted">Обычно 15–40 секунд</p></div>`);
   try {
     const prompt = `The learner brought their own authentic ${langInfo().target} text (an article, a song, subtitles or a post). Build a lesson around it for CEFR level ${L().level}.
@@ -38,9 +38,9 @@ ${lessonSchema(false)}` + LESSON_RULE + LESSON_QA + ' Exception: never correct t
     let ls = lessonClean(await ai(teacher(), prompt, { temperature: 0.6, timeout: 120000 }), k, name);
     if (lessonHasRussianInTarget(ls)) ls = fixRussianInTarget(ls);
     if (!ls.exercises?.length) throw new Error('Урок не получился, попробуй ещё раз');
-    myTextsSave({ pid: me().id, lang: me().lang, t: Date.now(), title: ls.title_ru || ls.topic || 'Мой текст', ls: JSON.parse(JSON.stringify(ls)) });
-    view.myDraft = ''; if (here('mytext')) myTextStart(ls); else toast('Урок по твоему тексту готов: он в «Мои тексты»');
-  } catch (e) { if (here('mytext')) setView(errorCard(e, 'A.myTextGo()')); }
+    myTextsSave({ pid: me().id, lang, t: Date.now(), title: ls.title_ru || ls.topic || 'Мой текст', ls: JSON.parse(JSON.stringify(ls)) });
+    view.myDraft = ''; if (still()) myTextStart(ls); else toast('Урок по твоему тексту готов: он в «Мои тексты»');
+  } catch (e) { if (still()) setView(errorCard(e, 'A.myTextGo()')); }
 };
 A.myTextOpen = i => { const x = myTexts()[i]; if (x) myTextStart(JSON.parse(JSON.stringify(x.ls))); };
 function myTextStart(ls) { view.node = null; view.custom = ls; view.name = ''; location.hash = '#lesson'; }

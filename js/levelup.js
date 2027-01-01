@@ -51,7 +51,7 @@ function renderLevelExam() {
     ${q.passage ? `<div class="card"><p style="white-space:pre-wrap;font-size:17px">${esc(q.passage)}</p></div>` : ''}
     <div class="q-title" style="font-size:19px">${esc(q.q)}</div>
     ${q.options.map((o, j) => `<button class="opt" onclick="A.lvlAns(${j})">${esc(o)}</button>`).join('')}`);
-  if (q.audio && !d.played?.[d.i]) { d.played = d.played || {}; d.played[d.i] = 1; setTimeout(() => speak(q.audio), 400); }
+  if (q.audio && !d.played?.[d.i]) { d.played = d.played || {}; d.played[d.i] = 1; speakSoon(q.audio, 400); }
 }
 /* Экзамен проверяет вторая попытка: «экзаменатор» решает вопросы, не видя ключа. Вопрос, где подходят два варианта или не тот, убираем */
 async function soleAnswer(qs, min, ctx = () => '') {
@@ -66,7 +66,7 @@ JSON: {"items":[{"i":0,"fits":[0]}]}`, { temperature: 0, timeout: 60000 });
   } catch (e) { logErr('examcheck', e.message); return qs; }
 }
 A.lvlStart = async () => {
-  const lv = L().level, next = nextLevel();
+  const lv = L().level, next = nextLevel(), still = stay();
   setView(spinner('Составляю экзамен…'));
   try {
     const r = await ai(`You are an expert ${langInfo().target} examiner (CEFR). Answer with JSON only.`, `Create a level-exit exam: it checks that a learner has really mastered CEFR ${lv} and is ready to start ${next}. Questions must be at solid ${lv} level with 2-3 harder ones at ${next}. Use natural, modern, real-life language. Exactly ONE option is correct in every question: put each wrong option into the sentence and make sure a native would reject it. The question never gives the answer away.
@@ -80,13 +80,13 @@ JSON: {"questions":[{"skill":"grammar|vocab|reading|listening","passage":"","aud
     let qs = (r.questions || []).filter(q => SKILL_RU[q.skill] && Array.isArray(q.options) && q.options[q.answer] != null).map(q => { if (q.skill === 'reading') { if (q.passage) passage = q.passage; else q.passage = passage; } const right = q.options[q.answer]; const o = shuffle(q.options); return { ...q, options: o, answer: o.indexOf(right) }; });
     qs = await soleAnswer(qs, 9, q => q.audio || q.passage);
     if (qs.length < 9 || !r.writing?.task_ru) throw new Error('Экзамен получился неполным, попробуй ещё раз');
-    if (!here('levelexam')) return;
+    if (!still()) return;
     view.name = 'levelexam'; view.data = { qs, i: 0, res: [], writing: r.writing, lv, next };
     renderLevelExam();
-  } catch (e) { if (here('levelexam')) setView(errorCard(e, 'A.lvlStart()')); }
+  } catch (e) { if (still()) setView(errorCard(e, 'A.lvlStart()')); }
 };
 A.lvlAns = j => {
-  const d = view.data, q = d.qs[d.i]; stopSpeech();
+  const d = view.data, q = d.qs[d.i]; if (!q || fastTap()) return; stopSpeech();
   d.res.push({ skill: q.skill, ok: j === q.answer }); sfx('tap'); d.i++;
   if (d.i >= d.qs.length) d.step = 'write';
   renderLevelExam();
@@ -94,19 +94,19 @@ A.lvlAns = j => {
 function lvlWrite() {
   const d = view.data, w = d.writing;
   setView(`<div class="row"><a href="#progress" class="icon-btn">✕</a><div class="bar grow"><i style="width:${d.qs.length / (d.qs.length + 1) * 100}%"></i></div></div>
-    <p class="small muted">${SKILL_RU.writing}</p><div class="card"><p>${esc(w.task_ru)}</p><p class="small muted">Примерно ${w.words} слов</p></div>
+    <p class="small muted">${SKILL_RU.writing}</p><div class="card"><p>${esc(w.task_ru)}</p><p class="small muted">Примерно ${num(w.words, 'слово|слова|слов')}</p></div>
     <textarea id="lvlw" style="min-height:200px" autocapitalize="sentences" autocorrect="off" spellcheck="false" oninput="$('#lvlwc').textContent=wordCount(this.value)"></textarea>
     <p class="small muted">Слов: <span id="lvlwc">0</span></p>
     <button class="btn block" onclick="A.lvlSubmit()">Сдать экзамен</button>`);
 }
 A.lvlSubmit = async () => {
-  const d = view.data, text = ($('#lvlw') ? $('#lvlw').value : d.text || '').trim(); d.text = text; // текст не теряется при «Ещё раз»
+  const d = view.data, lang = me().lang, text = ($('#lvlw') ? $('#lvlw').value : d.text || '').trim(); d.text = text; // текст не теряется при «Ещё раз»
   if (wordCount(text) < Math.min(15, d.writing.words / 2) && !confirm('Текст очень короткий. Всё равно сдать?')) return;
   setView(spinner('Проверяю письмо…'));
   try {
     const r = text ? await ai(teacher(), `Level-exit exam, writing part. Learner level ${d.lv}, target ${d.next}. Task: "${d.writing.task_ru}". Text:\n"""${text}"""\nGrade strictly but fairly like a CEFR examiner: task completion, range, accuracy, coherence.
 JSON: {"score":0-100 (60 = solid ${d.lv}, 75+ = already near ${d.next}),"level_estimate":"CEFR level of this text","comment_ru":"2-3 sentences in Russian","fixes":[{"wrong":"","right":"","explain_ru":""}] (up to 5 most important)}`, { temperature: 0.2, timeout: 90000 }) : { score: 0, comment_ru: 'Письмо не сдано.', fixes: [] };
-    if (d.step === 'done') return;
+    if (d.step === 'done' || me().lang !== lang) return;
     d.w = r; d.step = 'done';
     const ok = d.res.filter(x => x.ok).length, mc = Math.round(ok / d.res.length * 100);
     d.mc = mc; d.pass = mc >= 75 && (r.score || 0) >= 60;

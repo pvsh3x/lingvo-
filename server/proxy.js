@@ -43,7 +43,7 @@ export function createProxy({ dataDir, key }) {
       if (audio) { // кэшируем только настоящий звук: пустой ответ навсегда «заглушил» бы фразу
         stats.tts++;
         let ok = false; try { ok = (JSON.parse(text).candidates?.[0]?.content?.parts || []).some(x => x.inlineData?.data); } catch { }
-        if (ok) { fs.writeFileSync(f, text); if (stats.tts % 50 === 0) trim(); }
+        if (ok) { try { fs.writeFileSync(f + '.tmp', text); fs.renameSync(f + '.tmp', f); } catch (e) { console.error('tts cache', e.message); } if (stats.tts % 50 === 0) trim(); } // диск полон: звук всё равно отдаём
       } else stats.ai++;
     }
     else { stats.errors++; if (r.status === 429) stats.quota++; }

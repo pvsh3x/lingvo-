@@ -50,20 +50,21 @@ function strengthBar(cards) {
 A.cq = v => { view.data.cq = v; renderCards(); const i = $('#cq'); i.focus(); i.setSelectionRange(v.length, v.length); };
 A.delCard = id => { if (!confirm('Удалить карточку?')) return; const s = L(); s.cards = s.cards.filter(c => c.id !== id); save(); renderCards(); };
 A.addWord = async () => {
-  const v = $('#nw').value.trim(); if (!v) return;
+  const v = $('#nw').value.trim(), still = stay(), lang = me().lang; if (!v) return;
   if (!aiReady()) { const back = prompt('Перевод:'); if (back) { addCard({ front: v, back }); save(); renderCards(); } return; }
   $('#nw').value = '…'; $('#nw').disabled = true;
   try {
     const r = await ai(teacher(), `The learner wants to add "${v}" to flashcards. If it is Russian, translate it into the target language. JSON: {"word":"in target language (with article/gender for nouns if relevant)","translation":"Russian","example":"natural example sentence in target language at learner level"}`, { temperature: 0.3, fast: true });
+    if (me().lang !== lang) return toast('Язык сменился, слово не добавлено'); // иначе испанское слово попало бы в английские
     const ok = addCard({ front: r.word, back: r.translation, example: r.example }); if (ok) questTick('words');
     toast(ok ? `Добавлено: ${r.word}` : 'Такая карточка уже есть'); save();
   } catch (e) { toast(e.message); }
-  renderCards();
+  if (still()) renderCards();
 };
 function renderReview() {
   if (view.name !== 'review') { view.name = 'review'; const due = dueCards(); view.data = { queue: window.__reviewQueue || (due.length ? due : L().cards.filter(c => !isFresh(c)).sort((a, b) => a.due - b.due).slice(0, 15)).slice(0, 40).map(c => c.id), shown: false, done: 0, back: window.__reviewQueue ? window.__reviewBack : '' }; window.__reviewQueue = null; }
   const d = view.data, s = L();
-  const card = s.cards.find(c => c.id === d.queue[0]);
+  let card; while (d.queue.length && !(card = s.cards.find(c => c.id === d.queue[0]))) d.queue.shift(); // карточку могли удалить
   if (!card) {
     view.name = '';
     setView(`<div class="card center"><div style="font-size:56px">✨</div><h1>Готово!</h1><p class="muted">Повторено: ${d.done}. Следующие карточки появятся, когда подойдёт их время.</p>
@@ -91,7 +92,7 @@ A.flip = () => {
   renderReview(); speak(card.type === 'fix' ? card.back : card.front);
 };
 A.grade = g => {
-  const d = view.data, id = d.queue.shift(), card = L().cards.find(c => c.id === id); if (!card) return renderReview();
+  const d = view.data; if (!d.shown) return; const id = d.queue.shift(), card = L().cards.find(c => c.id === id); if (!card) return renderReview();
   if (isFresh(card)) freshTick(); grade(card, g); if (g === 0) d.queue.push(card.id); else questTick('cards');
   d.done++; d.shown = false; addXP(2); save(); renderReview();
 };
@@ -162,45 +163,46 @@ JSON: {"items":[{"w":"the word exactly as given","ex":[{"t":"","ru":""},{"t":"",
     const fresh = (await wbGet(k)) || list, by = new Map((r.items || []).map(x => [norm(x.w), x.ex || []]));
     fresh.forEach(w => { const ex = by.get(norm(w.w)); if (ex && (w.ex || []).length < 3) w.ex = (w.ex || []).concat(ex.filter(e => e && e.t)).slice(0, 3); });
     await wbSet(k, fresh);
-    if (location.hash === `#words/${lvl}/${ti}`) { const y = scrollY; await renderWordTopic(lvl, ti); scrollTo(0, y); }
+    if (location.hash === `#words/${lvl}/${ti}` && wbKey(lvl, ti) === k) { const y = scrollY; await renderWordTopic(lvl, ti); scrollTo(0, y); }
   } catch { } finally { delete wbEnrichJobs[k]; }
 }
-const wbCard = w => L().cards.find(c => norm(c.front) === norm(w.w));
+const wbCard = w => cardIdx().get(norm(w.w));
 const wbLearned = c => c && c.type === 'word' && c.interval >= 4;
 function wbStats(list) { let learning = 0, learned = 0; (list || []).forEach(w => { const c = wbCard(w); if (wbLearned(c)) learned++; else if (c) learning++; }); return { learning, learned, total: (list || []).length }; }
 async function renderWords() {
-  const parts = location.hash.split('/');
+  const parts = location.hash.split('/'), still = stay();
   if (parts[2] !== undefined) return renderWordTopic(parts[1], +parts[2]);
   const lvl = wbLvlNow();
   const topics = WORD_TOPICS[wbBand(lvl)];
   const packs = await Promise.all(topics.map((_, i) => wbGet(wbKey(lvl, i))));
+  if (!still()) return;
   const tot = packs.reduce((a, p) => { const s = wbStats(p); a.learned += s.learned; a.learning += s.learning; a.total += s.total; return a; }, { learned: 0, learning: 0, total: 0 });
   setView(`
     <div class="row"><a href="#cards" class="icon-btn">←</a><h1 class="grow" style="margin:0">📚 База слов</h1></div>${langSwitch()}
     <p class="muted">Слова, которые носители реально используют, с примерами и озвучкой. Открой тему, послушай слова и нажми «Учить», чтобы они попали в карточки.</p>
     <div class="seg wb-lvls">${LEVELS.filter(l => l !== 'A0').map(l => `<button class="${l === lvl ? 'on' : ''}" onclick="A.wbLvl('${l}')">${l}</button>`).join('')}</div>
-    <div class="card wb-sum"><div><b style="font-size:26px">${tot.learned}</b><div class="small muted">выучено</div></div><div><b style="font-size:26px">${tot.learning}</b><div class="small muted">учу сейчас</div></div><div><b style="font-size:26px">${tot.total}</b><div class="small muted">слов открыто</div></div></div>
+    <div class="card wb-sum"><div><b style="font-size:26px">${tot.learned}</b><div class="small muted">выучено</div></div><div><b style="font-size:26px">${tot.learning}</b><div class="small muted">учу сейчас</div></div><div><b style="font-size:26px">${tot.total}</b><div class="small muted">${plural(tot.total, 'слово открыто', 'слова открыто', 'слов открыто')}</div></div></div>
     <div class="wb-grid">${topics.map((t, i) => { const s = wbStats(packs[i]); const pct = s.total ? Math.round(100 * s.learned / s.total) : 0;
       return `<a class="card wb-topic" href="#words/${lvl}/${i}"><div class="wb-ico">${t[0]}</div><b>${t[1]}</b>
         <div class="small muted">${s.total ? `${s.learned} из ${s.total} выучено` : 'ещё не открыта'}</div><div class="bar"><i style="width:${pct}%"></i></div></a>`; }).join('')}</div>`);
   // заранее готовим первую неоткрытую тему, чтобы она открылась мгновенно
   const next = packs.findIndex(p => !p || !p.length);
-  if (next >= 0 && aiReady()) setTimeout(() => wbLoad(lvl, next).catch(() => { }), 1500);
+  if (next >= 0 && aiReady()) setTimeout(() => { if (still()) wbLoad(lvl, next).catch(() => { }); }, 1500);
 }
 A.wbLvl = l => { view.wbLvl = l; renderWords(); };
 async function renderWordTopic(lvl, ti) {
-  const t = wbTopic(lvl, ti); if (!t) return (location.hash = '#words');
+  const t = wbTopic(lvl, ti), still = stay(); if (!t) return (location.hash = '#words');
   let list = await wbGet(wbKey(lvl, ti));
   if (!list || !list.length) {
     setView(spinner(`Собираю слова по теме «${t[1]}»…`));
-    try { list = await wbLoad(lvl, ti); } catch (e) { return setView(errorCard(e, 'route()')); }
-    if (!location.hash.startsWith(`#words/${lvl}/${ti}`)) return;
+    try { list = await wbLoad(lvl, ti); } catch (e) { if (still()) setView(errorCard(e, 'route()')); return; }
   }
+  if (!still()) return;
   const say = []; const sp = x => { say.push(x); return `A.sayById(${say.length - 1})`; };
   const st = wbStats(list), notIn = list.filter(w => !wbCard(w)).length;
   window.__wb = { lvl, ti, list };
-  if (aiReady() && list.some(w => (w.ex || []).length < 3)) setTimeout(() => wbEnrich(lvl, ti), 500);
-  const nt = WORD_TOPICS[wbBand(lvl)][ti + 1]; if (nt && aiReady()) setTimeout(async () => { if (!((await wbGet(wbKey(lvl, ti + 1))) || []).length) wbLoad(lvl, ti + 1).catch(() => { }); }, 4000);
+  if (aiReady() && list.some(w => (w.ex || []).length < 3)) setTimeout(() => { if (still()) wbEnrich(lvl, ti); }, 500);
+  const nt = WORD_TOPICS[wbBand(lvl)][ti + 1]; if (nt && aiReady()) setTimeout(async () => { if (still() && !((await wbGet(wbKey(lvl, ti + 1))) || []).length) wbLoad(lvl, ti + 1).catch(() => { }); }, 4000);
   const html = `
     <div class="row"><a href="#words" class="icon-btn">←</a><span class="pill ${me().lang}">${t[0]} ${lvl}</span></div>
     <h1>${esc(t[1])}</h1>
@@ -212,7 +214,7 @@ async function renderWordTopic(lvl, ti) {
       ${wbLearned(c) ? '<span class="wb-badge ok">✓ выучено</span>' : c ? '<span class="wb-badge">учу</span>' : `<button class="btn sm soft" onclick="A.wbAdd(${i})">＋</button>`}</div>
       ${w.note_ru ? `<div class="small muted" style="margin-top:6px">💡 ${esc(w.note_ru)}</div>` : ''}
       <div class="wb-ex">${(w.ex || []).map(e => `<button class="wb-exb" onclick="${sp(e.t)}"><span>🔊</span><span><b>${rubyHtml(e.t, e.r)}</b><br><span class="small muted">${esc(e.ru)}</span></span></button>`).join('')}</div></div>`; }).join('')}
-    <button class="btn ghost block" id="wbMore" onclick="A.wbMore()">➕ Ещё ${WB_SIZE} слов по теме</button>`;
+    <button class="btn ghost block" id="wbMore" onclick="A.wbMore()">➕ Ещё ${num(WB_SIZE, 'слово|слова|слов')} по теме</button>`;
   window.__say = say; setView(html);
 }
 function wbToCard(w) { const ok = addCard({ front: w.w, back: w.tr, example: (w.ex || []).map(e => e.t).slice(0, 1).join(''), exs: w.ex || [] }); if (ok) questTick('words'); return ok; }
@@ -221,14 +223,14 @@ A.wbAddAll = () => { let n = 0; window.__wb.list.forEach(w => { if (wbToCard(w))
 A.wbLearn = () => {
   const { list } = window.__wb; list.forEach(wbToCard); save();
   const now = Date.now(), ids = list.map(wbCard).filter(c => c && !wbLearned(c));
-  if (ids.length && ids.every(isFresh) && !freshLeft()) { if (!confirm(`Сегодня уже ${freshDay().n} новых слов. Больше за день запоминается хуже. Взять ещё 5?`)) return; freshMore(5); }
+  if (ids.length && ids.every(isFresh) && !freshLeft()) { if (!confirm(`Сегодня уже ${num(freshDay().n, 'новое слово|новых слова|новых слов')}. Больше за день запоминается хуже. Взять ещё 5?`)) return; freshMore(5); }
   const old = ids.filter(c => !isFresh(c)), neu = ids.filter(isFresh).slice(0, freshLeft());
   const q = old.filter(c => c.due <= now).concat(neu, old.filter(c => c.due > now)).slice(0, 20).map(c => c.id);
   if (!q.length) return toast('Все слова темы уже выучены! Возьми ещё слов 👇');
   window.__reviewQueue = q; window.__reviewBack = location.hash; view.name = ''; location.hash = '#review';
 };
 A.wbMore = async () => {
-  const b = $('#wbMore'); b.disabled = true; b.textContent = 'Подбираю новые слова…';
+  const b = $('#wbMore'), still = stay(); b.disabled = true; b.textContent = 'Подбираю новые слова…';
   const { lvl, ti } = window.__wb;
-  try { await wbLoad(lvl, ti, true); renderWordTopic(lvl, ti); } catch (e) { toast(e.message); b.disabled = false; b.textContent = `➕ Ещё ${WB_SIZE} слов по теме`; }
+  try { await wbLoad(lvl, ti, true); if (!still()) return; const y = scrollY; await renderWordTopic(lvl, ti); scrollTo(0, y); } catch (e) { toast(e.message); b.disabled = false; b.textContent = `➕ Ещё ${num(WB_SIZE, 'слово|слова|слов')} по теме`; }
 };

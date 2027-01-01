@@ -30,19 +30,19 @@ function renderChatList() {
 A.ownScenario = () => { const v = $('#own').value.trim(); if (!v) return; view.data = { ownRole: v }; location.hash = '#talk/own'; };
 function renderTalk() {
   const id = location.hash.split('/')[1];
-  if (view.name !== 'talk' || view.data.id !== id) {
+  if (view.name !== 'talk' || view.data.id !== id || view.data.ctx !== lessonCtx()) {
     let sc;
     if (id === 'unit') { const n = view.node || { ui: Math.min(Math.floor(prog() / NODES.length), units().length - 1) }; const u = units()[n.ui];
       sc = { id: 'unit', e: u[4], t: u[0], role: `a character in this situation: ${u[5]}. Steer the talk to the unit theme "${u[1]}" and naturally make the learner use: ${gram(u)}` }; }
     else if (id === 'exam') { const ex = exOf(); sc = { id: 'exam', e: '🎙', t: ex.name + ' · устная часть', role: ex.speak, exam: ex.name }; }
     else sc = id === 'own' ? { id: 'own', e: '🎭', t: 'Своя ситуация', role: `a fitting character in this situation described by the learner (in Russian): "${view.data.ownRole || 'free chat'}"` } : SCENARIOS.find(s => s.id === id) || SCENARIOS[0];
-    view.name = 'talk'; view.data = { id, sc, msgs: [], fixes: [], words: [], busy: true, goal: id === 'unit' ? 6 : 0 };
+    view.name = 'talk'; view.data = { id, sc, ctx: lessonCtx(), msgs: [], fixes: [], words: [], busy: true, goal: id === 'unit' ? 6 : 0 };
     drawTalk(); talkTurn(null); return;
   }
   drawTalk();
 }
 function drawTalk() {
-  const d = view.data;
+  const d = view.data, old = $('#say'), draft = old ? old.value : '', focus = old && document.activeElement === old; // ответ ИИ не стирает то, что уже начали писать
   const msgs = d.msgs.map((m, i) => m.role === 'user'
     ? `<div class="msg me">${esc(m.text)}</div>${(m.fixes || []).map(f => `<div class="fix"><s>${esc(f.wrong)}</s> → <b>${esc(f.right)}</b><br><span class="muted">${esc(f.explain_ru)}</span></div>`).join('')}${m.better ? `<div class="fix">💡 Естественнее: <b>${esc(m.better)}</b></div>` : ''}`
     : `<div class="msg ai" id="m${i}" onclick="this.classList.toggle('show-tr')">${esc(m.text)}<div class="tr">${esc(m.ru || '')}</div><div class="small" style="margin-top:6px"><button class="btn sm soft" onclick="event.stopPropagation();A.say(${attr(m.text)})">🔊</button> <span class="muted">нажми — перевод</span></div></div>`).join('');
@@ -52,41 +52,43 @@ function drawTalk() {
     <div class="chat">${msgs}${d.busy ? '<div class="msg ai"><div class="spinner" style="margin:0;width:20px;height:20px"></div></div>' : ''}</div>
     ${!d.busy && last?.sugg?.length ? `<div class="row wrap">${last.sugg.map(s => `<button class="btn sm ghost" onclick="A.useSugg(${attr(s)})">💡 ${esc(s)}</button>`).join('')}</div>` : ''}
     ${d.error ? errorCard(d.error, 'A.retryTalk()') : ''}
-    ${d.over && !d.busy ? `<div class="card center soft-note"><b>🎉 Разговор по теме завершён</b><p class="small muted">${talkLimit(d)} реплик, отличная практика! Посмотри итоги: исправления и новые слова уже в карточках.</p><button class="btn block" onclick="A.endTalk()">Подвести итог</button></div>` : `
+    ${d.over && !d.busy ? `<div class="card center soft-note"><b>🎉 Разговор по теме завершён</b><p class="small muted">${num(talkLimit(d), 'реплика|реплики|реплик')}, отличная практика! Посмотри итоги: исправления и новые слова уже в карточках.</p><button class="btn block" onclick="A.endTalk()">Подвести итог</button></div>` : `
     <div class="composer">
-      ${canMic() ? `<button class="btn ghost" onclick="A.mic()" id="micb">🎤</button>` : ''}
-      <textarea id="say" placeholder="Ответь на ${langInfo().prep}…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();A.send()}"></textarea>
+      ${canMic() ? `<button class="btn ghost" onclick="A.mic()" id="micb" ${d.busy ? 'disabled' : ''}>🎤</button>` : ''}
+      <textarea id="say" placeholder="Ответь на ${langInfo().prep}…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();A.send()}">${esc(draft)}</textarea>
       <button class="btn" onclick="A.send()" ${d.busy ? 'disabled' : ''}>➤</button>
     </div>`}`);
+  if (focus && $('#say')) $('#say').focus();
   window.scrollTo(0, document.body.scrollHeight);
 }
 // Разговор по теме ограничен числом реплик: понятный финиш и быстрые ответы модели
 function talkLimit(d) { return d.sc?.exam ? 14 : Math.max(d.goal || 0, 10); }
 A.useSugg = s => { $('#say').value = s; $('#say').focus(); };
 A.mic = async () => {
-  const b = $('#micb');
+  const b = $('#micb'), d = view.data, live = () => b.isConnected && view.data === d;
   if (canRecord()) {
     try {
-      if (!rec) { await recStart(30000); b.textContent = '⏹'; b.classList.add('bad'); $('#say').placeholder = 'Говори… нажми квадрат, когда закончишь'; return; }
+      if (!rec) { if (!await recStart(30000, b)) return; b.textContent = '⏹'; b.classList.add('bad'); $('#say').placeholder = 'Говори… нажми квадрат, когда закончишь'; return; }
       b.textContent = '…'; b.classList.remove('bad'); const blob = await recStop(); const wav = await toWav16(blob);
       $('#say').placeholder = 'Распознаю…';
-      const t = await transcribe(wav);
+      const t = await transcribe(wav); if (!live()) return;
       if (t) { $('#say').value = ($('#say').value + ' ' + t).trim(); b.textContent = '🎤'; b.classList.remove('bad'); return A.send(); } // сразу отправляем в чат
       toast('Не расслышал, попробуй ещё раз');
-    } catch (e) { rec = null; toast(/quota|429|лимит/i.test(e.message) ? humanError(e.message) : 'Микрофон недоступен. Используй диктовку на клавиатуре 🎤'); }
-    b.textContent = '🎤'; b.classList.remove('bad'); if ($('#say')) $('#say').placeholder = `Ответь на ${langInfo().prep}…`; return;
+    } catch (e) { recDrop(); if (!live()) return; toast(recErr(e)); }
+    if (!live()) return; b.textContent = '🎤'; b.classList.remove('bad'); if ($('#say')) $('#say').placeholder = `Ответь на ${langInfo().prep}…`; return;
   } b.textContent = '⏺'; b.classList.add('bad');
-  try { const t = await listen(); if (t) { $('#say').value = ($('#say').value + ' ' + t).trim(); b.textContent = '🎤'; b.classList.remove('bad'); return A.send(); } }
+  try { const t = await listen(); if (!live()) return; if (t) { $('#say').value = ($('#say').value + ' ' + t).trim(); b.textContent = '🎤'; b.classList.remove('bad'); return A.send(); } }
   catch { toast('Микрофон недоступен. Используй диктовку на клавиатуре 🎤'); }
   b.textContent = '🎤'; b.classList.remove('bad');
 };
 A.send = () => {
   const d = view.data, t = $('#say').value.trim(); if (!t || d.busy || d.over) return;
+  $('#say').value = ''; recDrop();
   d.msgs.push({ role: 'user', text: t }); d.busy = true; d.error = null; drawTalk(); talkTurn(t);
 };
 A.retryTalk = () => { const d = view.data; d.error = null; d.busy = true; drawTalk(); talkTurn(d.msgs.length ? d.msgs[d.msgs.length - 1].text : null); };
 async function talkTurn(userText) {
-  const d = view.data, s = L();
+  const d = view.data, s = L(), live = () => view.data === d && !d.ended && d.ctx === lessonCtx(), show = () => { if (here('talk')) drawTalk(); return here('talk'); }; // ушёл на другой экран — ответ сохраним, но рисовать и говорить поверх не будем
   const lenRule = { A0: '1 very short simple sentence (max 8 words), then a simple question', A1: '1-2 short simple sentences', A2: '2 simple sentences', B1: '2-3 sentences', B2: '2-4 natural sentences', C1: 'up to 4 rich, idiomatic sentences', C2: 'up to 5 sophisticated sentences, native-like' }[s.level];
   const sys = teacher() + `\nNow you are in a spoken role-play. Your role: ${d.sc.role}. Stay in character, be fun, warm, a bit playful; ask one follow-up question each time so the learner keeps talking. Reply length: ${lenRule}. Use vocabulary the learner can understand at their level, adding at most one new useful word.
 Check every learner message for mistakes (grammar, word choice, unnatural phrasing, spelling). Do NOT correct things that are fine in casual chat: missing capitals or punctuation, short answers, valid regional variants. At A0-A1 correct at most the 2 most important mistakes. If the learner writes in Russian or mixes languages, give the target-language version in "better" and continue. "reply", "better" and "suggestions" agree with each other and with what the learner said; "better" keeps the learner's meaning and every detail.
@@ -100,6 +102,7 @@ Corrections and better are empty for your opening line.`;
   if (!history.length) history.push({ role: 'user', text: '(Start the role-play: greet me and open the conversation with your first line.)' });
   try {
     const r = await ai(sys + last, history, { temperature: 0.9, fast: true });
+    if (!live()) return; // ушли с экрана или уже подвели итог
     const lastUser = [...d.msgs].reverse().find(m => m.role === 'user');
     if (userText && lastUser) {
       lastUser.fixes = (r.corrections || []).filter(f => f && f.wrong && f.right && norm(f.wrong) !== norm(f.right)).map(f => ({ wrong: f.wrong, right: f.right, explain_ru: whyRu(f) }));
@@ -111,27 +114,28 @@ Corrections and better are empty for your opening line.`;
     (r.new_words || []).forEach(w => { if (w.word && w.translation && addCard({ front: w.word, back: w.translation })) d.added = (d.added || 0) + 1; });
     d.msgs.push({ role: 'model', text: r.reply, ru: r.reply_ru, sugg: turns >= limit ? [] : r.suggestions || [] });
     if (turns >= limit) d.over = true;
-    d.busy = false; drawTalk(); speak(r.reply);
-  } catch (e) { d.busy = false; d.error = e; drawTalk(); }
+    d.busy = false; if (show()) speak(r.reply);
+  } catch (e) { if (!live()) return; d.busy = false; d.error = e; show(); }
 }
 A.endTalk = async () => {
-  const d = view.data, s = L();
+  const d = view.data, s = L(), still = stay(), lang = me().lang; if (d.ended) return; d.ended = true; stopSpeech();
   if (d.sc.exam && d.msgs.filter(m => m.role === 'user').length >= 3 && !d.examResult) {
     setView(spinner('Экзаменатор выставляет оценку…'));
     try {
       const transcript = d.msgs.map(m => (m.role === 'user' ? 'CANDIDATE: ' : 'EXAMINER: ') + m.text).join('\n');
       d.examResult = await ai(teacher(), `You are an official ${d.sc.exam} speaking examiner. Assess the candidate's performance from this transcript (typed or dictated, so ignore punctuation).\n${transcript}\nUse official ${d.sc.exam === 'IELTS' ? 'IELTS Speaking band descriptors: Fluency and Coherence, Lexical Resource, Grammatical Range and Accuracy, Pronunciation (estimate from text, say it is approximate), each 0-9, overall band' : exOf().speakCrit}.
 JSON: {"overall":"overall band/score as a short string","criteria":[{"name":"","score":"","comment_ru":""}],"summary_ru":"2-3 sentences","tips_ru":["3 concrete tips to raise the score"],"phrases":[{"word":"useful natural phrase for this exam","translation":"Russian"}] (4)}`, { temperature: 0.3, timeout: 120000 });
-      (d.examResult.phrases || []).forEach(w => d.words.push(w)); logExam('speak', d.examResult.overall);
+      (d.examResult.phrases || []).forEach(w => d.words.push(w)); logExam('speak', d.examResult.overall, lang);
     } catch (e) { d.examResult = { overall: '—', criteria: [], summary_ru: 'Не удалось получить оценку: ' + e.message, tips_ru: [] }; }
   }
+  if (!still()) { if (d.examResult) toast('Оценка экзамена готова: она в разделе «Экзамены»'); return; }
   const userTurns = d.msgs.filter(m => m.role === 'user').length;
   let added = d.added || 0;
   d.fixes.forEach(f => { if (addCard({ type: 'fix', front: f.wrong, back: f.right, example: f.explain_ru })) added++; });
   d.words.forEach(w => { if (addCard({ front: w.word, back: w.translation })) added++; });
   if (userTurns) { s.chats++; addXP(5); }
   let nodeMsg = '';
-  if (d.goal) { if (userTurns >= d.goal) { completeNode(); addXP(10); nodeMsg = '<p><b style="color:var(--good-d)">⭐ Шаг пути пройден!</b></p>'; } else nodeMsg = `<p class="muted">Чтобы засчитать шаг пути, нужно ${d.goal} реплик. Не хватило ${d.goal - userTurns}.</p>`; }
+  if (d.goal) { if (userTurns >= d.goal) { completeNode(); addXP(10); nodeMsg = '<p><b style="color:var(--good-d)">⭐ Шаг пути пройден!</b></p>'; } else nodeMsg = `<p class="muted">Чтобы засчитать шаг пути, скажи ${num(d.goal, 'реплику|реплики|реплик')}. Осталось ещё ${d.goal - userTurns}.</p>`; }
   save(); view.name = '';
   const er = d.examResult;
   setView(`${er ? `<div class="card center"><h2>🎓 ${esc(d.sc.exam)}: ${esc(er.overall)}</h2><p>${esc(er.summary_ru)}</p></div>
@@ -139,7 +143,7 @@ JSON: {"overall":"overall band/score as a short string","criteria":[{"name":"","
     ${(er.tips_ru || []).length ? `<div class="card"><b>Как поднять оценку</b>${er.tips_ru.map(t => `<p class="small">• ${esc(t)}</p>`).join('')}</div>` : ''}` : ''}
     <div class="card center">${mascot(userTurns >= 3 ? 'wow' : 'happy', 100)}<h1>Хороший разговор!</h1>${nodeMsg}
     <p>Твоих реплик: <b>${userTurns}</b> · исправлений: <b>${d.fixes.length}</b></p>
-    <p class="muted">${added} карточек добавлено в повторение</p></div>
+    <p class="muted">${num(added, 'карточка добавлена|карточки добавлены|карточек добавлено')} в повторение</p></div>
     ${d.fixes.length ? `<div class="card"><b>Разбор ошибок</b>${d.fixes.map(f => `<div class="list-item"><div><s class="muted">${esc(f.wrong)}</s> → <b>${esc(f.right)}</b><div class="small muted">${esc(f.explain_ru)}</div></div></div>`).join('')}</div>` : ''}
     <a class="btn block" href="#home">На главную</a><a class="btn ghost block" style="margin-top:12px" href="#chat">Ещё разговор</a>`);
   if (userTurns >= 5) { confetti(); sfx('done'); }
@@ -167,7 +171,7 @@ function renderWrite() {
     <div class="row"><a href="#learn" class="icon-btn">←</a><b class="grow">✍️ Письмо</b><button class="btn sm ghost" onclick="A.newWrite()">🎲 Другая тема</button></div>
     <div class="card"><p><b>${esc(d.task.task_ru)}</b></p><p class="small muted">${esc(d.task.task)}</p>
       ${(d.task.useful || []).length ? `<p class="small">Можно использовать: ${d.task.useful.map(esc).join(', ')}</p>` : ''}</div>
-    <textarea id="txt" style="min-height:220px" placeholder="Пиши здесь… (${esc(d.task.min_words || 50)}+ слов)" oninput="A.wc(this)">${esc(d.draft || '')}</textarea>
+    <textarea id="txt" style="min-height:220px" placeholder="Пиши здесь… (от ${num(+d.task.min_words || 50, 'слова|слов|слов')})" oninput="A.wc(this)">${esc(d.draft || '')}</textarea>
     <div class="row"><p class="small muted grow" id="wc">0 слов</p>${d.exam ? (d.timer ? `<b id="wtimer" class="pill"></b>` : `<button class="btn sm soft" onclick="A.examTimer()">⏱ Как на экзамене: ${examMin(d.exam)} мин</button>`) : ''}</div>
     <button class="btn block" onclick="A.checkWrite()">Проверить</button>`);
   if (d.timer) tickTimer();
@@ -186,29 +190,31 @@ function tickTimer() {
   upd(); wTimerInt = setInterval(upd, 1000);
 }
 A.examTimer = () => { const d = view.data; d.timer = { start: Date.now(), min: examMin(d.exam) }; d.draft = $('#txt')?.value || d.draft; renderWrite(); toast('Время пошло. Удачи! 🍀'); };
-A.wc = t => { view.data.draft = t.value; $('#wc').textContent = wordCount(t.value) + ' слов' + (JA_RE.test(t.value) ? ' · ' + t.value.replace(/\s/g, '').length + ' знаков' : ''); };
-A.newWrite = () => { view.data = { exam: view.data.exam }; newWriteTask(); };
+A.wc = t => { view.data.draft = t.value; $('#wc').textContent = num(wordCount(t.value), 'слово|слова|слов') + (JA_RE.test(t.value) ? ' · ' + num(t.value.replace(/\s/g, '').length, 'знак|знака|знаков') : ''); };
+A.newWrite = () => { view.name = 'write'; view.data = { exam: view.data.exam }; newWriteTask(); };
 async function newWriteTask() {
   setView(spinner('Придумываю тему…'));
-  const s = L();
+  const d = view.data, live = () => view.data === d && here('write');
   try {
-    const ex = view.data.exam;
-    if (ex) view.data.task = await ai(teacher(), `Create one realistic ${ex[2]} task, exactly like in the real exam (with the situation/prompt text, any data or bullet points the candidate must cover). JSON: {"task_ru":"short Russian explanation of what to do","task":"the full task text exactly as in the exam, in the target language","min_words":${ex[3]},"useful":["4-6 natural, exam-worthy linking words or phrases"]}`, { temperature: 1, timeout: 40000, fast: true });
-    else view.data.task = await ai(teacher(), `Give the learner one engaging writing task that fits their level and interests (e.g. message to a friend, review, story, opinion, email — vary it). JSON: {"task_ru":"the task in Russian, 1-2 sentences","task":"the same task in the target language","min_words":number appropriate for level (A0:15, A1:30, A2:50, B1:90, B2:140, C1:180, C2:220),"useful":["3-5 useful words or phrases in target language"]}`, { temperature: 1 });
-    renderWrite();
-  } catch (e) { setView(errorCard(e, 'A.newWrite()')); }
+    const ex = d.exam;
+    if (ex) d.task = await ai(teacher(), `Create one realistic ${ex[2]} task, exactly like in the real exam (with the situation/prompt text, any data or bullet points the candidate must cover). JSON: {"task_ru":"short Russian explanation of what to do","task":"the full task text exactly as in the exam, in the target language","min_words":${ex[3]},"useful":["4-6 natural, exam-worthy linking words or phrases"]}`, { temperature: 1, timeout: 40000, fast: true });
+    else d.task = await ai(teacher(), `Give the learner one engaging writing task that fits their level and interests (e.g. message to a friend, review, story, opinion, email — vary it). JSON: {"task_ru":"the task in Russian, 1-2 sentences","task":"the same task in the target language","min_words":number appropriate for level (A0:15, A1:30, A2:50, B1:90, B2:140, C1:180, C2:220),"useful":["3-5 useful words or phrases in target language"]}`, { temperature: 1 });
+    if (!d.task?.task_ru && !d.task?.task) throw new Error('Задание не получилось, попробуй ещё раз');
+    if (live()) renderWrite();
+  } catch (e) { if (live()) setView(errorCard(e, 'A.newWrite()')); }
 }
 A.checkWrite = async () => {
-  const d = view.data, text = ($('#txt').value || '').trim();
+  const d = view.data, lang = me().lang, text = ($('#txt').value || '').trim(), live = () => view.data === d && here('write');
   if (wordCount(text) < 3) return toast('Напиши хотя бы пару предложений');
   d.draft = text; if (d.timer && !d.timer.end) d.timer.end = Date.now(); setView(spinner('Проверяю как экзаменатор…'));
   try {
     const examRule = d.exam ? ` This is ${d.exam[2]}. Grade it strictly with official ${exOf().crit}. Put them into "criteria" and the overall result into "exam_score".` : '';
     const r = await ai(teacher(), `Writing task: "${d.task.task}". Learner's text:\n"""${text}"""\nEvaluate it like a kind but rigorous examiner.${examRule} JSON: {"exam_score":"overall band or result, or empty if not an exam","criteria":[{"name":"","score":"","comment_ru":""}] (empty if not an exam),"score":0-100 for this level,"cefr":"CEFR level this text demonstrates","comment_ru":"2-3 sentences: what's good and the single most important thing to improve","mistakes":[{"wrong":"exact fragment","right":"corrected","explain_ru":"short reason"}],"corrected":"full text with minimal corrections","better":"rewrite of the text one CEFR level higher, natural and native-like","words":[{"word":"","translation":""}] (3-5 useful words or phrases for this topic, slightly above level)}`, { temperature: 0.3 });
-    d.result = r; if (d.exam) logExam('write', r.exam_score);
+    if (me().lang !== lang) return toast('Текст проверен, но язык сменился. Открой письмо ещё раз');
+    d.result = r; if (d.exam) logExam('write', r.exam_score, lang);
     (r.mistakes || []).forEach(m => addCard({ type: 'fix', front: m.wrong, back: m.right, example: m.explain_ru }));
     (r.words || []).forEach(w => addCard({ front: w.word, back: w.translation }));
-    L().writings++; addXP(15); save(); renderWrite();
-  } catch (e) { setView(errorCard(e, 'A.checkWrite2()')); }
+    L().writings++; addXP(15); save(); if (live()) renderWrite(); else toast('Текст проверен, ошибки добавлены в карточки');
+  } catch (e) { if (d.timer) delete d.timer.end; if (live()) setView(errorCard(e, 'A.checkWrite2()')); }
 };
 A.checkWrite2 = () => { view.data.result = null; renderWrite(); };

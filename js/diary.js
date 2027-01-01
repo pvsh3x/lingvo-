@@ -10,7 +10,7 @@ const DIARY_Q = {
 };
 function diaryQ() { const lv = L().level, band = /A0|A1/.test(lv) ? 'start' : lv === 'A2' ? 'low' : /B1/.test(lv) ? 'mid' : 'high', list = DIARY_Q[band]; return list[Math.floor(Date.now() / DAY) % list.length]; }
 function diary() { const s = L(); s.diary = s.diary || []; return s.diary; }
-function diaryStreak() { const days = new Set(diary().map(e => e.d)); let n = 0; for (let t = Date.now(); days.has(todayKey(new Date(t))); t -= DAY) n++; return n; }
+function diaryStreak() { const days = new Set(diary().map(e => e.d)); let n = 0; for (let i = days.has(todayKey()) ? 0 : 1; days.has(todayKey(dayAgo(i))); i++) n++; return n; } // сегодня ещё можно успеть
 
 function renderDiary() {
   view.name = 'diary';
@@ -27,18 +27,19 @@ function renderDiary() {
       <p class="small muted" style="white-space:pre-wrap">${esc(e.text)}</p><p style="white-space:pre-wrap"><b>${esc(e.better || e.corrected || '')}</b></p>${e.comment ? `<p class="small">${esc(e.comment)}</p>` : ''}</details>`).join('')}` : ''}`);
 }
 A.diarySend = async () => {
-  if (!$('#diary')) return; const text = ($('#diary').value || '').trim(); view.diaryDraft = text;
+  if (!$('#diary')) return; if (view.diaryBusy) return toast('Предыдущая запись ещё проверяется'); const lang = me().lang, q = diaryQ(), text = ($('#diary').value || '').trim(); view.diaryDraft = text;
   if (wordCount(text) < 4) return toast('Напиши хотя бы одно-два предложения');
-  $('#dres').innerHTML = spinner('Читаю…');
+  view.diaryBusy = true; $('#dres').innerHTML = spinner('Читаю…');
   try {
     const r = await ai(teacher(), `Diary entry by the learner (CEFR ${L().level}), answering: "${diaryQ()}".
 """${text.slice(0, 3000)}"""
 Correct it like a kind native tutor. Keep the learner's meaning and voice.
 JSON: {"corrected":"the text with only necessary corrections","better":"how a native speaker would naturally write the same, at about the learner's level +1","mistakes":[{"wrong":"exact fragment","right":"fixed fragment","explain_ru":"short reason in Russian"}] (up to 6, the most important),"new_words":[{"word":"useful word or phrase from your 'better' version","translation":"Russian"}] (2-4),"comment_ru":"1-2 warm sentences in Russian about the content (react like a friend), then one tip"}`, { temperature: 0.4, timeout: 90000 });
+    if (me().lang !== lang) { toast('Язык сменился, запись не сохранена. Текст остался в дневнике'); return; }
     let added = 0;
     (r.mistakes || []).forEach(m => { if (m.wrong && m.right && addCard({ type: 'fix', front: m.wrong, back: m.right, example: whyRu(m) })) added++; });
     (r.new_words || []).forEach(w => { if (w.word && w.translation && addCard({ front: w.word, back: w.translation, example: '' })) added++; });
-    diary().push({ d: todayKey(), t: Date.now(), q: diaryQ(), text, corrected: r.corrected || '', better: r.better || '', comment: r.comment_ru || '' });
+    diary().push({ d: todayKey(), t: Date.now(), q, text, corrected: r.corrected || '', better: r.better || '', comment: r.comment_ru || '' });
     L().diary = diary().slice(-120); L().writings = (L().writings || 0) + 1;
     addXP(10); save(); view.diaryDraft = '';
     if (!here('diary') || !$('#dres')) { toast('Запись в дневнике проверена ✅'); return; }
@@ -50,5 +51,6 @@ JSON: {"corrected":"the text with only necessary corrections","better":"how a na
       ${added ? `<p class="small muted">В карточки добавлено: ${added}</p>` : ''}</div>`;
     sfx('done');
   } catch (e) { if ($('#dres')) $('#dres').innerHTML = errorCard(e, 'A.diarySend()'); else toast(e.message || String(e)); }
+  finally { view.diaryBusy = false; }
 };
 ROUTES.diary = [renderDiary, 'learn'];

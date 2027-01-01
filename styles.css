@@ -5,7 +5,8 @@
   --en:#5b5bf0; --en-d:#4141c8; --es:#ff6a3d; --es-d:#d94f25; --fr:#1e88e5; --fr-d:#1565c0; --pt:#13a36b; --pt-d:#0d7f52; --ja:#e5395b; --ja-d:#bd2342;
   --lang:var(--en); --lang-d:var(--en-d);
   --radius:18px;
-  font-family:ui-rounded,"SF Pro Rounded",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --font:Nunito,ui-rounded,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; --head:"Balsamiq Sans",var(--font); /* файлы шрифтов подключены в index.html */
+  font-family:var(--font);
 }
 /* Тёмная тема: вручную или по системе */
 :root[data-theme=dark]{--bg:#16151d;--card:#211f2b;--ink:#f3f1fa;--muted:#a29eb5;--line:#2c2a38;--line2:#3a3749;--en:#7b7bff;--en-d:#5252d6;--good-d:#1b8a47;color-scheme:dark}
@@ -25,6 +26,7 @@ button,input,textarea,select{font:inherit;color:inherit}
 #app{max-width:600px;margin:0 auto;padding:10px 16px 24px}
 h1{font-size:27px;margin:8px 0 6px;letter-spacing:-.02em;font-weight:800}
 h2{font-size:20px;margin:20px 0 8px;font-weight:800}
+h1,h2,.q-title,.pcard b,.tl b,.wod b,.unit b,.flash .front,.formq div,.streak b,.vgrid b,#clist b,.stat b,.footer h3,.profile-pick button{font-family:var(--head)}
 h3{font-size:17px;margin:10px 0 6px;font-weight:800}
 p{margin:6px 0}
 .muted{color:var(--muted)} .small{font-size:14px} .center{text-align:center}
@@ -406,13 +408,11 @@ body.ink{
   --en:#266a8e;--en-d:#1b4f6b;--es:#c4432b;--es-d:#96301d;--fr:#4657a8;--fr-d:#334183;--pt:#5d6c2b;--pt-d:#454f20;--ja:#a33a5b;--ja-d:#7d2a45;
   --good:#6f8f3a;--good-d:#516a28;--bad:#d2503a;--bad-d:#a83a27;--warn:#e8a33d;--warn-d:#b97a1c;--gold:#e8a33d;--gold-d:#a86c12;--accent:var(--en);
   --lang:var(--en);--lang-d:var(--en-d);--radius:22px;
-  --serif:ui-serif,"New York","Iowan Old Style","Noto Serif",Georgia,serif;
-  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
 }
 :root[data-theme=dark] body.ink{--bg:#17131c;--card:#231d2b;--ink:#f8f1e4;--muted:#aca2b1;--line:#332b3c;--line2:#4b4155;--en:#2f78a0;--en-d:#205a79;--good:#9dbb5c;--good-d:#a9c76a;--bad:#e0654f;--bad-d:#f08d79;--gold-d:#e8a33d;--accent:#2f78a0}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) body.ink{--bg:#17131c;--card:#231d2b;--ink:#f8f1e4;--muted:#aca2b1;--line:#332b3c;--line2:#4b4155;--en:#2f78a0;--en-d:#205a79;--good:#9dbb5c;--good-d:#a9c76a;--bad:#e0654f;--bad-d:#f08d79;--gold-d:#e8a33d;--accent:#2f78a0}}
 body.ink.es{--lang:var(--es);--lang-d:var(--es-d)} body.ink.fr{--lang:var(--fr);--lang-d:var(--fr-d)} body.ink.pt{--lang:var(--pt);--lang-d:var(--pt-d)} body.ink.ja{--lang:var(--ja);--lang-d:var(--ja-d)}
-body.ink h1,body.ink h2,body.ink .q-title,body.ink .pcard b,body.ink .tl b,body.ink .wod b,body.ink .unit b,body.ink .flash .front,body.ink .formq div,body.ink .streak b,body.ink .vgrid b,body.ink #clist b,body.ink .stat b{font-family:var(--serif);font-weight:600;letter-spacing:-.01em}
+body.ink h1,body.ink h2,body.ink .q-title,body.ink .pcard b,body.ink .tl b,body.ink .wod b,body.ink .unit b,body.ink .flash .front,body.ink .formq div,body.ink .streak b,body.ink .vgrid b,body.ink #clist b,body.ink .stat b{font-weight:700;letter-spacing:-.01em}
 body.ink h1{font-size:34px;line-height:1.12} body.ink h2{font-size:24px}
 body.ink .card{border-width:1px;box-shadow:none}
 body.ink a:not([class]){color:var(--ink);text-underline-offset:3px}
@@ -480,13 +480,13 @@ body.ink .opt.sel,body.ink .match .tile.sel,body.ink #bank .tile.sel{box-shadow:
 body.ink .opt.right,body.ink .opt.wrong{box-shadow:none}
 body.ink .bar{height:10px} body.ink .bar i{background:var(--gold);box-shadow:none}
 body.ink .footer{border-top-width:1px}
-body.ink .footer.ok h3{color:var(--good-d)} body.ink .footer h3{font-family:var(--serif)}
+body.ink .footer.ok h3{color:var(--good-d)}
 body.ink .big-audio button,body.ink .mic{box-shadow:none} body.ink .big-audio button{border-radius:50%}
 body.ink input[type=text],body.ink textarea,body.ink select,body.ink input[type=password],body.ink input[type=date]{border-width:1px;border-radius:18px}
 body.ink .list-item{border-bottom-width:1px} body.ink .task .ico{border-radius:50%;background:var(--cream)}
 body.ink .wb-ico{width:46px;height:46px;border-radius:50%;background:var(--cream);display:grid;place-items:center;font-size:24px}
 body.ink .msg.ai{border-width:1px} body.ink .msg.me{color:var(--cream)}
-body.ink .profile-pick button{box-shadow:none;border-width:1px;font-family:var(--serif)}
+body.ink .profile-pick button{box-shadow:none;border-width:1px}
 @media (max-width:350px){body.ink h1{font-size:29px}body.ink .tabs a.on{padding:0 12px}.tl{padding:12px}}
 body.ink .seg:not(.wrap) button{font-size:15px;padding:9px 4px;min-width:0}
 
@@ -531,8 +531,7 @@ input[type=range]{accent-color:var(--lang)}
 a.thero{display:block;text-decoration:none}.thero .btn{display:inline-block}
 .libcnt .bar{margin-top:10px}
 .rtext{font-size:20px;line-height:1.6;margin:8px 0 18px}.rtext p{margin:0 0 14px}.rtext p.line{margin-bottom:8px}.rtext p.line>b{color:var(--lang);font-size:.8em;margin-right:4px}.rtext p.gap{margin-top:16px}
-.rtext .rtr{font-size:16px;line-height:1.45;color:var(--muted);margin-top:-8px;font-family:inherit}
-body.ink .rtext{font-family:var(--serif)}body.ink .rtext .rtr{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.rtext .rtr{font-size:16px;line-height:1.45;color:var(--muted);margin-top:-8px}
 body.ink .rtext p.line>b{color:inherit;opacity:.65}
 .wsent{margin-top:6px;border-top:1px solid var(--line2);padding-top:6px}
 .shelf .libt .tl-i{margin:0 0 10px}

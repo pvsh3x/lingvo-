@@ -29,7 +29,7 @@ function reply(t){ const k=s=>{calls[s]=(calls[s]||0)+1;};
  await p.locator('.card:has-text("Я умею") input').nth(0).check(); console.log('cando', await p.evaluate(()=>JSON.stringify(L().cando)));
  // level exam
  await p.click('text=Экзамен перехода'); await p.waitForTimeout(300); await p.click('button:has-text("Начать")'); await p.waitForSelector('.opt');
- for(let i=0;i<12;i++){ const ans=await p.evaluate(()=>view.data.qs[view.data.i].answer); if(i===5) await p.screenshot({path:OUT+'24-exq.png'}); if(i===7) await p.screenshot({path:OUT+'24-exread.png'}); await p.locator('.opt').nth(i===2?(ans+1)%4:ans).click(); await p.waitForTimeout(60);}
+ for(let i=0;i<12;i++){ const ans=await p.evaluate(()=>view.data.qs[view.data.i].answer); if(i===5) await p.screenshot({path:OUT+'24-exq.png'}); if(i===7) await p.screenshot({path:OUT+'24-exread.png'}); await p.locator('.opt').nth(i===2?(ans+1)%4:ans).click(); await p.waitForTimeout(270);}
  await p.fill('#lvlw','Last weekend I goed to the park with my friends and we had a picnic. It was really nice and sunny.'); await p.click('text=Сдать экзамен'); await p.waitForTimeout(800);
  await p.screenshot({path:OUT+'24-exdone.png',fullPage:true}); console.log('exam', await p.textContent('h1'), await p.evaluate(()=>JSON.stringify(L().lvlExams)));
  // mytext

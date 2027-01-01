@@ -35,7 +35,9 @@ fs.mkdirSync(path.join(DATA, 'profiles'), { recursive: true });
 fs.mkdirSync(path.join(DATA, 'backups'), { recursive: true });
 const STATE_FILE = path.join(DATA, 'state.json');
 let S = { users: {}, tgOffset: 0 };
-try { S = Object.assign(S, JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'))); } catch { }
+// битый файл откладываем, а не затираем пустым: в нём привязка Telegram, время напоминаний и сводки
+function keepBroken(f) { try { if (fs.existsSync(f)) { fs.renameSync(f, f + '.broken'); console.error('Битый файл отложен:', f + '.broken'); } } catch { } }
+try { S = Object.assign(S, JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'))); } catch { keepBroken(STATE_FILE); }
 for (const id of Object.keys(USERS)) S.users[id] = Object.assign({ remindAt: '19:00', remind2: true, muted: false, sent: {} }, S.users[id] || {});
 const PROXY = createProxy({ dataDir: DATA, key: ENV.GEMINI_KEY || '' });
 const LESSONS = createLessons({ dataDir: DATA, key: ENV.GEMINI_KEY || '', models: ENV.GEMINI_MODELS });
@@ -43,13 +45,13 @@ const LESSONS = createLessons({ dataDir: DATA, key: ENV.GEMINI_KEY || '', models
 /* ---------- Веб-пуш (iPhone и др.): ключи VAPID создаются сами при первом запуске ---------- */
 const VAPID_FILE = path.join(DATA, 'vapid.json');
 let VAPID;
-try { VAPID = JSON.parse(fs.readFileSync(VAPID_FILE, 'utf8')); } catch { VAPID = webpush.generateVAPIDKeys(); fs.writeFileSync(VAPID_FILE, JSON.stringify(VAPID), { mode: 0o600 }); }
+try { VAPID = JSON.parse(fs.readFileSync(VAPID_FILE, 'utf8')); } catch { keepBroken(VAPID_FILE); VAPID = webpush.generateVAPIDKeys(); fs.writeFileSync(VAPID_FILE, JSON.stringify(VAPID), { mode: 0o600 }); }
 webpush.setVapidDetails(ENV.VAPID_SUBJECT || APP_URL, VAPID.publicKey, VAPID.privateKey);
 async function push(id, text, url = APP_URL) {
   const subs = S.users[id].push || []; if (!subs.length) return;
   const body = JSON.stringify({ title: sweet(id) ? 'Моти 🐰' : 'Лео 🦊', body: text.replace(/<[^>]+>/g, '').replace(/\n{2,}/g, '\n').slice(0, 300), url });
   for (const sub of subs.slice()) {
-    try { await webpush.sendNotification(sub, body, { TTL: 6 * 3600, urgency: 'normal' }); }
+    try { await webpush.sendNotification(sub, body, { TTL: 6 * 3600, urgency: 'normal', timeout: 15000 }); }
     catch (e) {
       console.error('push', id, e.statusCode || e.message);
       if (e.statusCode === 404 || e.statusCode === 410) { S.users[id].push = (S.users[id].push || []).filter(x => x.endpoint !== sub.endpoint); saveState(); }
@@ -74,6 +76,8 @@ function parts(d = new Date()) {
   return { date: `${o.year}-${o.month}-${o.day}`, hm: `${o.hour}:${o.minute}`, wd: o.weekday };
 }
 const today = () => parts().date;
+// день n суток назад по календарю: вычитание 24 часов в ночь перевода стрелок пропускает день или считает его дважды
+const dayAgo = n => { const d = new Date(today() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - n); return d.toISOString().slice(0, 10); };
 
 /* ---------- Сводка ---------- */
 // summary от приложения: { name, avatar, style, streak, freezes, goal, today:{key,xp}, days:{key:xp}, langs:{en:{level,xp,cards,learned,wk}}, daily, at }
@@ -82,15 +86,15 @@ function todayXP(id) { const s = S.users[id].summary; return s && s.today?.key =
 function streakOf(id) {
   const s = S.users[id].summary; if (!s) return 0;
   // если сводка вчерашняя, а сегодня пусто — серия ещё жива до полуночи
-  const y = parts(new Date(Date.now() - 864e5)).date;
+  const y = dayAgo(1);
   return s.today?.key === today() || s.today?.key === y ? (s.streak || 0) : 0;
 }
 function pairStreak() {
   // дни подряд, когда ОБА набрали 10+ очков (сегодняшний день можно ещё успеть)
   const a = S.users.pavel.summary?.days || {}, b = S.users.vero.summary?.days || {};
   let n = 0;
-  for (let i = 0; i < 60; i++) {
-    const k = parts(new Date(Date.now() - i * 864e5)).date;
+  for (let i = 0; i < 400; i++) {
+    const k = dayAgo(i);
     const ok = (a[k] || 0) >= 10 && (b[k] || 0) >= 10;
     if (ok) n++; else if (i > 0) break;
   }
@@ -127,7 +131,7 @@ function readBody(req, limit = 8 * 1024 * 1024) {
 
 const server = http.createServer(async (req, res) => {
   const origin = ORIGINS.includes(req.headers.origin) ? req.headers.origin : null;
-  const url = new URL(req.url, 'http://x');
+  let url; try { url = new URL(req.url, 'http://x'); } catch { return send(res, 400, { error: 'bad url' }, origin); } // кривой адрес не должен ронять сервер
   const p = url.pathname.replace(/^\/lingvo/, '');
   if (req.method === 'OPTIONS') {
     res.writeHead(204, origin ? {
@@ -151,7 +155,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (p === '/api/sync' && req.method === 'PUT') {
       const body = await readBody(req);
-      if (!body.summary || typeof body.summary !== 'object') return send(res, 400, { error: 'no summary' }, origin);
+      if (!body?.summary || typeof body.summary !== 'object' || Array.isArray(body.summary)) return send(res, 400, { error: 'no summary' }, origin);
       const was = studiedToday(id);
       U.summary = body.summary; U.syncAt = Date.now();
       let backupXp = 0;
@@ -240,8 +244,10 @@ async function tg(method, body, timeoutMs = 15000) {
 const openBtn = (text = 'Открыть Lingvo') => ({ reply_markup: { inline_keyboard: [[{ text, url: APP_URL }]] } });
 async function say(id, text, extra = {}) {
   const chat = S.users[id].chatId; if (!chat || !BOT_TOKEN) return;
-  try { await tg('sendMessage', { chat_id: chat, text, parse_mode: 'HTML', disable_web_page_preview: true, ...extra }); }
-  catch (e) {
+  const send = () => tg('sendMessage', { chat_id: chat, text, parse_mode: 'HTML', disable_web_page_preview: true, ...extra });
+  try { // обрыв сети или сбой Telegram: одна повторная попытка, иначе напоминание за день пропадало совсем
+    await send().catch(async e => { if (!/fetch failed|timeout|aborted|\b(429|50\d)\b|too many requests/i.test(e.message)) throw e; await new Promise(r => setTimeout(r, +(ENV.RETRY_MS || 20000))); await send(); });
+  } catch (e) {
     console.error('send', id, e.message);
     if (/blocked|chat not found|deactivated/i.test(e.message)) { delete S.users[id].chatId; saveState(); }
   }
@@ -251,6 +257,10 @@ async function notify(id, text, extra) { await say(id, text, extra); await push(
 const esc = s => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const sweet = id => id === 'vero' || S.users[id].summary?.style === 'sweet';
+// Слово после числа: num(3, DAYS) → «3 дня»; b — число жирным
+const DAYS = 'день|дня|дней', XP = 'очко|очка|очков';
+const plural = (n, f) => { const w = f.split('|'), h = Math.abs(n) % 100, d = h % 10; return h > 10 && h < 20 ? w[2] : d === 1 ? w[0] : d > 1 && d < 5 ? w[1] : w[2]; };
+const num = (n, f, b) => `${b ? `<b>${n}</b>` : n} ${plural(n, f)}`;
 const g = (id, m, f) => USERS[id].g === 'f' ? f : m;
 const PET = ['солнышко', 'зайка', 'умничка'];
 const petMaybe = id => sweet(id) && Math.random() < 0.4 ? `, ${pick(PET)}` : '';
@@ -267,8 +277,8 @@ const who = id => sweet(id) ? 'Моти 🐰' : 'Лео 🦊';
 function statsText(id) {
   const s = S.users[id].summary;
   if (!s) return `Я пока не ${sweet(id) ? 'видела' : 'видел'} прогресса. Открой приложение, и оно само пришлёт данные.`;
-  const langs = Object.entries(s.langs || {}).map(([k, v]) => `${k === 'pt' && s.pv === 'br' ? '🇧🇷' : FLAGS[k] || k} ${v.level} · ${v.wk} очков за неделю · ${v.learned} слов выучено`).join('\n');
-  return `🔥 Серия: <b>${streakOf(id)}</b> дн.${s.freezes ? ` · 🧊 ${s.freezes}` : ''}\nСегодня: <b>${todayXP(id)}</b> из ${s.goal || 50} очков\n${langs}\n💞 Вместе подряд: <b>${pairStreak()}</b> дн.`;
+  const langs = Object.entries(s.langs || {}).map(([k, v]) => `${k === 'pt' && s.pv === 'br' ? '🇧🇷' : FLAGS[k] || k} ${esc(v.level)} · ${num(+v.wk || 0, XP)} за неделю · ${num(+v.learned || 0, 'слово|слова|слов')} выучено`).join('\n');
+  return `🔥 Серия: ${num(streakOf(id), DAYS, 1)}${s.freezes ? ` · 🧊 ${s.freezes}` : ''}\nСегодня: <b>${todayXP(id)}</b> из ${num(s.goal || 50, 'очка|очков|очков')}\n${langs}\n💞 Вместе подряд: ${num(pairStreak(), DAYS, 1)}`;
 }
 
 async function onStudied(id) {
@@ -277,7 +287,7 @@ async function onStudied(id) {
   P.sent.partner = today(); saveState();
   const name = USERS[id].name;
   if (studiedToday(p)) {
-    await notify(p, `💞 ${esc(name)} тоже ${g(id, 'позанимался', 'позанималась')}. Сегодня вы оба молодцы! Вместе подряд: <b>${pairStreak()}</b> дн.`);
+    await notify(p, `💞 ${esc(name)} тоже ${g(id, 'позанимался', 'позанималась')}. Сегодня вы оба молодцы! Вместе подряд: ${num(pairStreak(), DAYS, 1)}.`);
   } else {
     await notify(p, `${sweet(p) ? '🌸' : '💪'} ${esc(name)} уже ${g(id, 'позанимался', 'позанималась')} сегодня. Твоя очередь${petMaybe(p)}! Хватит и 5 минут.`, openBtn());
   }
@@ -297,7 +307,7 @@ async function reminderTick() {
         const head = sweet(id)
           ? pick([`Привет${petMaybe(id)} 🌸 Я соскучилась! Пару минут ${LANG_GEN[lang(id)] || 'практики'}?`, `Это ${who(id)}. Давай чуть-чуть позанимаемся вместе? 💕`, `Небольшой урок перед отдыхом${petMaybe(id)}? Я рядом 🐰`])
           : pick(['🦊 Пора на короткий урок. 5 минут, и день засчитан.', '🦊 Лео на связи: сегодня ещё не было практики. Начнём?', '🦊 Маленький шаг сегодня = большой результат к экзамену.']);
-        const sTxt = st > 0 ? `\n🔥 Серия: ${st} дн. Не дадим ей прерваться.` : '';
+        const sTxt = st > 0 ? `\n🔥 Серия: ${num(st, DAYS)}. Не дадим ей прерваться.` : '';
         await notify(id, `${head}${sTxt}\n\n${phraseBlock(id)}\n\n<i>Если ты уже ${g(id, 'занимался', 'занималась')}, просто открой приложение, чтобы я увидел${sweet(id) ? 'а' : ''}.</i>`, openBtn(sweet(id) ? '🌸 Открыть урок' : '▶️ Открыть урок'));
       }
     }
@@ -310,16 +320,16 @@ async function reminderTick() {
       if (!studiedToday(id) && st > 0) {
         const fr = U.summary?.freezes ? ` Есть 🧊 заморозка, она спасёт день, но лучше сохранить её на крайний случай.` : '';
         await notify(id, sweet(id)
-          ? `🐰 Серия ${st} дн. ждёт тебя${petMaybe(id)}. Одна быстрая практика, и всё сохранится 💕${fr}`
-          : `🔥 Серия ${st} дн. под угрозой. Быстрая практика спасёт день.${fr}`, openBtn('⚡ Быстрая практика'));
+          ? `🐰 Серия в ${num(st, DAYS)} ждёт тебя${petMaybe(id)}. Одна быстрая практика, и всё сохранится 💕${fr}`
+          : `🔥 Серия в ${num(st, DAYS)} под угрозой. Быстрая практика спасёт день.${fr}`, openBtn('⚡ Быстрая практика'));
       }
     }
     // 3) Недельный отчёт: воскресенье 20:00
     if (wd === 'Sun' && hm >= '20:00' && U.sent.weekly !== date) {
       U.sent.weekly = date; saveState();
       const p = USERS[id].partner;
-      const wk = x => Object.values(S.users[x].summary?.langs || {}).reduce((a, l) => a + (l.wk || 0), 0);
-      await notify(id, `📊 <b>Итоги недели</b>\n${esc(USERS[id].name)}: ${wk(id)} очков, серия ${streakOf(id)} дн.\n${esc(USERS[p].name)}: ${wk(p)} очков, серия ${streakOf(p)} дн.\n💞 Вместе подряд: ${pairStreak()} дн.\n\n${sweet(id) ? 'Ты большая умница 🌸 Новая неделя, новые слова!' : 'Отличная работа. Новая неделя, новые цели 💪'}`);
+      const wk = x => { const d = S.users[x].summary?.days || {}; let n = 0; for (let i = 0; i < 7; i++) n += +d[dayAgo(i)] || 0; return n; }; // по дням: в старой сводке «за неделю» относится к прошлой неделе
+      await notify(id, `📊 <b>Итоги недели</b>\n${esc(USERS[id].name)}: ${num(wk(id), XP)}, серия ${num(streakOf(id), DAYS)}\n${esc(USERS[p].name)}: ${num(wk(p), XP)}, серия ${num(streakOf(p), DAYS)}\n💞 Вместе подряд: ${num(pairStreak(), DAYS)}\n\n${sweet(id) ? 'Ты большая умница 🌸 Новая неделя, новые слова!' : 'Отличная работа. Новая неделя, новые цели 💪'}`);
     }
   }
 }

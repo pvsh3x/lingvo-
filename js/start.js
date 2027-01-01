@@ -19,7 +19,10 @@ applySetupFromHash();
 // 01.2027: вместо «Классики» по умолчанию новый стиль «Афиша». Переводим один раз; «Классика» осталась в Профиле, розовый стиль не трогаем
 if (!DB.settings.inkOnce) { DB.settings.inkOnce = 1; DB.profiles.forEach(p => { if (p.style !== 'sweet') p.style = 'ink'; }); save(); }
 if (me()) applyFreezes(me());
+const SAFE = ['home', 'cards', 'learn', 'progress', 'path']; // экраны без начатого дела: их можно перерисовать
+addEventListener('storage', e => { if (e.key === STORE && pullDB() && SAFE.some(here)) route(); });
 document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') pullDB();
   if (document.visibilityState === 'visible' && me()) { applyFreezes(me()); if ((location.hash || '#home') === '#home') route(); if (syncOn()) syncNow(false); }
   if (document.visibilityState === 'hidden' && syncOn()) syncNow();
 });

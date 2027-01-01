@@ -33,6 +33,7 @@ A.photoPick = async file => {
     const lang = me().lang; view.photo = { img, busy: true, lang }; $('#photoRes').innerHTML = `<img src="${img}" style="width:100%;border-radius:16px;margin-bottom:10px">` + spinner('Смотрю на фото…');
     const r = await ai(teacher(), [{ role: 'user', image: img.split(',')[1], text: `Look at this photo taken by the learner (CEFR ${L().level}). Find 8-12 useful ${langInfo().target} words and short phrases for things, actions and any text visible in it (menus, signs, labels). Prefer words a native would really use about this scene; skip trivial ones the learner surely knows at this level.
 JSON: {"scene_ru":"one short sentence in Russian: what is in the photo","words":[{"word":"target-language word or phrase (nouns with article)","translation":"Russian","example":"short natural sentence about this photo in the target language"}],"phrase":{"t":"one natural sentence a native would say in this situation","ru":"Russian translation"}}` }], { temperature: 0.4, timeout: 90000 });
+    if (me().lang !== lang) { view.photo = null; if (here('photo')) renderPhoto(); return toast('Язык сменился: выбери фото ещё раз'); }
     const words = (r.words || []).filter(w => w.word && w.translation && !/[А-Яа-яЁё]/.test(w.word));
     if (!words.length) throw new Error('Не нашёл на фото слов. Попробуй другой снимок');
     view.photo = { img, scene: r.scene_ru, words, phrase: r.phrase, sel: words.map(() => true), lang };
@@ -53,7 +54,7 @@ function photoResHtml(d) {
     <button class="btn block" onclick="A.photoAdd()">Добавить в карточки</button>`;
 }
 A.photoAdd = () => {
-  const d = view.photo; let n = 0;
+  const d = view.photo; if (!d?.words) return; let n = 0;
   d.words.forEach((w, i) => { if (d.sel[i] && addCard({ front: w.word, back: w.translation, example: w.example || '' })) n++; });
   save(); if (n) questTick('words', n);
   toast(n ? `Добавлено карточек: ${n} 🎉` : 'Эти слова уже есть в карточках');

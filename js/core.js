@@ -47,22 +47,51 @@ function freshDB() {
     settings: { provider: 'gemini', key: '', model: '', models: [], baseUrl: 'https://openrouter.ai/api/v1', oaKey: '', oaModel: '', rate: 0.95, theme: 'auto', mute: false },
   };
 }
-let DB;
-try { DB = Object.assign(freshDB(), JSON.parse(localStorage.getItem(STORE) || '{}')); } catch { DB = freshDB(); }
-DB.settings = Object.assign(freshDB().settings, DB.settings || {});
+/* Данные могли прийти из старой версии, файла копии или с сервера: недостающие поля дополняем, непригодные профили пропускаем */
+function fixDB(o) {
+  const d = Object.assign(freshDB(), o && typeof o === 'object' ? o : {}), obj = x => x && typeof x === 'object' && !Array.isArray(x);
+  d.settings = Object.assign(freshDB().settings, d.settings || {}); if (!obj(d.partners)) d.partners = {};
+  d.profiles = (Array.isArray(d.profiles) ? d.profiles : []).filter(p => obj(p) && p.id && obj(p.langs));
+  d.profiles.forEach(fixLangs); return d;
+}
+function fixLangs(p) {
+  for (const k in p.langs) { const s = p.langs[k]; if (!LANGS[k] || !s || typeof s !== 'object') { delete p.langs[k]; continue; }
+    const n = newLangState('A1'); for (const f in n) if (s[f] == null || Array.isArray(n[f]) !== Array.isArray(s[f])) s[f] = n[f]; if (!LEVELS.includes(s.level)) s.level = 'A1'; s.cards = s.cards.filter(c => c && c.front); }
+  if (!Object.keys(p.langs).length) p.langs.en = newLangState('A1');
+  if (!(p.goal > 0)) p.goal = 50; return p;
+}
+let DB, lastRaw = null; // lastRaw: что лежит в памяти браузера по нашим сведениям
+{
+  const raw = localStorage.getItem(STORE);
+  try { DB = fixDB(JSON.parse(raw || '{}')); } catch { lsSet(STORE + '-broken', raw); DB = freshDB(); } // битые данные не затираем: их ещё можно спасти
+  lastRaw = raw;
+}
+function store(json) { localStorage.setItem(STORE, json); lastRaw = json; }
 function save() {
   const json = JSON.stringify(DB);
-  try { localStorage.setItem(STORE, json); scheduleSync(); return; } catch { }
+  try { store(json); scheduleSync(); return; } catch { }
   // хранилище переполнено: чистим кэши (их можно перескачать), прогресс важнее
-  ['lingvo-prefetch2', 'lingvo-theory', 'lingvo-pron', 'lingvo-session'].forEach(k => { try { localStorage.removeItem(k); } catch { } });
-  try { localStorage.setItem(STORE, json); } catch { setTimeout(() => toast('⚠️ Память браузера заполнена, прогресс не сохранился. Сделай резервную копию в Профиле'), 0); }
+  ['lingvo-prefetch2', 'lingvo-theory', 'lingvo-pron', 'lingvo-session', 'lingvo-libg'].forEach(k => { try { localStorage.removeItem(k); } catch { } });
+  try { return store(json); } catch { }
+  try { Object.keys(localStorage).filter(k => k.startsWith('lingvo-arc:')).forEach(k => localStorage.removeItem(k)); } catch { }
+  try { store(json); } catch { setTimeout(() => toast('⚠️ Память браузера заполнена, прогресс не сохранился. Сделай резервную копию в Профиле'), 0); }
+}
+/* Lingvo открыт в двух окнах (браузер и значок на экране): берём свежие данные другого окна, иначе старое окно затёрло бы новый прогресс */
+function pullDB() {
+  const raw = localStorage.getItem(STORE); if (!raw || raw === lastRaw) return false;
+  try {
+    const cur = me(), lang = cur && cur.lang, d = fixDB(JSON.parse(raw)); DB = d; lastRaw = raw;
+    const p = cur && DB.profiles.find(x => x.id === cur.id); if (p) { DB.current = p.id; if (myLangs(p).includes(lang)) p.lang = lang; } // язык и профиль у каждого окна свои
+    return true;
+  } catch { return false; }
 }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch { } }
 
 /* ---------- Сервер на хабе: синхронизация, копия, парный стрик, Telegram ---------- */
 const syncCfg = () => DB.settings.sync || {};
-const syncOn = () => !!(syncCfg().url && syncCfg().token && me());
-let syncTimer = null, syncBusy = false, syncMute = false;
+// токен сервера принадлежит одному человеку: второй профиль на этом же телефоне не должен затирать его копию (sync.pid)
+const syncOn = () => { const c = syncCfg(); return !!(c.url && c.token && me()) && (!c.pid || c.pid === DB.current || !DB.profiles.some(p => p.id === c.pid)); };
+let syncTimer = null, syncBusy = false, syncAgain = false, syncMute = false;
 function scheduleSync(ms = 15000) { if (syncMute || !syncOn()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(), ms); }
 async function syncApi(path, opts = {}) {
   const c = syncCfg(), r = await fetch(c.url.replace(/\/+$/, '') + path, Object.assign({ cache: 'no-store', signal: AbortSignal.timeout?.(opts.timeout || 15000) }, opts, {
@@ -73,7 +102,7 @@ async function syncApi(path, opts = {}) {
   return r.json();
 }
 function syncSummary(p) {
-  const days = {}; for (let i = 0; i < 21; i++) { const k = todayKey(new Date(Date.now() - i * DAY)); const x = dayXP(p, k); if (x) days[k] = x; }
+  const days = {}; for (let i = 0; i < 370; i++) { const k = todayKey(dayAgo(i)); const x = dayXP(p, k); if (x) days[k] = x; }
   const langs = {}; for (const k of myLangs(p)) { const s = p.langs[k]; langs[k] = { level: s.level, xp: s.xp, cards: s.cards.length, learned: s.cards.filter(c => c.reps >= 3).length, wk: last7(s), lessons: s.lessons }; }
   return { name: p.name, avatar: p.avatar, style: p.style, lang: p.lang, pv: p.ptVariant, streak: streak(p), freezes: p.freezes || 0, goal: p.goal, today: { key: todayKey(), xp: dayXP(p, todayKey()) }, days, langs, at: Date.now() };
 }
@@ -85,7 +114,8 @@ function takePartner(o, pair) {
 }
 let restoreAsking = false;
 async function syncNow(full = true) {
-  if (!syncOn() || syncBusy) return; syncBusy = true; clearTimeout(syncTimer);
+  if (!syncOn()) return; if (syncBusy) { syncAgain = true; return; } // пока шла отправка, прогресс изменился: отправим ещё раз
+  syncBusy = true; clearTimeout(syncTimer); if (DB.settings.sync.pid !== DB.current) DB.settings.sync.pid = DB.current;
   try {
     const p = me(), body = { summary: syncSummary(p) }; if (full) body.profile = p;
     const j = await syncApi('/api/sync' + (DB.syncInfo?.force ? '?force=1' : ''), { method: 'PUT', body: JSON.stringify(body) });
@@ -96,14 +126,14 @@ async function syncNow(full = true) {
       restoreAsking = true;
       setTimeout(async () => {
         try {
-          if (!confirm(`На сервере есть твой прежний прогресс (${j.backupXp} очков). Вернуть его на этот телефон?`)) { DB.syncInfo.askedRestore = true; DB.syncInfo.force = true; save(); syncNow(); return; }
-          const b = await syncApi('/api/backup'); Object.assign(me(), b.profile, { id: me().id }); DB.syncInfo.askedRestore = true; save(); toast('Прогресс вернулся 🎉'); route();
+          if (!confirm(`На сервере есть твой прежний прогресс (${num(j.backupXp, 'очко|очка|очков')}). Вернуть его на этот телефон?`)) { DB.syncInfo.askedRestore = true; DB.syncInfo.force = true; save(); syncNow(); return; }
+          const b = await syncApi('/api/backup'); Object.assign(me(), fixLangs(b.profile), { id: me().id }); DB.syncInfo.askedRestore = true; save(); toast('Прогресс вернулся 🎉'); route();
         } catch (e) { toast('Не получилось вернуть прогресс, спрошу ещё раз позже: ' + e.message); }
         finally { restoreAsking = false; }
       }, 300);
     }
   } catch (e) { DB.syncInfo = Object.assign(DB.syncInfo || {}, { err: e.name === 'TimeoutError' || e instanceof TypeError ? 'Нет связи с сервером. Включён ли VPN?' : e.message, errAt: Date.now() }); }
-  finally { syncMute = true; save(); syncMute = false; syncBusy = false; }
+  finally { syncMute = true; save(); syncMute = false; syncBusy = false; if (syncAgain) { syncAgain = false; scheduleSync(3000); } }
 }
 
 function newProfile(pr) {
@@ -129,6 +159,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const attr = s => esc(JSON.stringify(s));
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 const todayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// день n суток назад. Через календарь, а не вычитанием 24 часов: в сутки перевода стрелок 23 или 25 часов, и серия теряла или считала день дважды
+const dayAgo = (n, d = new Date()) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - n, 12);
 const norm = s => String(s || '').toLowerCase().replace(/[¿¡.,!?;:"'«»“”’()\-–—。、！？「」『』・〜…　]/g, ' ').replace(/\s+/g, ' ').trim();
 const deaccent = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -138,6 +170,11 @@ function toast(msg, ms = 2400) {
 }
 // пользователь всё ещё на этом экране? (ответ ИИ может прийти, когда он уже ушёл)
 const here = h => (location.hash || '#home').slice(1).split('/')[0] === h;
+// экран не меняли с этого момента? const still = stay(); await …; if (!still()) return;
+let navSeq = 0, drawSeq = 0;
+const stay = () => { const n = navSeq; return () => n === navSeq; };
+// отложенная озвучка: не говорим, если экран уже другой
+const speakSoon = (t, ms = 300) => { const n = drawSeq; setTimeout(() => { if (n === drawSeq) speak(t); }, ms); };
 function spinner(text) { return `<div class="card center"><div class="spinner"></div><p class="muted">${esc(text || 'ИИ готовит задание…')}</p></div>`; }
 
 /* ---------- Очки, серии ---------- */
@@ -154,18 +191,18 @@ function dayXP(p, k) { return Object.values(p.langs).reduce((a, s) => a + (s.day
 const dayOk = (p, k) => dayXP(p, k) >= 10 || (p.frozen || []).includes(k);
 function streak(p) {
   let n = 0, d = new Date();
-  if (!dayOk(p, todayKey(d))) d = new Date(d - DAY); // сегодня ещё можно успеть
-  while (dayOk(p, todayKey(d))) { if (dayXP(p, todayKey(d)) >= 10) n++; d = new Date(d - DAY); }
+  if (!dayOk(p, todayKey(d))) d = dayAgo(1, d); // сегодня ещё можно успеть
+  while (dayOk(p, todayKey(d))) { if (dayXP(p, todayKey(d)) >= 10) n++; d = dayAgo(1, d); }
   return n;
 }
 /* Заморозка: пропущенный день не обнуляет серию. 1 заморозка за каждые 7 дней подряд, максимум 2 */
 function applyFreezes(p) {
   if (!p) return;
-  p.frozen = (p.frozen || []).filter(k => k > todayKey(new Date(Date.now() - 90 * DAY)));
-  const missed = []; let d = new Date(Date.now() - DAY);
-  while (!dayOk(p, todayKey(d)) && missed.length < 60) { missed.push(todayKey(d)); d = new Date(d - DAY); }
+  p.frozen = (p.frozen || []).filter(k => k > todayKey(dayAgo(90)));
+  const missed = []; let d = dayAgo(1);
+  while (!dayOk(p, todayKey(d)) && missed.length < 60) { missed.push(todayKey(d)); d = dayAgo(1, d); }
   if (!missed.length || missed.length >= 60) return;
-  const before = (() => { let n = 0, x = new Date(d); while (dayOk(p, todayKey(x))) { if (dayXP(p, todayKey(x)) >= 10) n++; x = new Date(x - DAY); } return n; })();
+  const before = (() => { let n = 0, x = new Date(d); while (dayOk(p, todayKey(x))) { if (dayXP(p, todayKey(x)) >= 10) n++; x = dayAgo(1, x); } return n; })();
   if (!before) return;
   if ((p.freezes || 0) >= missed.length) {
     p.freezes -= missed.length; p.frozen.push(...missed); p.freezeNote = missed.length; save();
@@ -175,17 +212,23 @@ function awardFreeze(p) {
   const st = streak(p);
   if (st > 0 && st % 7 === 0 && p.freezeAwardDay !== todayKey()) {
     p.freezeAwardDay = todayKey();
-    if ((p.freezes || 0) < 2) { p.freezes = (p.freezes || 0) + 1; setTimeout(() => toast(`🧊 ${st} дней подряд! Ты получаешь заморозку серии`), 1200); }
+    if ((p.freezes || 0) < 2) { p.freezes = (p.freezes || 0) + 1; setTimeout(() => toast(`🧊 ${st} ${plural(st, 'день', 'дня', 'дней')} подряд! Ты получаешь заморозку серии`), 1200); }
   }
 }
 /* Счётчики занятий за день двигают план на сегодня (js/today.js) */
 function questTick(key, n = 1) { if (me()) { planTick(key, n); save(); } }
 
 /* ---------- Интервальное повторение (SM-2) ---------- */
+/* Слово → карточка. Без указателя экран «Слова» сравнивал каждое слово тем со всеми карточками и на большом словаре думал секундами */
+let cardMemo = {};
+function cardIdx() {
+  const cs = L().cards; if (cardMemo.cs === cs && cardMemo.n === cs.length) return cardMemo.m;
+  const m = new Map(); cs.forEach(c => { const k = norm(c.front); if (!m.has(k)) m.set(k, c); }); cardMemo = { cs, n: cs.length, m }; return m;
+}
 function addCard(c) {
   const s = L();
   const key = norm(c.front);
-  if (!key || s.cards.some(x => norm(x.front) === key)) return false;
+  if (!key || typeof c.front !== 'string' || cardIdx().has(key)) return false;
   s.cards.push(Object.assign({ id: uid(), type: 'word', back: '', example: '', due: Date.now(), interval: 0, ease: 2.5, reps: 0, lapses: 0, created: Date.now() }, c));
   return true;
 }
@@ -239,10 +282,13 @@ function grade(card, g) { // 0 снова, 1 трудно, 2 хорошо, 3 л�
   if (G === 2 && card.interval > 1 && card.reps <= 1) card.interval = 1;
   card.due = now + card.interval * DAY;
 }
+/* Слово после числа: plural(3, 'день', 'дня', 'дней') → дня; num(3, 'день|дня|дней') → «3 дня». После «от», «из», «до» формы другие: 'слова|слов|слов' */
+function plural(n, a, b, c) { n = Math.abs(n) % 100; const d = n % 10; return n > 10 && n < 20 ? c : d === 1 ? a : d > 1 && d < 5 ? b : c; }
+const num = (n, forms) => `${n} ${plural(n, ...forms.split('|'))}`;
 function intervalLabel(card, g) {
   const c = Object.assign({}, card); grade(c, g);
   const d = (c.due - Date.now()) / DAY;
-  return d < 0.01 ? '1 мин' : d < 1 ? '<1 дн' : `${Math.round(d)} дн`;
+  return d < 0.01 ? '1 мин' : d < 1 ? 'до 1 дня' : num(Math.round(d), 'день|дня|дней');
 }
 
 /* ---------- Озвучка и микрофон ---------- */
@@ -366,7 +412,8 @@ async function ttsFrom(g, text, c, id, url, cache) {
   if (/QUOTA/.test(last && last.message) && !g.srv) ttsBlock(/day|daily|PerDay/i.test(last.message) ? 3 * 3600e3 : 10 * 60e3);
   throw last || new Error('NO_TTS');
 }
-async function playBlob(blob, rate) {
+let waSrc = null;
+async function playBlob(blob, rate, seq = speakSeq) {
   player.pause();
   if (player._url) URL.revokeObjectURL(player._url);
   player._url = URL.createObjectURL(blob); player.src = player._url;
@@ -374,20 +421,21 @@ async function playBlob(blob, rate) {
   player.defaultPlaybackRate = player.playbackRate = rate;
   try { await player.play(); player.playbackRate = rate; }
   catch (e) { // iOS не дал включить <audio> — играем через WebAudio
+    if (seq !== speakSeq || e.name === 'AbortError') return; // фразу прервали сами: ушли с экрана или нажали другую
     actx = actx || new (window.AudioContext || window.webkitAudioContext)(); await actx.resume();
-    const buf = await actx.decodeAudioData(await blob.arrayBuffer()), src = actx.createBufferSource();
-    src.buffer = buf; src.playbackRate.value = rate; src.connect(actx.destination); src.start();
+    const buf = await actx.decodeAudioData(await blob.arrayBuffer()), src = actx.createBufferSource(); if (seq !== speakSeq) return;
+    src.buffer = buf; src.playbackRate.value = rate; src.connect(actx.destination); src.start(); waSrc = src;
   }
 }
-function stopSpeech() { speakSeq++; clearPlayer(); try { if (speechSynthesis.speaking) speechSynthesis.cancel(); } catch { } }
+function stopSpeech() { speakSeq++; clearPlayer(); try { waSrc && waSrc.stop(); } catch { } waSrc = null; try { if (speechSynthesis.speaking) speechSynthesis.cancel(); } catch { } }
 function speak(text, lang, forceVoice, rate, quick) {
   rate = rate || DB.settings.rate || 0.95;
   if (!text) return;
   const L = lang || me().lang;
   if (!forceVoice && !quick && ttsOn() && ttsAvail()) {
     stopSpeech(); const seq = ++speakSeq, id = `${ttsCfg(L).voice}|${ttsCfg(L).accent}|${text}`;
-    if (!ttsMem.has(id)) setTimeout(() => { if (seq === speakSeq && !ttsMem.has(id)) { speakSeq++; sysSpeak(text, L, null, rate); } }, TTS_WAIT);
-    ttsAudio(String(text), L).then(b => seq === speakSeq && playBlob(b, rate / 0.95)).catch(e => {
+    if (!ttsMem.has(id)) setTimeout(() => { if (seq === speakSeq && !ttsMem.has(id)) sysSpeak(text, L, null, rate); }, TTS_WAIT);
+    ttsAudio(String(text), L).then(b => seq === speakSeq && playBlob(b, rate / 0.95, seq)).catch(e => {
       if (seq !== speakSeq) return;
       if (Date.now() - ttsWarned > 10 * 60e3) { ttsWarned = Date.now(); toast(/QUOTA/.test(e.message) ? 'Живые голоса отдыхают: лимит Google на сегодня. Пока говорит голос iPhone' : 'Живой голос не загрузился, говорит голос iPhone'); }
       speak(text, L, null, rate, true);
@@ -397,6 +445,7 @@ function speak(text, lang, forceVoice, rate, quick) {
   sysSpeak(text, L, forceVoice, rate);
 }
 function sysSpeak(text, lang, forceVoice, rate) {
+  const seq = ++speakSeq; // новая фраза или уход с экрана отменяют паузы и повтор этой
   try { player.pause(); } catch { }
   if (!('speechSynthesis' in window)) return;
   const ss = window.speechSynthesis, code = langInfo(lang).tts;
@@ -414,10 +463,10 @@ function sysSpeak(text, lang, forceVoice, rate) {
     if (ss.paused) ss.resume();
     ss.speak(u);
     // Safari иногда «зависает» и молча не начинает говорить — сбрасываем и пробуем ещё раз
-    if (!retry) setTimeout(() => { if (!started && !ss.speaking) { ss.cancel(); go(true); } }, 900);
+    if (!retry) setTimeout(() => { if (seq === speakSeq && !started && !ss.speaking) { ss.cancel(); go(true); } }, 900);
   };
   // Баг WebKit: speak() сразу после cancel() теряется, поэтому даём паузу
-  if (ss.speaking || ss.pending) { ss.cancel(); setTimeout(() => go(false), 120); } else go(false);
+  if (ss.speaking || ss.pending) { ss.cancel(); setTimeout(() => { if (seq === speakSeq) go(false); }, 120); } else go(false);
 }
 /* iOS разрешает звук только после первого касания: «разблокируем» озвучку тихой фразой */
 document.addEventListener('touchend', function unlock() {
@@ -430,18 +479,24 @@ function canListen() { return !!(window.SpeechRecognition || window.webkitSpeech
 /* Запись голоса: работает и в приложении с экрана «Домой» на iPhone, где распознавание речи Safari недоступно */
 function canRecord() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder) && aiReady() && DB.settings.provider === 'gemini'; }
 function canMic() { return canRecord() || canListen(); }
-let rec = null;
-async function recStart(maxMs = 15000) {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+let rec = null, recWait = false;
+/* btn — кнопка записи: по истечении времени «нажимаем» её сами, и запись уходит на проверку, а не теряется */
+async function recStart(maxMs = 15000, btn) {
+  if (recWait) return null; recWait = true; // второе нажатие, пока телефон спрашивает про микрофон
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } finally { recWait = false; }
+  if (btn && !btn.isConnected) { stream.getTracks().forEach(t => t.stop()); return null; } // пока разрешали микрофон, экран сменился
   const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
   const mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined), chunks = [];
   mr.ondataavailable = e => e.data && e.data.size && chunks.push(e.data);
   const done = new Promise(res => { mr.onstop = () => { stream.getTracks().forEach(t => t.stop()); res(new Blob(chunks, { type: mr.mimeType || type || 'audio/mp4' })); }; });
   stopSpeech(); mr.start();
-  rec = { mr, done, timer: setTimeout(() => recStop(), maxMs) };
+  rec = { mr, done, timer: setTimeout(() => { if (btn && btn.isConnected) btn.click(); else recStop(); }, maxMs) };
   return rec;
 }
 function recStop() { if (!rec) return null; const r = rec; rec = null; clearTimeout(r.timer); if (r.mr.state !== 'inactive') r.mr.stop(); return r.done; }
+/* Экран перерисован: выключаем микрофон, запись никому не нужна */
+let recog = null;
+function recDrop() { if (rec) recStop(); if (recog) { try { recog.abort(); } catch { } recog = null; } }
 /* Перекодируем запись в WAV 16 кГц моно: такой формат Gemini принимает гарантированно */
 async function toWav16(blob) {
   actx = actx || new (window.AudioContext || window.webkitAudioContext)();
@@ -468,7 +523,7 @@ async function transcribe(wav) {
 /* Кнопка записи: первое нажатие начинает, второе заканчивает. Возвращает WAV или null */
 async function recToggle(btn, statusEl) {
   if (rec) { btn.classList.remove('rec'); const blob = await recStop(); if (statusEl) statusEl.textContent = 'Слушаю запись…'; return toWav16(blob); }
-  await recStart(); btn.classList.add('rec'); if (statusEl) statusEl.textContent = 'Говори… нажми ещё раз, когда закончишь';
+  if (!await recStart(15000, btn)) return null; btn.classList.add('rec'); if (statusEl) statusEl.textContent = 'Говори… нажми ещё раз, когда закончишь';
   return null;
 }
 function pronHtml(r) {
@@ -482,7 +537,7 @@ function listen() {
     if (!R) return reject(new Error('no'));
     const r = new R(); r.lang = langInfo().tts; r.interimResults = false; r.maxAlternatives = 1;
     r.onresult = e => resolve(e.results[0][0].transcript);
-    r.onerror = e => reject(e); r.onend = () => resolve('');
-    r.start();
+    r.onerror = e => e.error === 'no-speech' || e.error === 'aborted' ? resolve('') : reject(e); r.onend = () => { if (recog === r) recog = null; resolve(''); };
+    recog = r; r.start();
   });
 }

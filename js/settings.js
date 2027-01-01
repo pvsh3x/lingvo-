@@ -10,7 +10,7 @@ function renderSettings() {
   const p = me(), st = DB.settings, tab = setTab(), sub = i => `${(view.sub || {})[i] ? 'open' : ''} ontoggle="(view.sub=view.sub||{})[${i}]=this.open"`;
   const body = {
     me: () => `
-    <a class="streak" href="#progress"><span class="grow"><small>Серия</small><b>${streak(p)} <em>${plural(streak(p), 'день', 'дня', 'дней')}</em></b><i>Прогресс, баллы и ваш парный зачёт</i></span><span class="wk">${Array.from({ length: 7 }, (_, i) => `<i class="${dayOk(p, todayKey(new Date(Date.now() - (6 - i) * DAY))) ? 'on' : ''}"></i>`).join('')}</span><span>›</span></a>
+    <a class="streak" href="#progress"><span class="grow"><small>Серия</small><b>${streak(p)} <em>${plural(streak(p), 'день', 'дня', 'дней')}</em></b><i>Прогресс, баллы и ваш парный зачёт</i></span><span class="wk">${Array.from({ length: 7 }, (_, i) => `<i class="${dayOk(p, todayKey(dayAgo(6 - i))) ? 'on' : ''}"></i>`).join('')}</span><span>›</span></a>
     <div class="card">
       <label>Имя</label><input type="text" value="${esc(p.name)}" onchange="A.setP('name',this.value)">
       <label>Дневная цель</label><select onchange="A.setP('goal',+this.value)">${[[30, 'Легко · 30'], [50, 'Нормально · 50'], [80, 'Серьёзно · 80'], [120, 'Интенсив · 120']].map(([v, t]) => `<option value="${v}" ${p.goal === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
@@ -87,7 +87,6 @@ function renderSettings() {
   setView(`<h1>Профиль</h1><div class="seg stabs">${SET_TABS.map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" onclick="A.setTab('${k}')">${t}</button>`).join('')}</div>${body[tab]()}`);
   if (tab === 'voice') fillVoiceList();
 }
-function plural(n, a, b, c) { n = Math.abs(n) % 100; const d = n % 10; return n > 10 && n < 20 ? c : d === 1 ? a : d > 1 && d < 5 ? b : c; }
 /* Карточка Telegram-напоминаний (видна всем, если подключён сервер) */
 function tgCard() {
   const h = view.hello;
@@ -132,7 +131,7 @@ A.tgTime = async t => { try { const j = await syncApi('/api/settings', { method:
 A.tgMute = async m => { try { const j = await syncApi('/api/settings', { method: 'POST', body: JSON.stringify({ muted: m }) }); view.hello.muted = j.muted; toast(m ? 'Напоминания на паузе' : 'Напоминания включены'); } catch (e) { toast('Не получилось: ' + e.message); } };
 A.srvSave = async () => {
   const url = $('#srvUrl').value.trim().replace(/\/+$/, ''), token = $('#srvTok').value.trim(), partnerToken = $('#srvTok2').value.trim();
-  DB.settings.sync = url && token ? { url, token, partnerToken } : (partnerToken ? { partnerToken } : undefined); save(); view.hello = null;
+  DB.settings.sync = url && token ? { url, token, partnerToken, pid: me().id } : (partnerToken ? { partnerToken } : undefined); save(); view.hello = null;
   const out = $('#srvres'); if (!url || !token) { out.textContent = 'Сервер отключён'; return; }
   out.textContent = 'Проверяю…';
   try { const j = await syncApi('/api/hello'); out.textContent = `✅ Сервер на связи. Ты: ${j.name}.${j.bot ? ' Бот @' + j.bot.username + '.' : ' Бот не настроен.'}`; await syncNow(); }
@@ -143,10 +142,10 @@ A.srvRestore = async () => {
   try {
     const j = await syncApi('/api/backup'), p = me();
     if (!j.profile?.langs) throw new Error('Копия пустая');
-    Object.assign(p, j.profile, { id: p.id }); save(); toast('Прогресс восстановлен из копии от ' + new Date(j.at).toLocaleString('ru')); route();
+    Object.assign(p, fixLangs(j.profile), { id: p.id }); save(); toast('Прогресс восстановлен из копии от ' + new Date(j.at).toLocaleString('ru')); route();
   } catch (e) { toast('Не получилось: ' + e.message); }
 };
-A.setP = (k, v) => { me()[k] = v; save(); };
+A.setP = (k, v) => { if (k === 'name' && !(v = String(v).trim())) return renderSettings(); me()[k] = v; save(); };
 A.setLvl = (l, v) => { me().langs[l].level = v; save(); toast('Уровень: ' + v); };
 /* Языки: подключить новый (с A0), выключить (прогресс сохраняется и вернётся при включении), вариант португальского */
 function langRows(p) {
@@ -208,7 +207,7 @@ function applySetupFromHash() {
     let p = DB.profiles.find(x => x.name === pr.name);
     if (!p) { p = newProfile(pr); DB.profiles.push(p); }
     else { p.style = pr.style; for (const [k, l] of Object.entries(pr.levels || {})) if (LANGS[k] && !p.langs[k]) p.langs[k] = newLangState(l); } // новые языки из ссылки добавляются, старый прогресс не трогаем
-    DB.current = p.id; save();
+    DB.current = p.id; if (DB.settings.sync) DB.settings.sync.pid = p.id; save();
     history.replaceState(null, '', location.pathname + '#home');
     setTimeout(() => { toast(`Всё готово, ${pr.name}! Можно учиться 🌸`); confetti(); }, 400);
   } catch { history.replaceState(null, '', location.pathname + '#home'); }
@@ -274,21 +273,22 @@ A.saveKey = async () => {
   else { st.baseUrl = $('#base').value.trim(); st.oaKey = $('#okey').value.trim(); st.oaModel = $('#omodel').value.trim(); }
   save(); res.dataset.busy = 1; res.textContent = 'Проверяю…';
   try {
-    const r = await ai('Answer with JSON only.', 'Say hello to a language learner in Spanish. JSON: {"text":"..."}', { temperature: 0.5 });
-    delete res.dataset.busy; res.innerHTML = `✅ Работает! ИИ говорит: «${esc(r.text)}»`; if (st.provider === 'gemini') setTimeout(renderSettings, 1500);
+    const still = stay(), r = await ai('Answer with JSON only.', 'Say hello to a language learner in Spanish. JSON: {"text":"..."}', { temperature: 0.5 });
+    delete res.dataset.busy; res.innerHTML = `✅ Работает! ИИ говорит: «${esc(r.text)}»`; if (st.provider === 'gemini') setTimeout(() => { if (still()) renderSettings(); }, 1500);
   } catch (e) { delete res.dataset.busy; res.textContent = '❌ ' + e.message; }
 };
 A.addProfile = () => { DB.current = null; save(); route(); };
 A.backup = () => {
-  const blob = new Blob([JSON.stringify(Object.assign({}, DB, { settings: Object.assign({}, DB.settings, { key: '', oaKey: '' }) }))], { type: 'application/json' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `lingvo-${todayKey()}.json`; a.click();
+  const blob = new Blob([JSON.stringify(Object.assign({}, DB, { settings: Object.assign({}, DB.settings, { key: '', oaKey: '', setupKey: '', sync: undefined }) }))] // без ключей и токенов: файл могут переслать
+  , { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `lingvo-${todayKey()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 };
 A.restore = inp => {
   const f = inp.files[0]; if (!f) return;
   f.text().then(t => {
     const d = JSON.parse(t); if (!d.profiles) throw 0;
     if (!confirm('Заменить все данные на этом телефоне данными из файла?')) return;
-    const keep = DB.settings; DB = Object.assign(freshDB(), d); DB.settings = Object.assign(keep, { rate: d.settings?.rate || keep.rate }); save(); toast('Восстановлено'); route();
+    const keep = DB.settings; DB = fixDB(d); DB.settings = Object.assign(keep, { rate: d.settings?.rate || keep.rate }); save(); toast('Восстановлено'); route();
   }).catch(() => toast('Файл не подходит'));
 };
 
@@ -335,19 +335,19 @@ JSON: {"title_ru":"","intro_ru":"1-2 sentences: why this matters in real life","
 // «ошибка», которая совпадает с правильным вариантом или написана по-русски, только путает
 function theoryClean(t, lang) {
   t.mistakes = (t.mistakes || []).filter(m => m && m.wrong && m.right && norm(m.wrong) !== norm(m.right) && !(CYR.test(m.wrong + m.right) && !JA_RE.test(m.wrong))).map(m => Object.assign(m, { why_ru: whyRu(m) }));
-  t.real_life = realLife(t.real_life);
-  (t.sections || []).forEach(x => { x.examples = (x.examples || []).filter(e => e && e.t && !CYR.test(e.t) && (lang !== 'ja' || JA_RE.test(e.t))); });
+  t.real_life = realLife(t.real_life); t.sections = (Array.isArray(t.sections) ? t.sections : []).filter(x => x && typeof x === 'object');
+  t.sections.forEach(x => { x.table = (Array.isArray(x.table) ? x.table : []).filter(Array.isArray); x.examples = Array.isArray(x.examples) ? x.examples : []; x.examples = (x.examples || []).filter(e => e && e.t && !CYR.test(e.t) && (lang !== 'ja' || JA_RE.test(e.t))); });
   return t;
 }
 async function renderTheory() {
-  const ui = +(location.hash.split('/')[1] || 0), u = units()[ui], lang = me().lang, s = L();
+  const ui = +(location.hash.split('/')[1] || 0), u = units()[ui], lang = me().lang, s = L(), still = stay(); if (!u) return (location.hash = '#grammar');
   const k = `${lkey(lang)}:${s.level}:${ui}`;
   let t = cacheGet(THEORY_KEY, k);
   if (!t) {
     setView(spinner('Готовлю понятное объяснение темы…'));
     try {
-      t = await fetchTheory(ui);
-    } catch (e) { return setView(errorCard(e, 'route()')); }
+      t = await fetchTheory(ui); if (!still()) return;
+    } catch (e) { if (still()) setView(errorCard(e, 'route()')); return; }
   }
   const say = []; const sp = x => { say.push(x); return `A.sayById(${say.length - 1})`; };
   const html = `
@@ -362,4 +362,4 @@ async function renderTheory() {
     <button class="btn ghost block" onclick="A.refreshTheory('${k}')">🔄 Объяснить иначе</button>`;
   window.__say = say; setView(html);
 }
-A.refreshTheory = k => { let o = {}; try { o = JSON.parse(localStorage.getItem(THEORY_KEY) || '{}'); } catch { } delete o[k]; localStorage.setItem(THEORY_KEY, JSON.stringify(o)); renderTheory(); };
+A.refreshTheory = k => { let o = {}; try { o = JSON.parse(localStorage.getItem(THEORY_KEY) || '{}'); } catch { } delete o[k]; lsSet(THEORY_KEY, JSON.stringify(o)); renderTheory(); };

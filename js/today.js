@@ -52,7 +52,7 @@ function planStep(x) {
   if (x.id === 'listen') { const st = storyList().find(y => y.lang === me().lang && !y.done), t = !st && libNext('listen');
     return { k: 'Слушать', t: st ? st.title : t ? t.title : 'Аудиоистория', s: st ? 'продолжить · ~4 мин' : t ? `${t.title_ru} · ~${libMin(t, 'listen')} мин` : 'выбери тему · ~4 мин', m: t ? libMin(t, 'listen') : 4, go: `location.hash='${st ? '#story/' + esc(st.id) : t ? libHref(t, 'listen') : '#story'}'` }; }
   if (x.id === 'read') { const t = libNext('read'); return { k: 'Читать', t: t ? t.title : 'Перечитать любимое', s: t ? `${t.title_ru} · ~${libMin(t, 'read')} мин` : '~3 мин', m: t ? libMin(t, 'read') : 3, go: `location.hash='${t ? libHref(t, 'read') : '#read'}'` }; }
-  return { k: 'Говорить', t: 'Короткий разговор', s: `${Math.min(x.need, pl.n.talk || 0)} из ${x.need} реплик · ~3 мин`, m: 3, go: "location.hash='#chat'" };
+  return { k: 'Говорить', t: 'Короткий разговор', s: `${Math.min(x.need, pl.n.talk || 0)} из ${num(x.need, 'реплики|реплик|реплик')} · ~3 мин`, m: 3, go: "location.hash='#chat'" };
 }
 const dayWord = () => { const h = new Date().getHours(); return h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер'; };
 function planHtml() {
@@ -64,7 +64,7 @@ function planHtml() {
 /* Слово дня: одно из своих слов, меняется раз в сутки */
 function wordOfDay() {
   const ws = L().cards.filter(c => c.type === 'word' && c.back); if (!ws.length) return '';
-  const c = ws[parseInt(strHash(todayKey() + me().lang), 36) % ws.length];
+  const pl = dayPlan(), c = ws.find(x => x.id === pl.wod) || ws[parseInt(strHash(todayKey() + me().lang), 36) % ws.length]; pl.wod = c.id; // новые карточки за день слово не меняют
   return `<div class="wod"><div class="grow"><small>Слово дня</small><b>${esc(c.front)}</b><div class="small muted">${esc(c.back)}</div></div><button class="rbtn" aria-label="Послушать" onclick="A.say(${attr(c.front)})">🔊</button></div>`;
 }
 function renderHome() {
@@ -86,7 +86,7 @@ function renderHome() {
   homePrefetch();
 }
 function replayCard(reps) {
-  return `<a class="card task" onclick="A.replay(${reps[0].idx})"><div class="ico">📚</div><div class="grow"><b>Повтори урок: ${esc(reps[0].title || 'урок ' + (reps[0].idx + 1))}</b><div class="small muted">Пора освежить, чтобы не забылось${reps.length > 1 ? ` · ещё ${reps.length - 1} ждут` : ''}. Открывается мгновенно</div></div></a>`;
+  return `<a class="card task" onclick="A.replay(${reps[0].idx})"><div class="ico">📚</div><div class="grow"><b>Повтори урок: ${esc(reps[0].title || 'урок ' + (reps[0].idx + 1))}</b><div class="small muted">Пора освежить, чтобы не забылось${reps.length > 1 ? ` · ещё ${num(reps.length - 1, 'ждёт|ждут|ждут')}` : ''}. Открывается мгновенно</div></div></a>`;
 }
 
 /* ---------- Обучение: всё, что умеет Lingvo, на одном экране ---------- */
@@ -103,7 +103,7 @@ function learnGroups() {
       ['#pron', '🗣', 'Произношение', 'Правила и упражнения вслух'],
     ]],
     ['Закрепить', [
-      ['#review', '🔁', 'Повторение слов', due ? `${due} ждут` : 'Всё повторено'],
+      ['#review', '🔁', 'Повторение слов', due ? num(due, 'слово ждёт|слова ждут|слов ждут') : 'Всё повторено'],
       ['A.quick()', '⚡', 'Быстрая тренировка', practiceReady() ? 'По твоим словам, без ожидания' : 'Нужно 6 слов в карточках'],
       ['A.fixes()', '🩹', 'Работа над ошибками', wrongN ? `Исправить: ${wrongN}` : 'Ошибок пока нет'],
       ['#pairs', '👂', 'Пары звуков', 'ship или sheep? На слух'],
