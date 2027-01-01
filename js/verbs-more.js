@@ -25,7 +25,7 @@ prendre|брать|a pris|pren:ds,ds,d,ons,ez,nent|pren|prendr|pren:ne,nes,ne,io
 habiter|жить (где-то)|a habité|habit:e,es,e,ons,ez,ent|habit|habiter|habit:e,es,e,ions,iez,ent
 travailler|работать|a travaillé|travaill:e,es,e,ons,ez,ent|travaill|travailler|travaill:e,es,e,ions,iez,ent
 boire|пить|a bu|b:ois,ois,oit,uvons,uvez,oivent|buv|boir|b:oive,oives,oive,uvions,uviez,oivent
-partir|уезжать|ê parti|par:s,s,t,tons,tez,tent|part|partir|part:e,es,e,ions,iez,ent
+partir|уходить, уезжать|ê parti|par:s,s,t,tons,tez,tent|part|partir|part:e,es,e,ions,iez,ent
 devoir|быть должным|a dû|d:ois,ois,oit,evons,evez,oivent|dev|devr|d:oive,oives,oive,evions,eviez,oivent
 acheter|покупать|a acheté|ach:ète,ètes,ète,etons,etez,ètent|achet|achèter|ach:ète,ètes,ète,etions,etiez,ètent
 mettre|класть, надевать|a mis|met:s,s,,tons,tez,tent|mett|mettr|mett:e,es,e,ions,iez,ent
@@ -67,7 +67,7 @@ vivre|жить|a vécu|vi:s,s,t,vons,vez,vent|viv|vivr|viv:e,es,e,ions,iez,ent
 suivre|следовать|a suivi|sui:s,s,t,vons,vez,vent|suiv|suivr|suiv:e,es,e,ions,iez,ent
 rire|смеяться|a ri|ri:s,s,t,ons,ez,ent|ri|rir|ri:e,es,e,ions,iez,ent
 conduire|водить машину|a conduit|condui:s,s,t,sons,sez,sent|conduis|conduir|conduis:e,es,e,ions,iez,ent
-étudier|учиться|a étudié|étudi:e,es,e,ons,ez,ent|étudi|étudier|étudi:e,es,e,ions,iez,ent`);
+étudier|учиться, изучать|a étudié|étudi:e,es,e,ons,ez,ent|étudi|étudier|étudi:e,es,e,ions,iez,ent`);
 const FR_AUX = {
   a: { pc: 'ai as a avons avez ont', pqp: 'avais avais avait avions aviez avaient' },
   'ê': { pc: 'suis es est sommes êtes sont', pqp: 'étais étais était étions étiez étaient' },
@@ -87,7 +87,7 @@ const frAlts = f => { const m = f.match(/^(.*?)(\(e\))(\(s\)|s)?$/); return m ? 
 VERB_P.fr = { list: () => FR_VERBS, who: FR_WHO, conj: (v, t) => frConj(v, t), persons: () => [0, 1, 2, 3, 4, 5], alts: f => frAlts(f), show: ['parler', 'finir', 'attendre'], keys: 'éèêçîû' };
 VERB_T.fr = [
   { id: 'pres', lv: 0, n: 'Présent', ru: 'настоящее', why: 'Что происходит сейчас или обычно. На слух je parle, tu parles и ils parlent одинаковы, разница только на письме.' },
-  { id: 'pc', lv: 2, n: 'Passé composé', ru: 'прошедшее: что случилось', why: 'Главное прошедшее в речи: j\'ai mangé. Глаголы движения и перемены идут с être и согласуются: elle est allée, ils sont partis.' },
+  { id: 'pc', lv: 2, n: 'Passé composé', ru: 'прошедшее: что случилось', why: 'Главное прошедшее в речи: j\'ai mangé. Полтора десятка глаголов вроде aller, venir, partir, rester, tomber идут с être и согласуются: elle est allée, ils sont partis.' },
   { id: 'impf', lv: 2, n: 'Imparfait', ru: 'прошедшее: фон и привычки', why: 'Как было раньше и что происходило на фоне: quand j\'étais petit, il pleuvait.' },
   { id: 'fut', lv: 3, n: 'Futur simple', ru: 'будущее', why: 'Обещания, прогнозы, далёкие планы: on verra. О ближайших планах чаще говорят je vais + глагол.' },
   { id: 'cond', lv: 3, n: 'Conditionnel présent', ru: 'бы', why: 'Вежливо и «бы»: je voudrais, tu pourrais m\'aider ? Основа как в futur, окончания как в imparfait.' },
@@ -156,7 +156,7 @@ conduzir|водить машину|conduz:o,es,,imos,em|conduzi:,ste,u,mos,ram|c
 cair|падать|ca:io,is,i,ímos,em|ca:í,íste,iu,ímos,íram|caía:,s,,mos,m|cair|caia:,s,,mos,m|caísse:,s,,mos,m
 esquecer|забывать|esque:ço,ces,ce,cemos,cem|esquec:i,este,eu,emos,eram|esquec:ia,ias,ia,íamos,iam|esquecer|esqueça:,s,,mos,m|esquec:esse,esses,esse,êssemos,essem
 acabar|заканчивать|acab:o,as,a,amos,am|acab:ei,aste,ou,ámos/amos,aram|acab:ava,avas,ava,ávamos,avam|acabar|acabe:,s,,mos,m|acab:asse,asses,asse,ássemos,assem
-mudar|менять|mud:o,as,a,amos,am|mud:ei,aste,ou,ámos/amos,aram|mud:ava,avas,ava,ávamos,avam|mudar|mude:,s,,mos,m|mud:asse,asses,asse,ássemos,assem
+mudar|менять, меняться|mud:o,as,a,amos,am|mud:ei,aste,ou,ámos/amos,aram|mud:ava,avas,ava,ávamos,avam|mudar|mude:,s,,mos,m|mud:asse,asses,asse,ássemos,assem
 tentar|пытаться|tent:o,as,a,amos,am|tent:ei,aste,ou,ámos/amos,aram|tent:ava,avas,ava,ávamos,avam|tentar|tente:,s,,mos,m|tent:asse,asses,asse,ássemos,assem
 ficar|оставаться, становиться|fic:o,as,a,amos,am|fi:quei,caste,cou,cámos/camos,caram|fic:ava,avas,ava,ávamos,avam|ficar|fique:,s,,mos,m|fic:asse,asses,asse,ássemos,assem`);
 const ptBr = () => me().ptVariant === 'br';
@@ -223,7 +223,7 @@ const JA_VERBS = vfRows(`
 持つ|もつ|5|держать, иметь при себе
 取る|とる|5|брать
 貸す|かす|5|давать взаймы
-借りる|かりる|1|брать взаймы
+借りる|かりる|1|брать взаймы, снимать (жильё)
 知る|しる|5|узнавать, знать
 住む|すむ|5|жить (где-то)
 呼ぶ|よぶ|5|звать

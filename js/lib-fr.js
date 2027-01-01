@@ -84,7 +84,7 @@ Hugo> Trop tard : j'ai déjà trois tablettes ! | Поздно: у меня уж
 ? Сколько шоколада у Юго? * Три плитки | Одна плитка | Нисколько
 
 # A1 story 🛗 En panne / Застряли
-L'ascenseur s'arrête entre le troisième et le quatrième étage. | Лифт останавливается между третьим и четвёртым этажом.
+L'ascenseur s'arrête entre le troisième et le quatrième étage. | Лифт останавливается между четвёртым и пятым этажом.
 Dedans, il y a Nina et un monsieur avec un gros sac. | Внутри Нина и мужчина с большой сумкой.
 Monsieur> Oh non, encore ! | О нет, опять!
 Nina> Ça arrive souvent ? | Такое часто бывает?
@@ -237,15 +237,15 @@ Un conseil : attends et regarde ce que fait l'autre. | Совет: подожд�
 
 # A2 note 📌 Un mot dans l'ascenseur / Записка в лифте
 Chers voisins, chères voisines, | Дорогие соседи и соседки!
-Samedi soir, je fête mes trente ans chez moi, au deuxième étage. | В субботу вечером я отмечаю тридцатилетие у себя, на втором этаже.
+Samedi soir, je fête mes trente ans chez moi, au deuxième étage. | В субботу вечером я отмечаю тридцатилетие у себя, на третьем этаже.
 Il y aura un peu de musique et beaucoup de monde. | Будет немного музыки и много народу.
 Je vous promets d'arrêter la musique à minuit. | Обещаю выключить музыку в полночь.
 Si le bruit vous dérange, venez sonner chez moi : il y a du gâteau ! | Если шум мешает, звоните мне в дверь: есть торт!
 Bonne semaine à tous, Antoine | Всем хорошей недели, Антуан
 
 Sous le mot, quelqu'un a écrit : | Под запиской кто-то написал:
-« Bon anniversaire ! Je travaille dimanche matin, alors pensez à moi. La dame du troisième. » | «С днём рождения! Я работаю в воскресенье утром, так что помните обо мне. Дама с третьего».
-« J'arrive à vingt heures avec une bouteille. Karim, du premier. » | «Приду в восемь вечера с бутылкой. Карим с первого».
+« Bon anniversaire ! Je travaille dimanche matin, alors pensez à moi. La dame du troisième. » | «С днём рождения! Я работаю в воскресенье утром, так что помните обо мне. Дама с четвёртого».
+« J'arrive à vingt heures avec une bouteille. Karim, du premier. » | «Приду в восемь вечера с бутылкой. Карим со второго».
 Et tout en bas, au crayon : « C'est quoi, comme gâteau ? » | А в самом низу карандашом: «А торт какой?»
 + un mot = записка; слово = laisser un mot: оставить записку
 + fêter = отмечать, праздновать

@@ -33,7 +33,7 @@ o cartão de embarque = посадочный талон = сущ. = Tenho o cart
 a porta de embarque = выход на посадку = сущ. = Qual é a porta de embarque? = Какой выход на посадку?
 a mala = чемодан = сущ. = A minha mala não chegou. = Мой чемодан не прилетел.
 a bagagem de mão = ручная кладь = сущ. = Só levo bagagem de mão. = Я только с ручной кладью.
-atrasado = задержанный, опаздывающий = прил. = O voo está atrasado duas horas. = Рейс задерживается на два часа.
+atrasado = задержанный, опаздывающий = прил. = O voo está duas horas atrasado. = Рейс задерживается на два часа.
 perder = опоздать на, пропустить; потерять = глаг. = Perdi o voo de ligação. = Я опоздал на стыковочный рейс.
 à janela = у окна = фраза = Prefere à janela ou na coxia? = Вам у окна или у прохода?
 aterrar = приземляться (в Бразилии: aterrissar) = глаг. = Acabámos de aterrar. = Мы только что приземлились.
@@ -84,7 +84,7 @@ a renda = арендная плата (в Бразилии: o aluguel) = сущ.
 despesas incluídas = коммунальные включены = фраза = São 400 euros com despesas incluídas. = 400 евро, коммунальные включены.
 a caução = залог = сущ. = Pedem dois meses de caução. = Просят залог за два месяца.
 o senhorio = хозяин, арендодатель = сущ. = O senhorio mora no andar de cima. = Хозяин живёт этажом выше.
-arrendar = снимать, сдавать (в Бразилии: alugar) = глаг. = Estou a pensar arrendar um T1. = Думаю снять однокомнатную с гостиной.
+arrendar = снимать, сдавать (в Бразилии: alugar) = глаг. = Estou a pensar arrendar um T1. = Думаю снять квартиру с одной спальней.
 um T2 = квартира с двумя спальнями = сущ. = Procuramos um T2 perto do metro. = Ищем квартиру с двумя спальнями у метро.
 mobilado = с мебелью = прил. = O apartamento é mobilado? = Квартира с мебелью?
 o contrato = договор = сущ. = Assinamos o contrato na segunda. = Договор подписываем в понедельник.
@@ -107,8 +107,8 @@ sentir-se à vontade = чувствовать себя уверенно = фра
 Entramos em contacto consigo. = Мы с вами свяжемся. = фраза = Obrigado por ter vindo, entramos em contacto consigo. = Спасибо, что пришли, мы с вами свяжемся.
 # Переписка и сленг
 fixe = классно, круто (в Бразилии: legal) = прил. = Que fixe! = Как круто!
-bué = очень, куча (молодёжное) = нареч. = Foi bué giro! = Было суперски!
-pá = чувак; «слушай» = фраза = Ó pá, não faças isso! = Да ладно тебе, не делай так!
+bué = очень, куча (молодёжное) = нареч. = Foi bué giro! = Было очень круто!
+pá = чувак; «слушай» = фраза = Ó pá, não faças isso! = Слушай, не делай так!
 bora = погнали = фраза = Bora à praia? = Погнали на пляж?
 tipo = типа = фраза = Ele estava, tipo, super nervoso. = Он был, типа, очень на нервах.
 na boa = без проблем = фраза = Chegas mais tarde? Na boa. = Придёшь позже? Без проблем.

@@ -13,7 +13,7 @@ le plat du jour = блюдо дня = сущ. = C'est quoi, le plat du jour ? = 
 je vais prendre = я возьму = фраза = Je vais prendre la soupe. = Я возьму суп.
 Qu'est-ce que vous me conseillez ? = Что посоветуете? = фраза = C'est ma première fois ici. Qu'est-ce que vous me conseillez ? = Я здесь впервые. Что посоветуете?
 C'est délicieux ! = Это очень вкусно! = фраза = C'est délicieux, merci ! = Очень вкусно, спасибо!
-je suis allergique à = у меня аллергия на = фраза = Je suis allergique aux noix. = У меня аллергия на орехи.
+je suis allergique à = у меня аллергия на = фраза = Je suis allergique aux cacahuètes. = У меня аллергия на арахис.
 # Готовим дома
 couper = резать = глаг. = Coupe les oignons en petits morceaux. = Нарежь лук мелкими кусочками.
 la poêle = сковорода = сущ. = Fais chauffer la poêle avec un peu d'huile. = Разогрей сковороду с каплей масла.
@@ -59,7 +59,7 @@ s'entraîner = тренироваться = глаг. = Je m'entraîne le matin.
 une série = подход = сущ. = Encore deux séries. = Ещё два подхода.
 s'étirer = тянуться, делать растяжку = глаг. = N'oublie pas de t'étirer. = Не забудь растянуться.
 s'échauffer = разминаться = глаг. = On s'échauffe cinq minutes. = Разминаемся пять минут.
-les courbatures = крепатура, боль в мышцах = сущ. = J'ai des courbatures partout. = У меня всё тело болит после тренировки.
+les courbatures = боль в мышцах после тренировки = сущ. = J'ai des courbatures partout. = У меня всё тело болит после тренировки.
 soulever = поднимать = глаг. = Tu soulèves combien ? = Сколько ты поднимаешь?
 le vestiaire = раздевалка = сущ. = J'ai oublié ma serviette au vestiaire. = Я забыл полотенце в раздевалке.
 le tapis de course = беговая дорожка = сущ. = Le tapis est libre ? = Дорожка свободна?
@@ -102,7 +102,7 @@ le CDI = бессрочный договор = сущ. = C'est un CDI ou un CDD 
 la période d'essai = испытательный срок = сущ. = La période d'essai dure trois mois. = Испытательный срок три месяца.
 gérer = вести, управлять; справляться = глаг. = J'ai géré une équipe de dix personnes. = Я руководил командой из десяти человек.
 le point fort = сильная сторона = сущ. = Mon point fort, c'est l'organisation. = Моя сильная сторона — организованность.
-le salaire = зарплата = сущ. = Quelles sont vos prétentions en matière de salaire ? = На какую зарплату вы рассчитываете?
+le salaire = зарплата = сущ. = Quelles sont vos prétentions salariales ? = На какую зарплату вы рассчитываете?
 être à l'aise = чувствовать себя уверенно = фраза = Je suis à l'aise en anglais. = Английским владею уверенно.
 On vous rappellera. = Мы вам перезвоним. = фраза = Merci d'être venu, on vous rappellera. = Спасибо, что пришли, мы вам перезвоним.
 # Переписка и сленг

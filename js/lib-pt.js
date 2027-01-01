@@ -83,8 +83,8 @@ Nuno> É muito bom… | Очень вкусный…
 ? Где масло? * За тортом | На столе | Его нет дома
 ? Почему мама волнуется? * Нуну ест бабушкин торт | Нуну опаздывает в школу | Нет хлеба
 
-# A1 story 🦜 O papagaio do terceiro andar / Попугай с третьего этажа
-O senhor Alberto mora no terceiro andar e tem um papagaio. | Сеньор Алберту живёт на третьем этаже, и у него есть попугай.
+# A1 story 🦜 O papagaio do terceiro andar / Попугай с четвёртого этажа
+O senhor Alberto mora no terceiro andar e tem um papagaio. | Сеньор Алберту живёт на четвёртом этаже, и у него есть попугай.
 O papagaio chama-se Camões e fala muito. | Попугая зовут Камоэнс, и он много болтает.
 Todas as manhãs, grita: «Está a chover! Está a chover!» | Каждое утро он кричит: «Идёт дождь! Идёт дождь!»
 Eu acordo, olho pela janela e vejo o sol. | Я просыпаюсь, смотрю в окно и вижу солнце.
@@ -96,7 +96,7 @@ Volto para casa todo molhado. | Я возвращаюсь домой весь м
 O senhor Alberto está à janela. | Сеньор Алберту стоит у окна.
 Alberto> Então, vizinho? Não ouviu a previsão do tempo? | Ну что же вы, сосед? Не слышали прогноз погоды?
 + está a chover = идёт дождь = в Бразилии: está chovendo
-+ o andar = этаж
++ o andar = этаж = считают без первого: o primeiro andar — это наш второй
 + outra vez = опять, ещё раз
 + o guarda-chuva = зонт
 + molhado = мокрый
@@ -216,7 +216,7 @@ Em Lisboa, a grande noite é a de 12 para 13: o Santo António. | В Лисса�
 As ruas dos bairros antigos enchem-se de música e cheiram a sardinha assada. | Улицы старых районов наполняются музыкой и пахнут жареными сардинами.
 Come-se a sardinha em cima de uma fatia de pão e dança-se até de manhã. | Сардину едят на ломте хлеба и танцуют до утра.
 Há também uma tradição romântica: oferecer um manjerico, uma planta pequenina com um poema. | Есть и романтичная традиция: дарить манжерику, маленькое растение со стихами.
-Atenção: o manjerico não se cheira com o nariz! Toca-se nele com a mão e cheira-se a mão. | Осторожно: манжерику не нюхают носом! До него дотрагиваются рукой и нюхают руку.
+Atenção: o manjerico não se cheira com o nariz! Passa-se a mão por cima e cheira-se a mão. | Осторожно: манжерику не нюхают носом! По нему проводят рукой и нюхают руку.
 
 No Porto, a festa é na noite de 23 para 24: o São João. | В Порту праздник в ночь с 23 на 24: Сан-Жуан.
 Lá, as pessoas andam com martelos de plástico e batem na cabeça umas das outras. | Там ходят с пластиковыми молотками и стучат друг друга по голове.
@@ -227,7 +227,7 @@ Parece estranho, mas é uma brincadeira simpática. | Выглядит стра�
 + oferecer = дарить; предлагать
 + a brincadeira = шутка, игра
 ? Когда главный праздник в Лиссабоне? * В ночь с 12 на 13 июня | В ночь с 23 на 24 июня | 1 июня
-? Как правильно нюхать манжерику? * Потрогать рукой и понюхать руку | Поднести к носу | Положить в чай
+? Как правильно нюхать манжерику? * Провести по нему рукой и понюхать руку | Поднести к носу | Положить в чай
 ? Чем в Порту стучат по голове? * Пластиковыми молотками | Сардинами | Веерами
 
 # A2 note ⭐ Três estrelas / Три звезды
@@ -307,7 +307,7 @@ Ninguém ensina isto na escola: aprende-se em casa. | В школе этому �
 
 Os portugueses falam do desenrascanço com orgulho e com alguma ironia. | Португальцы говорят о десенрашкансу с гордостью и долей иронии.
 Por um lado, mostra criatividade; por outro, às vezes esconde falta de planeamento. | С одной стороны, это говорит о находчивости, с другой, порой скрывает неумение планировать.
-Seja como for, quando o carro avaria no meio do nada, é bom ter um português por perto. | Как бы то ни было, когда машина ломается посреди нигде, хорошо, если рядом есть португалец.
+Seja como for, quando o carro avaria no meio do nada, é bom ter um português por perto. | Как бы то ни было, когда машина ломается где-нибудь в глуши, хорошо, если рядом есть португалец.
 + desenrascar-se = выкрутиться, справиться = desenrasca-te!: выкручивайся сам!
 + à mão = под рукой
 + por um lado… por outro = с одной стороны… с другой
@@ -334,7 +334,7 @@ Já percebi uma coisa: aqui não se aprende a não cair. Aprende-se a cair melho
 + adormecer = заснуть
 + desistir = бросить, сдаться
 + perceber = понять = в Бразилии чаще: entender
-? Кто обогнал его на второй раз? * Девочка восьми лет | Тренер | Собака
+? Кто проехал мимо него на втором занятии? * Девочка восьми лет | Тренер | Собака
 ? Почему он проснулся красным? * Заснул на солнце | Замёрз | Ему стало стыдно
 ? Чему он научился в итоге? * Лучше падать | Не падать совсем | Дольше держать дыхание
 

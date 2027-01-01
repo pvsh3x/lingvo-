@@ -90,14 +90,14 @@ Es gris, gordo y muy simpático. | Он серый, толстый и очень
 Le doy un poco de jamón y se va. | Я даю ему немного хамона, и он уходит.
 Creo que no tiene casa, pobrecito. | Думаю, у него нет дома, бедняжка.
 
-Hoy llaman a la puerta. Es Luis, el vecino del tercero. | Сегодня звонят в дверь. Это Луис, сосед с третьего этажа.
+Hoy llaman a la puerta. Es Luis, el vecino del tercero. | Сегодня звонят в дверь. Это Луис, сосед с четвёртого этажа.
 Luis> Perdona, ¿has visto un gato gris? | Извини, ты не видела серого кота?
 Luis> Se llama Pancho y está a dieta. | Его зовут Панчо, и он на диете.
 Luis> Pero no entiendo nada: ¡cada día está más gordo! | Но я ничего не понимаю: он с каждым днём всё толще!
 
 Detrás de mí, Pancho come jamón en el sofá. | За моей спиной Панчо ест хамон на диване.
 — ¿Un gato? No, ni idea —digo yo. | «Кот? Нет, понятия не имею», — говорю я.
-+ el vecino = сосед
++ el vecino = сосед = el vecino del tercero: этажи считают без первого, это наш четвёртый
 + pobrecito = бедняжка
 + estar a dieta = быть на диете
 + cada día está más gordo = он с каждым днём всё толще
