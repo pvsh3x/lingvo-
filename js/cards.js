@@ -20,7 +20,7 @@ function renderCards() {
       <button class="btn" onclick="A.addWord()">＋</button></div>
       <p class="small muted">ИИ сам добавит перевод и пример.</p></div>
     <div class="sec"><h2>Мои слова</h2><span class="muted small">${all}</span></div>
-    <input type="text" placeholder="🔎 Поиск" value="${esc(q)}" oninput="A.cq(this.value)" id="cq">
+    <input type="text" placeholder="Поиск" value="${esc(q)}" oninput="A.cq(this.value)" id="cq">
     <div class="chips" style="margin-top:12px">${[['new', 'Самые новые'], ['weak', 'Самые слабые'], ['abc', 'По алфавиту']].map(([k, t]) => `<button class="${sort === k ? 'on' : ''}" onclick="view.cardSort='${k}';renderCards()">${t}</button>`).join('')}</div>
     <div class="card" id="clist">${list.slice(0, 200).map(c => `<div class="list-item"><div class="grow"><b>${c.type === 'fix' ? '🛠 ' : ''}${esc(c.front)}</b><div class="small muted">${esc(c.back)}</div></div>
       <div class="row">${pips(c)}<button class="icon-btn" onclick="A.say(${attr(c.type === 'fix' ? c.back : c.front)})">🔊</button><button class="icon-btn" onclick="A.delCard('${c.id}')">🗑</button></div></div>`).join('') || '<p class="muted">Пока пусто. Карточки появятся после уроков, разговоров и письма.</p>'}</div>

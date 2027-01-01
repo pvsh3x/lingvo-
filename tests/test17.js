@@ -8,7 +8,7 @@ const { chromium, devices } = require('playwright');
    r.fulfill({json:{candidates:[{content:{parts:[{text:JSON.stringify(o)}]}}]}});});
  await ctx.route('http://localhost:4173/**', r=>{const f=new URL(r.request().url()).pathname.slice(1)||'index.html'; r.fulfill({path:ROOT+f});});
  const p=await ctx.newPage(); p.on('pageerror',e=>errs.push(e.message));
- await p.goto('http://localhost:4173/'); await p.click('text=Павел'); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(500);
+ await p.goto('http://localhost:4173/'); await p.click('text=Павел'); await p.waitForTimeout(150); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(500);
  await p.evaluate(()=>location.hash='#exam'); await p.waitForTimeout(300); await p.fill('input[type=date]', new Date(Date.now()+60*864e5).toISOString().slice(0,10)); await p.dispatchEvent('input[type=date]','change'); await p.waitForTimeout(300); await p.click('text=Writing Task 2'); await p.waitForSelector('#txt');
  await p.fill('#txt','I think that this is a very good idea because people like it a lot'); await p.click('text=Как на экзамене'); await p.waitForTimeout(1500);
  console.log('timer', await p.textContent('#wtimer'), await p.inputValue('#txt'));

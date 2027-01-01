@@ -16,7 +16,7 @@ let calls={lesson:0,ext:0,judge:0};
    r.fulfill({json:{candidates:[{content:{parts:[{text:JSON.stringify(o)}]}}]}});});
  await ctx.route('http://localhost:4173/**', r=>{const f=new URL(r.request().url()).pathname.slice(1)||'index.html'; r.fulfill({path:ROOT+f});});
  const p=await ctx.newPage(); p.on('pageerror',e=>errs.push(e.message)); p.on('dialog',d=>d.accept());
- await p.goto('http://localhost:4173/'); await p.click('text=Павел'); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(500);
+ await p.goto('http://localhost:4173/'); await p.click('text=Павел'); await p.waitForTimeout(150); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(500);
  await p.evaluate(()=>{ localStorage.removeItem('lingvo-prefetch2'); A.openNode(0); }); await p.waitForSelector('text=Поехали',{timeout:20000}); await p.click('text=Поехали');
  // answer: wrong on exercises 1 (choice) and 4 (gap), right otherwise
  for(let k=0;k<30;k++){ const st=await p.evaluate(()=>view.data.step); if(st!=='ex') break;

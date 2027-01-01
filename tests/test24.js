@@ -21,7 +21,7 @@ function reply(t){ const k=s=>{calls[s]=(calls[s]||0)+1;};
    const t=r.request().postData()||''; if(t.includes('image/jpeg')) calls.img=(t.length); r.fulfill({json:{candidates:[{content:{parts:[{text:JSON.stringify(reply(t))}]}}]}});});
  await ctx.route('http://localhost:4173/**', r=>{const f=new URL(r.request().url()).pathname.slice(1)||'index.html'; r.fulfill({path:ROOT+f});});
  const p=await ctx.newPage(); p.on('pageerror',e=>errs.push(e.message)); p.on('dialog',d=>d.accept());
- await p.goto('http://localhost:4173/'); await p.click('text=Павел'); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(500);
+ await p.goto('http://localhost:4173/'); await p.click('text=Павел'); await p.waitForTimeout(150); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(500);
  await p.evaluate(()=>{DB.settings.tts={mode:'system'}; save(); location.hash='#home';}); await p.waitForTimeout(400);
  await p.evaluate(()=>location.hash='#learn'); await p.waitForTimeout(300); await p.screenshot({path:OUT+'24-tools.png',fullPage:true});
  // progress cando
