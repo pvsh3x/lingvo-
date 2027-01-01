@@ -10,7 +10,7 @@ const { chromium, devices } = require('playwright');
  const scan=async()=>(await p.evaluate(()=>[...new Set((document.body.innerText.match(/\p{Extended_Pictographic}|\p{Regional_Indicator}/gu)||[]))])).forEach(x=>bad.add(x));
  const go=async h=>{await p.evaluate(x=>{view.name='';location.hash=x;},h); await p.waitForTimeout(120); await scan();};
  for(const lang of ['es','en','ja']){ await p.evaluate(l=>A.setLang(l),lang);
-  for(const h of ['#home','#learn','#cards','#words','#chat','#story','#mytext','#pron','#exam','#levelexam','#pairs','#diary','#explain','#photo','#write','#verbs','#grammar','#path','#progress','#placement','#help','#settings','#settings/langs','#settings/look','#settings/voice','#settings/more']) await go(h);
+  for(const h of ['#home','#learn','#cards','#words','#chat','#story','#read','#mytext','#pron','#exam','#levelexam','#pairs','#diary','#explain','#photo','#write','#verbs','#grammar','#path','#progress','#placement','#help','#settings','#settings/langs','#settings/look','#settings/voice','#settings/more']) await go(h);
   // значок каждого юнита всех уровней
   for(const l of ['A0','A2','B2','C1']){ await p.evaluate(x=>{L().level=x;},l); await go('#grammar'); } }
  console.log('emoji left', [...bad].join(' ')||'none');

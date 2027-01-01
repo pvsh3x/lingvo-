@@ -127,15 +127,16 @@ const STORY_TOPICS = [
   ['📱', 'Соцсети', 'a funny misunderstanding in a group chat'],
 ];
 const storyList = () => { try { return JSON.parse(localStorage.getItem(STORY_KEY) || '[]'); } catch { return []; } };
-function storySave(st) { const l = storyList().filter(x => x.id !== st.id); l.unshift(st); lsSet(STORY_KEY, JSON.stringify(l.slice(0, 12))); }
+function storySave(st) { if (st.lib) return libSave(st); const l = storyList().filter(x => x.id !== st.id); l.unshift(st); lsSet(STORY_KEY, JSON.stringify(l.slice(0, 12))); }
 function renderStory() {
   const id = location.hash.split('/')[1];
-  if (id) { const st = storyList().find(x => x.id === id); if (st) return drawStory(st); }
+  if (id) { const st = id.startsWith('lib-') ? libStory(id, 'listen') : storyList().find(x => x.id === id); if (st) return drawStory(st); }
   const lang = me().lang, mine = storyList().filter(x => x.lang === lang);
-  setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div><h1>🎧 Аудиоистории</h1>${langSwitch()}
-    <p class="muted">Короткая история твоего уровня с живыми фразами носителей. Сначала слушай без текста, потом читай, повторяй за диктором (shadowing) и ответь на вопросы.</p>
+  setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div><h1>Слушать</h1>${langSwitch()}
+    ${hasLib() ? libShelves('listen') : '<p class="muted">Короткая история твоего уровня. Сначала слушай без текста, потом читай, повторяй за диктором и ответь на вопросы.</p>'}
+    <div class="sec"><h2>Новая история</h2><span class="small muted">пишет ИИ</span></div>
+    <div class="chips">${STORY_TOPICS.map((t, i) => `<button onclick="A.storyNew(${i})">${t[0]} ${esc(t[1])}</button>`).join('')}</div>
     <div class="card"><b>Своя тема</b><input type="text" id="stTopic" placeholder="например: первый день в Барселоне"><button class="btn block" style="margin-top:8px" onclick="A.storyNew(-1)">Создать историю</button></div>
-    <h2>Темы</h2><div class="wb-grid">${STORY_TOPICS.map((t, i) => `<a class="card wb-topic" onclick="A.storyNew(${i})"><div class="ico">${t[0]}</div><b>${esc(t[1])}</b></a>`).join('')}</div>
     ${mine.length ? `<h2>Мои истории</h2>${mine.map(x => `<a class="card task" href="#story/${x.id}"><div class="ico">${x.done ? '✅' : '🎧'}</div><div class="grow"><b>${esc(x.title)}</b><div class="small muted">${esc(x.title_ru || '')} · ${x.level}</div></div></a>`).join('')}` : ''}`);
 }
 A.storyNew = async i => {
@@ -155,7 +156,8 @@ JSON: {"title":"","title_ru":"","sentences":[{"t":"one sentence","ru":"natural R
   } catch (e) { setView(errorCard(e, `A.storyNew(${i})`)); }
 };
 function drawStory(st) {
-  const v = view.story && view.story.id === st.id ? view.story : (view.story = { id: st.id, tr: false, text: false, ans: {} });
+  if (view.story && view.story.read && view.story.id === st.id && st.mode === 'read') return A.keepY(() => drawRead(st));
+  const v = view.story && view.story.id === st.id && !view.story.read ? view.story : (view.story = { id: st.id, tr: false, text: false, ans: {} });
   window.__st = st; const lang = st.lang;
   if (v.dict) return drawDictation(st, v.dict);
   const full = st.sentences.map(x => x.t).join(' ');
@@ -166,30 +168,39 @@ function drawStory(st) {
     ${v.text ? `<div class="card"><div class="row"><b class="grow">Шаг 2. Текст и shadowing</b><button class="btn sm ghost" onclick="view.story.tr=!view.story.tr;drawStory(window.__st)">${v.tr ? 'Скрыть перевод' : 'Перевод'}</button></div>
       <p class="small muted">Нажми 🔊, послушай фразу и сразу повтори её вслух тем же темпом и с той же интонацией${canMic() ? ', потом нажми 🎤 и запиши себя' : ''}.</p>
       <p class="small muted">Нажми на любое слово, чтобы увидеть перевод.</p>
-      ${st.sentences.map((x, j) => `<div class="list-item"><div class="grow"><span>${tapWords(x.t, j)}</span>${v.tr ? `<div class="small muted">${esc(x.ru)}</div>` : ''}<div class="small" id="ss${j}"></div></div><div class="row"><button class="icon-btn" onclick="A.say(${attr(x.t)})">🔊</button>${canMic() ? `<button class="icon-btn" id="ssb${j}" onclick="A.storyShadow(${j})">🎤</button>` : ''}</div></div>`).join('')}</div>
-    <div class="card"><b>📌 Слова и фразы</b>${(st.vocab || []).map((w, j) => `<div class="list-item"><div class="grow"><b>${esc(w.w)}</b> — ${esc(w.ru)}<div class="small muted">${esc(w.note_ru || '')}</div></div><div class="row"><button class="icon-btn" onclick="A.say(${attr(w.w)})">🔊</button><button class="icon-btn" onclick="A.storyCard(${j})">＋</button></div></div>`).join('')}
-      <button class="btn ghost block sm" style="margin-top:8px" onclick="A.storyCard(-1)">Добавить все в карточки</button></div>
+      ${st.sentences.map((x, j) => `<div class="list-item"><div class="grow">${x.who ? `<small class="muted">${esc(x.who)}</small><br>` : ''}<span>${tapWords(x.t, j)}</span>${v.tr ? `<div class="small muted">${esc(x.ru)}</div>` : ''}<div class="small" id="ss${j}"></div></div><div class="row"><button class="icon-btn" onclick="A.say(${attr(x.t)})">🔊</button>${canMic() ? `<button class="icon-btn" id="ssb${j}" onclick="A.storyShadow(${j})">🎤</button>` : ''}</div></div>`).join('')}</div>
+    ${storyVocab(st)}
     <a class="card task" onclick="view.story.dict={i:0,res:[]};drawStory(window.__st)"><div class="ico">✍️</div><div class="grow"><b>Диктант по истории</b><div class="small muted">Слушаешь фразу и пишешь её. Лучшая тренировка на слух и орфографию${st.dictBest != null ? ` · рекорд ${st.dictBest}%` : ''}</div></div></a>
-    <div class="card"><b>❓ Шаг 3. Вопросы</b>${(st.questions || []).map((q, j) => `<p style="margin:12px 0 6px">${esc(q.q_ru)}</p><div class="row wrap">${q.options.map((o, k) => { const a = v.ans[j]; const cls = a === undefined ? 'ghost' : k === q.a ? 'good' : a === k ? 'bad' : 'ghost'; return `<button class="btn sm ${cls}" ${a !== undefined ? 'disabled' : ''} onclick="A.storyAns(${j},${k})">${esc(o)}</button>`; }).join('')}</div>`).join('')}
-      ${Object.keys(v.ans).length === (st.questions || []).length && !st.done ? `<button class="btn block" style="margin-top:12px" onclick="A.storyDone()">Готово ✓</button>` : ''}${st.done ? '<p class="center">✅ История пройдена</p>' : ''}</div>`
+    ${storyQuiz(st, v, 'Шаг 3. Вопросы')}`
     : `<button class="btn block" onclick="view.story.text=true;drawStory(window.__st)">Показать текст →</button>`}`);
+}
+function storyVocab(st) {
+  return `<div class="card"><b>📌 Слова и фразы</b>${(st.vocab || []).map((w, j) => `<div class="list-item"><div class="grow"><b>${esc(w.w)}</b> — ${esc(w.ru)}<div class="small muted">${esc(w.note_ru || '')}</div></div><div class="row"><button class="icon-btn" onclick="A.say(${attr(w.w)})">🔊</button><button class="icon-btn" onclick="A.storyCard(${j})">＋</button></div></div>`).join('')}
+      <button class="btn ghost block sm" style="margin-top:8px" onclick="A.storyCard(-1)">Добавить все в карточки</button></div>`;
+}
+function storyQuiz(st, v, title) {
+  return `<div class="card"><b>❓ ${title}</b>${(st.questions || []).map((q, j) => `<p style="margin:12px 0 6px">${esc(q.q_ru)}</p><div class="row wrap">${q.options.map((o, k) => { const a = v.ans[j]; const cls = a === undefined ? 'ghost' : k === q.a ? 'good' : a === k ? 'bad' : 'ghost'; return `<button class="btn sm ${cls}" ${a !== undefined ? 'disabled' : ''} onclick="A.storyAns(${j},${k})">${esc(o)}</button>`; }).join('')}</div>`).join('')}
+      ${Object.keys(v.ans).length === (st.questions || []).length && !st.done ? `<button class="btn block" style="margin-top:12px" onclick="A.storyDone()">Готово ✓</button>` : ''}${st.done ? `<p class="center">✅ ${st.mode === 'read' ? 'Прочитано' : 'История пройдена'}</p>` : ''}</div>`;
 }
 /* Слова фразы для нажатия: в японском пробелов нет, режем словарём браузера (Intl.Segmenter) */
 function tapParts(t) { t = String(t || ''); return JA_RE.test(t) && window.Intl && Intl.Segmenter ? [...new Intl.Segmenter('ja', { granularity: 'word' }).segment(t)].map(x => x.segment) : t.split(/(\s+)/); }
 function tapWords(t, j) { let k = 0; return tapParts(t).map(w => /\p{L}/u.test(w) ? `<span class="tw" onclick="A.storyWord(${j},${k++})">${esc(w)}</span>` : esc(w)).join(''); }
 A.storyWord = async (j, k) => {
   const st = window.__st, sent = st.sentences[j].t, word = tapParts(sent).filter(w => /\p{L}/u.test(w))[k].replace(/^[^\p{L}]+|[^\p{L}'’]+$/gu, '');
-  const key = j + ':' + word.toLowerCase(); st.gloss = st.gloss || {};
+  const key = j + ':' + word.toLowerCase(); st.gloss = st.gloss || {}; window.__wp = key;
   let box = $('#wpop'); if (!box) { box = document.createElement('div'); box.id = 'wpop'; box.className = 'wpop card'; document.body.appendChild(box); }
-  const draw = g => { box.innerHTML = `<div class="row"><div class="grow"><b>${esc(g.lemma || word)}</b> <span class="muted small">${esc(g.pos || '')}</span><div>${esc(g.ru || '…')}</div>${g.note_ru ? `<div class="small muted">${esc(g.note_ru)}</div>` : ''}</div>
+  const draw = g => { box.innerHTML = `<div class="row"><div class="grow"><b>${esc(g.lemma || word)}</b> <span class="muted small">${esc(g.pos || '')}</span>${g.ru || g.wait ? `<div>${esc(g.ru || '…')}</div>` : ''}${g.note_ru ? `<div class="small muted">${esc(g.note_ru)}</div>` : ''}${st.sentences[j].ru ? `<div class="small muted wsent">${esc(st.sentences[j].ru)}</div>` : ''}</div>
     <button class="icon-btn" onclick="A.say(${attr(g.lemma || word)})">🔊</button>${g.ru ? `<button class="icon-btn" onclick="A.storyWordAdd(${attr(key)})">＋</button>` : ''}<button class="icon-btn" onclick="$('#wpop').remove()">✕</button></div>`; };
   if (st.gloss[key]) return draw(st.gloss[key]);
-  draw({ lemma: word });
+  if (!aiReady()) return draw({ lemma: word });
+  draw({ lemma: word, wait: 1 });
   try {
     const g = await ai(teacher(), `In this ${langInfo().target} sentence: "${sent}" — explain the word "${word}" for a Russian speaker. JSON: {"lemma":"dictionary form (or the whole fixed phrase if the word is part of an idiom/phrasal verb here)","pos":"part of speech in Russian, short","ru":"meaning in THIS context, in Russian","note_ru":"one short usage note or empty"}`, { temperature: 0.2, timeout: 20000, fast: true });
-    g.ex = sent; st.gloss[key] = g; storySave(st); if ($('#wpop')) draw(g);
-  } catch (e) { box.innerHTML = `<div class="row"><span class="grow small">Не получилось: ${esc(e.message)}</span><button class="icon-btn" onclick="$('#wpop').remove()">✕</button></div>`; }
+    g.ex = sent; st.gloss[key] = g; storySave(st); if (box.isConnected && window.__wp === key) draw(g);
+  } catch (e) { if (box.isConnected && window.__wp === key) { draw({ lemma: word }); if (!st.sentences[j].ru) toast('Не получилось: ' + e.message); } }
 };
+// подсказка закрывается нажатием в любом другом месте
+document.addEventListener('click', e => { if (!e.target.closest('.tw,#wpop')) $('#wpop')?.remove(); });
 A.storyWordAdd = key => { const g = window.__st.gloss[key]; if (addCard({ front: g.lemma, back: g.ru, example: g.ex })) { save(); toast('Добавлено в карточки'); } else toast('Уже в карточках'); };
 /* Диктант: сравнение по словам (LCS), без ИИ, работает мгновенно */
 function wordDiff(want, got) {
@@ -238,7 +249,7 @@ A.storyShadow = async j => {
 };
 A.storyCard = j => { const st = window.__st; let n = 0; (j < 0 ? st.vocab : [st.vocab[j]]).forEach(w => { if (addCard({ front: w.w, back: w.ru, example: (st.sentences.find(x => norm(x.t).includes(norm(w.w))) || {}).t || '' })) n++; }); save(); toast(n ? `Добавлено в карточки: ${n}` : 'Уже в карточках'); };
 A.storyAns = (j, k) => { const q = window.__st.questions[j]; view.story.ans[j] = k; sfx(k === q.a ? 'ok' : 'no'); drawStory(window.__st); };
-A.storyDone = () => { const st = window.__st, ok = (st.questions || []).filter((q, j) => view.story.ans[j] === q.a).length; st.done = true; storySave(st); addXP(10 + ok * 2); planDone('listen'); confetti(); toast(`История пройдена! Верно ${ok} из ${st.questions.length}`); drawStory(st); };
+A.storyDone = () => { const st = window.__st, ok = (st.questions || []).filter((q, j) => view.story.ans[j] === q.a).length; st.done = true; storySave(st); addXP(10 + ok * 2); planDone(st.mode === 'read' ? 'read' : 'listen'); confetti(); toast(`${st.mode === 'read' ? 'Прочитано' : 'История пройдена'}! Верно ${ok} из ${st.questions.length}`); drawStory(st); };
 
 /* ---------- Экзамены: IELTS и DELE ---------- */
 const EXAMS = {

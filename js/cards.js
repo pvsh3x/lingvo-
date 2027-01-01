@@ -15,6 +15,8 @@ function renderCards() {
     <div class="thero"><small>Сегодня</small><h2>${hero[0]}</h2><p>${hero[1]}</p>${hero[2]}</div>${strengthBar(s.cards)}
     <div class="sec"><h2>Коллекции</h2><a href="#words">Все темы</a></div>
     <div class="shelf">${WORD_TOPICS[wbBand(lvl)].map((t, i) => `<a class="tl pat${i % 4}" href="#words/${lvl}/${i}"><b>${esc(t[1])}</b><span class="small" id="col${i}">${lvl}</span><span class="tl-i">${t[0]}</span><span class="bar" id="colb${i}"></span></a>`).join('')}</div>
+    <div class="sec"><h2>Ситуации</h2><span class="small muted">готовые наборы</span></div>
+    <div class="shelf">${setsSorted().map(([t, i], n) => `<a class="tl pat${(n + 2) % 4}" href="#words/${t.lvl}/${100 + i}"><b>${esc(t.n)}</b><span class="small" id="col${100 + i}">${t.lvl}</span><span class="tl-i">${t.e}</span><span class="bar" id="colb${100 + i}"></span></a>`).join('')}</div>
     <div class="card"><b>Добавить слово</b>
       <div class="row" style="margin-top:8px"><input type="text" id="nw" placeholder="Слово или фраза на ${langInfo().prep} или по-русски" onkeydown="if(event.key==='Enter')A.addWord()">
       <button class="btn" onclick="A.addWord()">＋</button></div>
@@ -25,10 +27,12 @@ function renderCards() {
     <div class="card" id="clist">${list.slice(0, 200).map(c => `<div class="list-item"><div class="grow"><b>${c.type === 'fix' ? '🛠 ' : ''}${esc(c.front)}</b><div class="small muted">${esc(c.back)}</div></div>
       <div class="row">${pips(c)}<button class="icon-btn" onclick="A.say(${attr(c.type === 'fix' ? c.back : c.front)})">🔊</button><button class="icon-btn" onclick="A.delCard('${c.id}')">🗑</button></div></div>`).join('') || '<p class="muted">Пока пусто. Карточки появятся после уроков, разговоров и письма.</p>'}</div>
   `);
-  WORD_TOPICS[wbBand(lvl)].forEach(async (t, i) => { const st = wbStats(await wbGet(wbKey(lvl, i))), el = $('#col' + i); if (el && st.total) { const k = st.learned + st.learning; el.textContent = `${k} из ${st.total}`; $('#colb' + i).innerHTML = `<i style="width:${k / st.total * 100}%"></i>`; } });
+  [...WORD_TOPICS[wbBand(lvl)].map((t, i) => [lvl, i]), ...WORD_SETS.map((t, i) => [t.lvl, 100 + i])].forEach(async ([lvl, i]) => { const st = wbStats(await wbGet(wbKey(lvl, i))), el = $('#col' + i); if (el && st.total) { const k = st.learned + st.learning; el.textContent = `${k} из ${st.total}`; $('#colb' + i).innerHTML = `<i style="width:${k / st.total * 100}%"></i>`; } });
 }
 // по алфавиту без артикля: el abogado стоит на «a»
 const wordKey = c => norm(c.front).replace(/^(el|la|los|las|the|a|an|to|le|les|un|una|une|o|os|as) /, '');
+// готовые наборы: сначала ближайшие к своему уровню
+const setsSorted = () => { const my = LEVELS.indexOf(L().level), d = t => Math.abs(LEVELS.indexOf(t.lvl) - my); return WORD_SETS.map((t, i) => [t, i]).sort((a, b) => d(a[0]) - d(b[0]) || a[1] - b[1]); };
 const wbLvlNow = () => view.wbLvl && LEVELS.includes(view.wbLvl) ? view.wbLvl : (L().level === 'C2' ? 'C1' : L().level === 'A0' ? 'A1' : L().level);
 A.weak = () => {
   const q = L().cards.slice().sort((a, b) => strength(a) - strength(b) || (a.fS || 0) - (b.fS || 0)).slice(0, 10).map(c => c.id);
@@ -111,7 +115,10 @@ const WORD_TOPICS = {
 const wbBand = lvl => ['A0', 'A1'].includes(lvl) ? 'basic' : ['A2', 'B1'].includes(lvl) ? 'mid' : 'adv';
 const WB_SIZE = 15;
 const wbMem = {};
-async function wbGet(k) { if (wbMem[k]) return wbMem[k]; try { const c = await caches.open('lingvo-words'), r = await c.match('https://words.lingvo.local/' + encodeURIComponent(k)); return r ? (wbMem[k] = await r.json()) : null; } catch { return null; } }
+/* Тема: обычная из WORD_TOPICS или готовая коллекция из js/sets.js (номера с 100) */
+function wbTopic(lvl, ti) { if (ti < 100) return WORD_TOPICS[wbBand(lvl)][ti]; const s = WORD_SETS[ti - 100]; return s && [s.e, s.n, s.about]; }
+function wbReady(k) { const [lang, , ti] = k.split(':'), s = +ti >= 100 && WORD_SETS[ti - 100]; return s && s[lang] ? s[lang].trim().split('\n').map(r => { const [w, tr, pos, t, ru] = r.split(' = '); return { w, tr, pos, note_ru: '', ex: [{ t, ru }] }; }) : null; }
+async function wbGet(k) { if (wbMem[k]) return wbMem[k]; try { const c = await caches.open('lingvo-words'), r = await c.match('https://words.lingvo.local/' + encodeURIComponent(k)); return r ? (wbMem[k] = await r.json()) : wbReady(k); } catch { return wbReady(k); } }
 async function wbSet(k, v) { wbMem[k] = v; try { const c = await caches.open('lingvo-words'); await c.put('https://words.lingvo.local/' + encodeURIComponent(k), new Response(JSON.stringify(v), { headers: { 'Content-Type': 'application/json' } })); } catch { } }
 const wbJobs = {};
 function wbKey(lvl, ti) { return `${lkey()}:${lvl}:${ti}`; }
@@ -121,7 +128,7 @@ async function wbLoad(lvl, ti, more) {
   return wbJobs[k] = (async () => {
     const have = (await wbGet(k)) || [];
     if (have.length && !more) return have;
-    const t = WORD_TOPICS[wbBand(lvl)][ti], target = langInfo().target;
+    const t = wbTopic(lvl, ti), target = langInfo().target;
     const r = await ai(teacher(), `Create a vocabulary pack for a Russian-speaking learner of ${target}. Level ${lvl}. Topic: ${t[2]}.
 Give exactly ${WB_SIZE} words or short fixed expressions that natives really use today in this topic, right for level ${lvl} (high-frequency for the level; no rare bookish words, no outdated textbook phrases).${have.length ? ` Do NOT repeat any of: ${have.map(x => x.w).join(', ')}.` : ''}
 ${langInfo().card}
@@ -174,7 +181,7 @@ async function renderWords() {
 }
 A.wbLvl = l => { view.wbLvl = l; renderWords(); };
 async function renderWordTopic(lvl, ti) {
-  const t = WORD_TOPICS[wbBand(lvl)][ti]; if (!t) return (location.hash = '#words');
+  const t = wbTopic(lvl, ti); if (!t) return (location.hash = '#words');
   let list = await wbGet(wbKey(lvl, ti));
   if (!list || !list.length) {
     setView(spinner(`Собираю слова по теме «${t[1]}»…`));
@@ -184,8 +191,8 @@ async function renderWordTopic(lvl, ti) {
   const say = []; const sp = x => { say.push(x); return `A.sayById(${say.length - 1})`; };
   const st = wbStats(list), notIn = list.filter(w => !wbCard(w)).length;
   window.__wb = { lvl, ti, list };
-  if (list.some(w => (w.ex || []).length < 3)) setTimeout(() => wbEnrich(lvl, ti), 500);
-  const nt = WORD_TOPICS[wbBand(lvl)][ti + 1]; if (nt) setTimeout(async () => { if (!((await wbGet(wbKey(lvl, ti + 1))) || []).length) wbLoad(lvl, ti + 1).catch(() => { }); }, 4000);
+  if (aiReady() && list.some(w => (w.ex || []).length < 3)) setTimeout(() => wbEnrich(lvl, ti), 500);
+  const nt = WORD_TOPICS[wbBand(lvl)][ti + 1]; if (nt && aiReady()) setTimeout(async () => { if (!((await wbGet(wbKey(lvl, ti + 1))) || []).length) wbLoad(lvl, ti + 1).catch(() => { }); }, 4000);
   const html = `
     <div class="row"><a href="#words" class="icon-btn">←</a><span class="pill ${me().lang}">${t[0]} ${lvl}</span></div>
     <h1>${esc(t[1])}</h1>

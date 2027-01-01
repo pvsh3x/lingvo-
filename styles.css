@@ -526,3 +526,13 @@ details.sub{border-top:1px solid var(--line2);padding:4px 0}details.sub>summary{
 .node.cur,.node.done{color:#fff}
 input[type=range]{accent-color:var(--lang)}
 .wb-topic .ico{font-size:28px;color:var(--lang)}
+
+/* ---------- Читать и слушать ---------- */
+a.thero{display:block;text-decoration:none}.thero .btn{display:inline-block}
+.libcnt .bar{margin-top:10px}
+.rtext{font-size:20px;line-height:1.6;margin:8px 0 18px}.rtext p{margin:0 0 14px}.rtext p.line{margin-bottom:8px}.rtext p.line>b{color:var(--lang);font-size:.8em;margin-right:4px}.rtext p.gap{margin-top:16px}
+.rtext .rtr{font-size:16px;line-height:1.45;color:var(--muted);margin-top:-8px;font-family:inherit}
+body.ink .rtext{font-family:var(--serif)}body.ink .rtext .rtr{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body.ink .rtext p.line>b{color:inherit;opacity:.65}
+.wsent{margin-top:6px;border-top:1px solid var(--line2);padding-top:6px}
+.shelf .libt .tl-i{margin:0 0 10px}
