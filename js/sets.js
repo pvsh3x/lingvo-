@@ -81,7 +81,7 @@ jet lag = джетлаг = сущ. = I've got terrible jet lag. = У меня ж
 quedar = встречаться, договориться = глаг. = ¿Quedamos mañana? = Встретимся завтра?
 la cita = свидание = сущ. = Esta noche tengo una cita. = Сегодня вечером у меня свидание.
 gustarse = нравиться друг другу = глаг. = Se nota que se gustan. = Видно, что они друг другу нравятся.
-ligar = флиртовать, клеиться = глаг. = ¿Estás intentando ligar conmigo? = Ты пытаешься со мной флиртовать?
+ligar = флиртовать, знакомиться = глаг. = ¿Estás intentando ligar conmigo? = Ты пытаешься со мной флиртовать?
 ¿Te apetece…? = Хочешь…? = фраза = ¿Te apetece dar una vuelta? = Хочешь прогуляться?
 guapo / guapa = красивый / красивая = прил. = Estás muy guapa hoy. = Ты сегодня очень красивая.
 la primera impresión = первое впечатление = фраза = La primera impresión fue genial. = Первое впечатление было отличным.
@@ -110,7 +110,7 @@ la serie = подход = сущ. = Me quedan dos series. = Мне остало�
 estirar = растягиваться = глаг. = Estira bien al terminar. = Хорошо растянись в конце.
 calentar = разминаться = глаг. = Primero calienta diez minutos. = Сначала разомнись десять минут.
 sudar = потеть = глаг. = ¡Cómo estoy sudando! = Как же я потею!
-las agujetas = крепатура = сущ. = Tengo unas agujetas horribles. = У меня жуткая крепатура.
+las agujetas = крепатура, боль в мышцах = сущ. = Tengo unas agujetas horribles. = У меня жуткая крепатура.
 la cinta de correr = беговая дорожка = сущ. = Hago veinte minutos en la cinta. = Бегаю двадцать минут на дорожке.
 estar en forma = быть в форме = фраза = Quiero volver a estar en forma. = Хочу вернуться в форму.
 la toalla = полотенце = сущ. = Se me ha olvidado la toalla. = Я забыл полотенце.
@@ -144,7 +144,7 @@ Help! = Помогите! = фраза = Help! Somebody help! = Помогите
 to call an ambulance = вызвать скорую = фраза = Call an ambulance, quick! = Вызывай скорую, быстро!
 My bag's been stolen = У меня украли сумку = фраза = Excuse me, my bag's been stolen. = Извините, у меня украли сумку.
 to report a theft = заявить о краже = фраза = I'd like to report a theft. = Я хочу заявить о краже.
-the emergency room = неотложка = сущ. = We took her to the emergency room. = Мы отвезли её в неотложку.
+the emergency room = неотложка (в Британии A&E) = сущ. = We took her to the emergency room. = Мы отвезли её в неотложку.
 I feel dizzy = У меня кружится голова = фраза = I feel dizzy, I need to sit down. = У меня кружится голова, мне нужно сесть.
 to faint = упасть в обморок = глаг. = He fainted on the train. = Он упал в обморок в поезде.
 It hurts here = Болит здесь = фраза = It hurts here when I breathe. = Болит здесь, когда я дышу.
@@ -185,11 +185,11 @@ la experiencia laboral = опыт работы = фраза = Tengo cinco años 
 encargarse de = отвечать за = глаг. = Me encargaba de los clientes nuevos. = Я отвечал за новых клиентов.
 el sueldo = зарплата = сущ. = ¿Cuáles son tus expectativas de sueldo? = Какие у тебя ожидания по зарплате?
 trabajar en equipo = работать в команде = фраза = Me gusta trabajar en equipo. = Мне нравится работать в команде.
-el punto fuerte = сильная сторона = фраза = Mi punto fuerte es la organización. = Моя сильная сторона в организованности.
+el punto fuerte = сильная сторона = фраза = Mi punto fuerte es la organización. = Моя сильная сторона — организованность.
 incorporarse = выйти на работу = глаг. = ¿Cuándo podrías incorporarte? = Когда ты мог бы выйти?
 la jornada completa = полный день = фраза = Es un trabajo a jornada completa. = Это работа на полный день.
 el reto = вызов, сложная задача = сущ. = Busco nuevos retos. = Ищу новые сложные задачи.
-Quedamos en contacto = Будем на связи = фраза = Gracias por venir, quedamos en contacto. = Спасибо, что пришли, будем на связи.`, en: `
+Estaremos en contacto = Будем на связи = фраза = Gracias por venir, estaremos en contacto. = Спасибо, что пришли, будем на связи.`, en: `
 a job interview = собеседование = сущ. = I've got a job interview tomorrow. = Завтра у меня собеседование.
 to apply for = подать заявку на = глаг. = I applied for three jobs this week. = На этой неделе я откликнулся на три вакансии.
 a CV = резюме = сущ. = Could you have a look at my CV? = Можешь глянуть моё резюме?
@@ -226,5 +226,5 @@ to hang out = тусить, проводить время = глаг. = Wanna ha
 I'm down = я за = фраза = Pizza tonight? I'm down. = Пицца вечером? Я за.
 to ghost = пропасть без объяснений = глаг. = He ghosted me after two dates. = Он пропал после двух свиданий.
 my bad = мой косяк = фраза = My bad, I got the time wrong. = Мой косяк, я перепутал время.
-lowkey = немного, втайне = нареч. = I'm lowkey nervous about it. = Я немного нервничаю из-за этого.` },
+lowkey = слегка, вроде как = нареч. = I'm lowkey nervous about it. = Я немного нервничаю из-за этого.` },
 ];

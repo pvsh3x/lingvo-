@@ -48,7 +48,7 @@ Leo> Pues vamos a comer algo. | Ну так пойдём съедим что-н�
 En España la gente come tarde. | В Испании люди едят поздно.
 El desayuno es pequeño: un café y algo dulce. | Завтрак небольшой: кофе и что-нибудь сладкое.
 La comida es a las dos o a las tres. | Обед в два или в три часа.
-Es la comida más grande del día. | Это самая большая еда за день.
+Es la comida más grande del día. | Это самый плотный приём пищи за день.
 Muchas tiendas pequeñas cierran después de comer. | Многие маленькие магазины закрываются после обеда.
 
 Por la tarde, los niños toman la merienda. | Ближе к вечеру дети полдничают.
@@ -59,7 +59,7 @@ La cena es a las nueve o a las diez. | Ужин в девять или в дес
 + la merienda = полдник
 + la cena = ужин
 + tarde = поздно
-? Какая еда в Испании самая большая? * Обед | Завтрак | Ужин
+? Какой приём пищи в Испании самый плотный? * Обед | Завтрак | Ужин
 ? Во сколько обычно ужинают? * В 9–10 вечера | В 6 вечера | В 7 вечера
 ? Что делают многие маленькие магазины после обеда? * Закрываются | Открываются | Дарят кофе
 
@@ -156,7 +156,7 @@ Por la mañana nado y por la tarde paseo por el centro. | Утром я плав
 Ayer comí pescado frito y estaba buenísimo. | Вчера я ел жареную рыбу, было очень вкусно.
 Solo hay un problema: el viento. | Есть только одна проблема: ветер.
 Aquí lo llaman levante y a veces vuela todo. | Здесь его называют левантом, и иногда улетает всё.
-Hoy, por ejemplo, voló mi sombrero. | Сегодня, например, улетела моя шляпа.
+Hoy, por ejemplo, se me voló el sombrero. | Сегодня, например, улетела моя шляпа.
 Creo que ahora vive en Marruecos. | Думаю, теперь она живёт в Марокко.
 ¡Un abrazo fuerte y nos vemos el lunes! | Крепко обнимаю, увидимся в понедельник!
 + precioso = прекрасный, очень красивый
@@ -170,7 +170,7 @@ Creo que ahora vive en Marruecos. | Думаю, теперь она живёт �
 ? Что улетело? * Шляпа | Полотенце | Открытка
 
 # A2 story 🔑 Las llaves / Ключи
-El viernes salí del trabajo muy cansada. | В пятницу я вышла с работы очень уставшая.
+El viernes salí del trabajo muy cansada. | В пятницу я ушла с работы очень уставшей.
 Solo quería llegar a casa, ducharme y ver una serie. | Хотела только дойти до дома, принять душ и посмотреть сериал.
 Llegué al portal, abrí el bolso y… nada. | Дошла до подъезда, открыла сумку и… ничего.
 Las llaves no estaban. | Ключей не было.
@@ -343,7 +343,7 @@ A ver, tía, te mando un audio porque es largo de explicar. | Так, подру
 Pues ayer, por fin, me atreví a hablar con él. | Так вот, вчера я наконец решилась с ним заговорить.
 Llevaba semanas ensayando la frase en la ducha, te lo juro. | Я неделями репетировала фразу в душе, клянусь.
 
-Me acerco, súper segura de mí misma, y le digo: «¿Te queda mucho con la máquina?». | Подхожу, вся такая уверенная, и говорю: «Тебе долго ещё на тренажёре?»
+Me acerco, supersegura de mí misma, y le digo: «¿Te queda mucho con la máquina?». | Подхожу, вся такая уверенная, и говорю: «Тебе долго ещё на тренажёре?»
 Y él me mira, se quita los cascos y me suelta: «Trabajo aquí, la estoy arreglando». | А он смотрит, снимает наушники и выдаёт: «Я тут работаю, я его чиню».
 Qué vergüenza, de verdad, me quería morir. | Какой стыд, правда, хотела провалиться сквозь землю.
 Pero resulta que le hizo gracia y nos pusimos a hablar. | Но оказалось, его это рассмешило, и мы разговорились.
@@ -370,7 +370,7 @@ Reconozco que la leí, aunque sé que no debería haberlo hecho. | Призна�
 
 La etiqueta estaba tan mojada que apenas se leía el nombre: Samuel, y una calle parecida a la mía. | Этикетка так промокла, что имя едва читалось: Самуэль и улица, похожая на мою.
 La empresa de mensajería me aseguró, muy amablemente, que no podía hacer nada. | Служба доставки очень любезно заверила меня, что ничего не может сделать.
-Así que dediqué la tarde del sábado a llamar a los timbres de media ciudad. | Так что субботний вечер я посвятил тому, что обзванивал двери полгорода.
+Así que dediqué la tarde del sábado a llamar al timbre de media ciudad. | Так что субботний вечер я ходил по подъездам и звонил в двери чуть ли не всему городу.
 En el undécimo portal me abrió un chico pálido, envuelto en una manta. | В одиннадцатом подъезде мне открыл бледный парень, закутанный в одеяло.
 Ni siquiera tuve que preguntar: llevaba mis auriculares puestos. | Мне даже спрашивать не пришлось: на нём были мои наушники.
 
@@ -417,7 +417,7 @@ Nuria> Pues redacta tú el correo, que a ti se te da bien quedar bien con todo e
 El español es lengua oficial en una veintena de países, así que nadie puede decir que el suyo sea «el correcto». | Испанский — официальный язык примерно в двадцати странах, так что никто не может сказать, что «правильный» именно его вариант.
 Lo que en Madrid es un autobús, en Canarias y en el Caribe es una guagua, y en México, un camión. | То, что в Мадриде autobús, на Канарах и Карибах guagua, а в Мексике camión.
 En Argentina y Uruguay no se dice «tú tienes», sino «vos tenés». | В Аргентине и Уругвае говорят не tú tienes, а vos tenés.
-Y la zeta, tan característica del centro de España, no existe en la mayor parte del mundo hispanohablante. | А звука «зета», такого характерного для центра Испании, в большей части испаноязычного мира нет.
+Y la zeta, tan característica del centro y el norte de España, no existe en la mayor parte del mundo hispanohablante. | А звука «зета», такого характерного для центра и севера Испании, в большей части испаноязычного мира нет.
 
 Estas diferencias rara vez impiden entenderse, aunque sí provocan malentendidos divertidos. | Эти различия редко мешают пониманию, но забавные недоразумения вызывают.
 En España puedes coger un taxi sin problema; en México o Argentina, mejor tómalo. | В Испании можно спокойно coger такси, а в Мексике или Аргентине лучше tomar.

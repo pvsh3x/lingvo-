@@ -3,8 +3,8 @@
 LIB_RAW.en = `
 # A1 story 🌧 The wrong umbrella / Чужой зонт
 It's raining, and Sam is late for work. | Идёт дождь, и Сэм опаздывает на работу.
-He drinks his coffee, takes his umbrella and runs out of the café. | Он допивает кофе, берёт зонт и выбегает из кафе.
-On the street he opens the umbrella. | На улице он открывает зонт.
+He finishes his coffee, takes his umbrella and runs out of the café. | Он допивает кофе, берёт зонт и выбегает из кафе.
+Outside, he opens the umbrella. | На улице он открывает зонт.
 It's pink, and it has little cats on it. | Он розовый, и на нём маленькие котики.
 It's not his umbrella. | Это не его зонт.
 
@@ -104,7 +104,7 @@ Even my best friend only wrote, "Busy today, talk later!" | Даже лучши�
 
 By six o'clock I felt really sorry for myself. | К шести мне стало себя по-настоящему жалко.
 I bought a huge pizza, went home and put on my oldest pyjamas… to eat it alone. | Купила огромную пиццу, приехала домой и надела самую старую пижаму… чтобы съесть её в одиночестве.
-I was halfway through the second slice when the lights went out. | Я доедала второй кусок, когда погас свет.
+I was halfway through the second slice when the lights went out. | Я была на середине второго куска, когда погас свет.
 Then I heard someone laughing in the kitchen. | Потом я услышала, что кто-то смеётся на кухне.
 
 Everyone> Surprise! | Сюрприз!
@@ -197,7 +197,7 @@ Or maybe the day after tomorrow. | А может, послезавтра.
 I was already late for the interview when I jumped into the taxi. | Я уже опаздывал на собеседование, когда запрыгнул в такси.
 "King Street, please, as fast as you can," I said. | «Кинг-стрит, пожалуйста, как можно быстрее», — сказал я.
 The driver nodded and started the engine. | Водитель кивнул и завёл мотор.
-Ten minutes later we were stuck behind a rubbish truck, and I was practising my answers out loud. | Через десять минут мы застряли за мусоровозом, а я вслух репетировал ответы.
+Ten minutes later we were stuck behind a bin lorry, and I was practising my answers out loud. | Через десять минут мы застряли за мусоровозом, а я вслух репетировал ответы.
 
 "My biggest weakness is that I work too hard," I told the window. | «Мой главный недостаток — я слишком много работаю», — говорил я окну.
 "Don't say that," said the driver. "Everybody says that." | «Не говорите так, — сказал водитель. — Это все говорят».
@@ -276,8 +276,8 @@ I'm writing about the music coming from your flat every night between eleven and
 At first I thought it would stop after a few days, so I didn't want to bother you. | Сначала я думал, что через пару дней это прекратится, и не хотел вас беспокоить.
 That was in March. | Это было в марте.
 
-I have tried earplugs, a fan and sleeping in the bath. | Я пробовал беруши, вентилятор и спать в ванне.
-I now know all the words to songs I have never chosen to listen to. | Теперь я знаю слова всех песен, которые никогда не выбирал.
+I've tried earplugs, a fan and sleeping in the bath. | Я пробовал беруши, вентилятор и спать в ванне.
+I now know all the words to songs I never chose to listen to. | Теперь я знаю слова всех песен, которые никогда не выбирал.
 Yesterday I caught myself humming one of them at work, and the worst part is that I liked it. | Вчера я поймал себя на том, что напеваю одну из них на работе, и хуже всего, что она мне понравилась.
 
 So I'd like to ask you two things. | Поэтому у меня к вам две просьбы.
@@ -333,7 +333,7 @@ Alex> And the joke about accountants… | И шутка про бухгалте�
 Priya> Too much? | Перебор?
 Alex> The client is an accountant, Priya. | Заказчик — бухгалтер, Прия.
 Priya> Oh. Right. That would explain the silence. | Ой. Точно. Тогда понятно, почему была тишина.
-Alex> Look, you know this stuff inside out. You just need to trust it. | Слушай, ты знаешь тему вдоль и поперёк. Просто доверься этому.
+Alex> Look, you know this stuff inside out. You just need to trust yourself. | Слушай, ты знаешь тему вдоль и поперёк. Просто доверься себе.
 Priya> Thanks. I'd rather hear it from you than find out on Thursday. | Спасибо. Лучше услышать это от тебя, чем узнать в четверг.
 + solid = крепкий, добротный
 + you lost me = я потерял нить
@@ -378,7 +378,7 @@ The man in the bottom bunk has introduced himself, his wife and, by means of pho
 I can't tell them apart, but I've said "lovely" eleven times. | Я их не различаю, но одиннадцать раз сказала lovely.
 
 01:15. Can't sleep. | 01:15. Не спится.
-There's something oddly comforting about being nowhere in particular. | Есть что-то странно утешительное в том, чтобы находиться нигде конкретно.
+There's something oddly comforting about being nowhere in particular. | Есть что-то странно утешительное в том, чтобы быть нигде, просто в пути.
 Nobody can expect anything of you between two stations. | Между двумя станциями от тебя никто ничего не может ждать.
 
 03:30. We've stopped in the middle of a field for no apparent reason. | 03:30. Мы остановились посреди поля без видимой причины.
