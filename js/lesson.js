@@ -405,7 +405,7 @@ function renderExercise() {
     body = `<div class="q-title">${ex.opts ? 'Выбери форму' : 'Напиши форму'}</div>
       <div class="formq"><small>${esc(ex.tense)} · ${esc(ex.tense_ru)}</small><div><span>${esc(ex.who)}</span> <b id="gapw">…</b></div><p>${esc(ex.inf)} <i>${esc(ex.ru)}</i></p></div>
       ${ex.opts ? ex.opts.map((o, j) => `<button class="opt" data-j="${j}" onclick="A.sel(${j})">${esc(o)}</button>`).join('')
-    : `<input type="text" id="ans" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="${esc(ex.who)} …" oninput="A.typed(this.value)" onkeydown="if(event.key==='Enter'&&this.value.trim())A.check()">${me().lang === 'es' ? `<div class="akeys">${['á', 'é', 'í', 'ó', 'ú', 'ñ'].map(c => `<button onclick="A.formKey('${c}')">${c}</button>`).join('')}</div>` : ''}`}`;
+    : `<input type="text" id="ans" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="${esc(ex.who)} …" oninput="A.typed(this.value)" onkeydown="if(event.key==='Enter'&&this.value.trim())A.check()">${verbP() ? `<div class="akeys">${[...verbP().keys].map(c => `<button onclick="A.formKey('${c}')">${c}</button>`).join('')}</div>` : ''}`}`;
   } else if (ex.type === 'match') {
     body = `<div class="q-title">Найди пары</div><div class="match">
       <div>${ex.left.map(x => `<button class="tile" data-side="L" data-i="${x.i}" onclick="A.match('L',${x.i},this)">${esc(x.t)}</button>`).join('<div style="height:10px"></div>')}</div>
@@ -494,11 +494,11 @@ A.check = async () => {
   }
   if (ex.type === 'form') {
     const val = ex.opts ? ex.opts[d.sel] : ($('#ans').value || '').trim(); if (!val) return;
-    const r = ex.opts ? { ok: val === ex.answer } : formCheck(ex, val);
+    const r = ex.opts ? { ok: val === ex.answer } : formCheck(ex, val), accRu = me().lang === 'es' ? 'ударение' : 'значок над буквой';
     if (ex.opts) document.querySelectorAll('.opt').forEach(b => { const o = ex.opts[+b.dataset.j]; b.classList.remove('sel'); if (o === ex.answer) b.classList.add('right'); else if (o === val) b.classList.add('wrong'); });
     else { $('#ans').disabled = true; $('#ans').blur(); }
     $('#gapw').textContent = ex.answer; if (d.verbs) verbTrack(ex, r.ok);
-    return result(r.ok, ex.alts.join(' / '), (r.acc ? (r.ok ? 'Только не забудь ударение. ' : 'Без ударения это уже другая форма. ') : '') + ex.explain_ru, r.ok ? null : { front: `${ex.who} · ${ex.inf} (${ex.tense})`, back: ex.answer, example: ex.explain_ru });
+    return result(r.ok, /\(e\)/.test(ex.answer) ? ex.answer : ex.alts.join(' / '), (r.acc ? (r.ok ? `Только не забудь ${accRu}. ` : `Без ${me().lang === 'es' ? 'ударения' : 'значка над буквой'} это уже другая форма. `) : '') + ex.explain_ru, r.ok ? null : { front: `${ex.who} · ${ex.inf} (${ex.tense})`, back: ex.answer, example: ex.explain_ru });
   }
   if (ex.type === 'reply') {
     const val = ($('#ans').value || '').trim(); if (!val) return;

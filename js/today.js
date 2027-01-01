@@ -45,7 +45,7 @@ function planStep(x) {
   if (x.id === 'lesson') { const ss = sessionGet(), res = ss && ss.o.node && c && ss.o.node.idx === c.i;
     return c ? { k: 'Урок · ' + c.n.t, t: c.u[0], s: pl.done.lesson ? 'сегодня пройден, можно дальше' : res ? `продолжить · задание ${ss.i + 1} из ${ss.n}` : `${L().level} · юнит ${c.ui + 1} · ~7 мин`, m: 7, go: res ? 'A.resumeLesson()' : `A.openNode(${c.i})` }
       : { k: 'Урок', t: `Уровень ${L().level} пройден`, s: 'выбери следующий шаг', m: 5, go: "location.hash='#path'" }; }
-  if (x.id === 'verbs') { const t = verbAuto(); return { k: me().lang === 'es' ? 'Спряжение' : 'Глаголы', t: t.n, s: `${t.ru} · 10 форм · ~2 мин`, m: 2, go: "view.verbT='';location.hash='#verbs'" }; }
+  if (x.id === 'verbs') { const t = verbAuto(); return { k: verbName(), t: t.n, s: `${t.ru} · 10 форм · ~2 мин`, m: 2, go: "view.verbT='';location.hash='#verbs'" }; }
   if (x.id === 'listen') { const st = storyList().find(y => y.lang === me().lang && !y.done), t = !st && libNext('listen');
     return { k: 'Слушать', t: st ? st.title : t ? t.title : 'Аудиоистория', s: st ? 'продолжить · ~4 мин' : t ? `${t.title_ru} · ~${libMin(t, 'listen')} мин` : 'выбери тему · ~4 мин', m: t ? libMin(t, 'listen') : 4, go: `location.hash='${st ? '#story/' + esc(st.id) : t ? libHref(t, 'listen') : '#story'}'` }; }
   if (x.id === 'read') { const t = libNext('read'); return { k: 'Читать', t: t ? t.title : 'Перечитать любимое', s: t ? `${t.title_ru} · ~${libMin(t, 'read')} мин` : '~3 мин', m: t ? libMin(t, 'read') : 3, go: `location.hash='${t ? libHref(t, 'read') : '#read'}'` }; }
@@ -89,14 +89,14 @@ function replayCard(reps) {
 /* ---------- Обучение: всё, что умеет Lingvo, на одном экране ---------- */
 /* Новый раздел = одна строка [ссылка или A.действие, значок, название, пояснение] в нужной группе */
 function learnGroups() {
-  const c = curNodeInfo(), es = me().lang === 'es', wrongN = (L().wrong || []).length, due = dueCards().length;
+  const c = curNodeInfo(), wrongN = (L().wrong || []).length, due = dueCards().length;
   return [
     ['Учиться', [
       ['#path', '🧭', 'Курс', c ? `Юнит ${c.ui + 1}: ${c.u[0]}` : 'Уровень пройден', L().level],
       ['#grammar', '📐', 'Грамматика', c ? gram(c.u) : 'Все темы уровня', L().level],
       ['#read', '📖', 'Читать', hasLib() ? `Прочитано ${libCount('read')} из ${libAll().length}` : 'Урок по твоему тексту'],
       ['#story', '🎧', 'Слушать', hasLib() ? 'Тексты вслух, повтор, диктант' : 'Истории, повтор за диктором, диктант'],
-      ...(hasVerbs() ? [['#verbs', '🔤', es ? 'Спряжение' : 'Глаголы', `Сегодня: ${verbAuto().n}`]] : []),
+      ...(hasVerbs() ? [['#verbs', '🔤', verbName(), `Сегодня: ${verbAuto().n}`]] : []),
       ['#pron', '🗣', 'Произношение', 'Правила и упражнения вслух'],
     ]],
     ['Закрепить', [
