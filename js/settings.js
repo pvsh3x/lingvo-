@@ -5,13 +5,14 @@
 function renderSettings() {
   const p = me(), st = DB.settings;
   setView(`
-    <h1>Настройки</h1>
+    <h1>Профиль</h1>
+    <a class="streak" href="#progress"><span class="grow"><small>Серия</small><b>${streak(p)} <em>${plural(streak(p), 'день', 'дня', 'дней')}</em></b><i>Прогресс, баллы и ваш парный зачёт</i></span><span class="wk">${Array.from({ length: 7 }, (_, i) => `<i class="${dayOk(p, todayKey(new Date(Date.now() - (6 - i) * DAY))) ? 'on' : ''}"></i>`).join('')}</span><span>›</span></a>
     <div class="card"><b>${p.avatar} Профиль</b>
       <label>Имя</label><input type="text" value="${esc(p.name)}" onchange="A.setP('name',this.value)">
       <label>Мои языки и уровни</label>${langRows(p)}
       <label>Интересы (уроки и темы подстроятся)</label><input type="text" value="${esc(p.interests)}" placeholder="футбол, психология, IT, кулинария…" onchange="A.setP('interests',this.value)">
       <label>Дневная цель</label><select onchange="A.setP('goal',+this.value)">${[[30, 'Легко · 30'], [50, 'Нормально · 50'], [80, 'Серьёзно · 80'], [120, 'Интенсив · 120']].map(([v, t]) => `<option value="${v}" ${p.goal === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
-      <label>Стиль</label><div class="seg"><button class="${p.style !== 'sweet' ? 'on' : ''}" onclick="A.setStyle('classic')">🦊 Классика</button><button class="${p.style === 'sweet' ? 'on' : ''}" onclick="A.setStyle('sweet')">🌸 Нежный розовый</button></div>
+      <label>Стиль</label><div class="seg">${[['ink', '🎨 Афиша'], ['classic', '🦊 Классика'], ['sweet', '🌸 Розовый']].map(([k, t]) => `<button class="${(p.style || 'classic') === k ? 'on' : ''}" onclick="A.setStyle('${k}')">${t}</button>`).join('')}</div>
       <label>Тема</label><div class="seg">${[['light', '☀️ Светлая'], ['dark', '🌙 Тёмная'], ['auto', '📱 Авто']].map(([k, t]) => `<button class="${st.theme === k ? 'on' : ''}" onclick="A.setTheme('${k}')">${t}</button>`).join('')}</div>
       <label class="row" style="justify-content:space-between">Звуки в уроках <input type="checkbox" ${st.mute ? '' : 'checked'} onchange="A.setMute(!this.checked)" style="width:24px;height:24px"></label>
       <label>Скорость озвучки</label><input type="range" min="0.6" max="1.2" step="0.05" value="${st.rate}" style="width:100%" onchange="A.setRate(this.value)">
@@ -176,7 +177,7 @@ A.diag = async () => {
 A.setupLink = async () => {
   const st = DB.settings, pr = PRESETS[+$('#setupWho').value];
   if (!aiReady()) return toast('Сначала подключи ИИ у себя');
-  const cfg = { v: 1, provider: st.provider, key: (pr.name !== me().name && st.setupKey) || (srvAI() ? '' : st.key), ai: srvAI(), baseUrl: st.baseUrl, oaKey: st.oaKey, oaModel: st.oaModel, models: st.models, model: st.model, theme: st.theme, sync: syncCfg().url && syncCfg().partnerToken && pr.name !== me().name ? { url: syncCfg().url, token: syncCfg().partnerToken } : undefined, profile: { name: pr.name, avatar: pr.avatar, style: pr.style || 'classic', levels: pr.levels } };
+  const cfg = { v: 1, provider: st.provider, key: (pr.name !== me().name && st.setupKey) || (srvAI() ? '' : st.key), ai: srvAI(), baseUrl: st.baseUrl, oaKey: st.oaKey, oaModel: st.oaModel, models: st.models, model: st.model, theme: st.theme, sync: syncCfg().url && syncCfg().partnerToken && pr.name !== me().name ? { url: syncCfg().url, token: syncCfg().partnerToken } : undefined, profile: { name: pr.name, avatar: pr.avatar, style: pr.style || 'ink', levels: pr.levels } };
   const url = location.origin + location.pathname + '#setup=' + btoa(unescape(encodeURIComponent(JSON.stringify(cfg))));
   const text = `Привет! Это наше приложение для изучения языков 💕 Открой ссылку в браузере (Chrome или Safari) и добавь приложение на главный экран:\n${url}`;
   if (navigator.share) { try { await navigator.share({ text }); return; } catch { } }
@@ -206,9 +207,10 @@ A.setMute = m => { DB.settings.mute = m; save(); };
 function applyTheme() {
   const t = DB.settings.theme || 'auto';
   if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t);
-  const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-  document.querySelector('meta[name=theme-color]').content = dark ? '#16151d' : '#fbfaf6';
-  requestAnimationFrame(() => { document.documentElement.style.background = getComputedStyle(document.body).getPropertyValue('--bg'); });
+  requestAnimationFrame(applyBg);
+}
+function applyBg() { // фон за страницей и строка состояния телефона в цвет стиля
+  const bg = getComputedStyle(document.body).getPropertyValue('--bg').trim(); document.documentElement.style.background = bg; document.querySelector('meta[name=theme-color]').content = bg;
 }
 A.setRate = v => { DB.settings.rate = +v; save(); };
 const VOICE_SAMPLE = { en: "Hey! I'm so glad you're here. Let's practise a little today, shall we?", es: '¡Hola! Qué bien que estés aquí. ¿Practicamos un poquito hoy?',
@@ -327,7 +329,7 @@ async function renderTheory() {
   }
   const say = []; const sp = x => { say.push(x); return `A.sayById(${say.length - 1})`; };
   const html = `
-    <div class="row"><a href="#home" class="icon-btn">←</a><span class="pill ${lang}">${u[4]} Юнит ${ui + 1} · ${s.level}</span></div>
+    <div class="row"><a href="#grammar" class="icon-btn">←</a><span class="pill ${lang}">${u[4]} Юнит ${ui + 1} · ${s.level}</span></div>
     <h1>📖 ${esc(t.title_ru || u[0])}</h1><p class="muted">${esc(t.intro_ru || '')}</p>
     ${(t.sections || []).map(sec => `<div class="card"><h3>${esc(sec.h)}</h3><p>${esc(sec.text_ru)}</p>
       ${(sec.table || []).length > 1 ? `<div style="overflow-x:auto"><table class="tbl">${sec.table.map((r, i) => `<tr>${r.map(c => i ? `<td>${esc(c)}</td>` : `<th>${esc(c)}</th>`).join('')}</tr>`).join('')}</table></div>` : ''}

@@ -5,7 +5,7 @@
 function renderPlacement() {
   if (view.name !== 'placement' || !view.data.qs) {
     view.name = 'placement'; view.data = {};
-    setView(`<div class="row"><a href="#home" class="icon-btn">←</a></div><h1>🎯 Тест уровня</h1>${langSwitch()}
+    setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div><h1>🎯 Тест уровня</h1>${langSwitch()}
       <div class="card"><p>18 вопросов от A1 до C2. Минут 5–7. Если не знаешь — честно выбирай «Не знаю», так результат будет точнее.</p>
       <p class="muted small">Сейчас в профиле: ${L().level}</p><button class="btn block" onclick="A.startTest()">Начать</button></div>`);
     return;
@@ -62,7 +62,7 @@ function renderProgress() {
   const others = DB.profiles.filter(x => x.id !== p.id).map(x => JSON.parse(decodeURIComponent(escape(atob(shareCode(x).slice(5))))));
   const partners = [...others, ...Object.values(DB.partners).filter(x => !others.some(o => o.n === x.n))];
   setView(`
-    <h1>Прогресс</h1>
+    <div class="row"><a href="#settings" class="icon-btn">←</a></div><h1>Прогресс</h1>
     <div class="card"><div class="row"><div class="stat"><b>🔥 ${streak(p)}</b><span class="small muted">дней подряд</span></div>
       <div class="stat"><b>${Object.values(p.langs).reduce((a, s) => a + s.xp, 0)}</b><span class="small muted">всего очков</span></div></div>
       <div class="row" style="align-items:flex-end;height:110px;margin-top:14px;gap:4px">${days.map(x => `<div style="flex:1;text-align:center"><div style="height:${Math.max(3, x.xp / max * 90)}px;background:${x.xp >= p.goal ? 'var(--good)' : 'var(--accent)'};border-radius:4px;opacity:${x.xp ? 1 : .25}"></div><div class="small muted" style="font-size:10px">${x.d.getDate()}</div></div>`).join('')}</div>

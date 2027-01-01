@@ -29,10 +29,10 @@ A.openNode = idx => {
   view.name = ''; location.hash = '#lesson';
 };
 A.replay = idx => { A.openNode(idx); };
-A.fixes = () => { if ((L().wrong || []).length < 3) return toast('Пока мало ошибок для отдельной тренировки'); view.node = null; view.fixes = true; view.name = ''; location.hash = '#lesson'; };
+A.fixes = () => { if (!(L().wrong || []).length) return toast('Ошибок для разбора пока нет'); view.node = null; view.fixes = true; view.name = ''; location.hash = '#lesson'; };
 function completeNode() {
   const n = view.node; if (!n) return;
-  setProg(n.idx + 1); view.node = null;
+  setProg(n.idx + 1); view.node = null; planDone('lesson');
 }
 
 /* ---------- Урок ---------- */
@@ -80,8 +80,10 @@ function sessionGet() {
 A.resumeLesson = () => { const s = sessionGet(); if (!s) return route(); view.node = s.o.node; view.data = s.o.data; view.name = 'lesson'; view.resuming = true; location.hash = '#lesson'; if (location.hash === '#lesson') renderLesson(); };
 async function loadLesson() {
   const sv = sessionGet();
+  if (view.ready) { view.data = view.ready; view.ready = null; return renderLesson(); } // готовый набор заданий без ИИ (js/verbs.js)
   if (view.fixes) { view.fixes = false; const beginner = /A0|A1/.test(L().level);
-    const ex = shuffle(L().wrong || []).slice(0, 10).map(w => prepEx(Object.assign(JSON.parse(JSON.stringify(w.ex)), { _wid: w.id }), beginner)).filter(Boolean);
+    const ex = shuffle(wrongDue().length ? wrongDue() : L().wrong || []).slice(0, 10).map(w => prepEx(Object.assign(JSON.parse(JSON.stringify(w.ex)), { _wid: w.id }), beginner)).filter(Boolean);
+    if (!ex.length) { L().wrong = []; save(); toast('Ошибок для разбора пока нет'); return (location.hash = '#home'); }
     view.data = { lesson: { title_ru: 'Работа над ошибками', topic: 'fixes', words: [], exercises: ex }, step: 'ex', i: 0, correct: 0, combo: 0, best: 0, mistakes: [], boss: false, practice: true, fixSession: true, t0: Date.now() }; return renderLesson(); }
   if (view.custom) { const ls = view.custom, beginner = /A0|A1/.test(L().level); view.custom = null; // урок по своему тексту (js/mytext.js)
     ls.exercises = (ls.exercises || []).map(e => prepEx(e, beginner)).filter(Boolean);
@@ -207,8 +209,9 @@ function prepEx(e, beginner) {
   if (e.type === 'match') { if (!Array.isArray(e.pairs) || e.pairs.length < 2) return null; e.pairs = e.pairs.slice(0, 5); e.left = shuffle(e.pairs.map((p, i) => ({ t: p[0], i }))); e.right = shuffle(e.pairs.map((p, i) => ({ t: p[1], i }))); }
   if (e.type === 'dialog') { if (!e.audio || !Array.isArray(e.options) || !e.options[e.answer]) return null; const r = e.options[e.answer]; e.options = shuffle(e.options); e.answer = e.options.indexOf(r); }
   if (e.type === 'fix') { if (!e.q || !e.answer || !e.wrong) return null; e.toks = JA_RE.test(e.q) ? pieces(e.q, true) : String(e.q).split(/\s+/).filter(Boolean); const w = deaccent(norm(e.wrong)).split(' ')[0]; e.wi = e.toks.findIndex(t => deaccent(norm(t)) === w); if (e.wi < 0) return null; }
+  if (e.type === 'form') { if (!e.answer || !e.inf) return null; e.opts = e.options && e.options.length > 1 ? shuffle([...new Set([e.answer, ...e.options])]) : null; }
   if (e.type === 'reply' && !e.q) return null;
-  if (!['match', 'choice', 'build', 'listen', 'gap', 'translate', 'speak', 'fix', 'reply', 'dialog'].includes(e.type)) return null;
+  if (!['match', 'choice', 'build', 'listen', 'gap', 'translate', 'speak', 'fix', 'reply', 'dialog', 'form'].includes(e.type)) return null;
   e._p = 1;
   return e;
 }
@@ -284,6 +287,11 @@ function renderExercise() {
       <div class="big-audio"><button onclick="A.say(${attr(ex.audio)})">🔊</button><button class="slow" onclick="A.slow(${attr(ex.audio)})">🐢</button></div>
       <details class="small muted" style="margin-bottom:10px"><summary>Показать текст</summary><p style="white-space:pre-wrap">${esc(ex.audio)}</p></details>
       <div class="q-title" style="font-size:18px">${esc(ex.q_ru || ex.q || '')}</div>` + ex.options.map((o, j) => `<button class="opt" data-j="${j}" onclick="A.sel(${j})">${esc(o)}</button>`).join('');
+  } else if (ex.type === 'form') {
+    body = `<div class="q-title">${ex.opts ? 'Выбери форму' : 'Напиши форму'}</div>
+      <div class="formq"><small>${esc(ex.tense)} · ${esc(ex.tense_ru)}</small><div><span>${esc(ex.who)}</span> <b id="gapw">…</b></div><p>${esc(ex.inf)} <i>${esc(ex.ru)}</i></p></div>
+      ${ex.opts ? ex.opts.map((o, j) => `<button class="opt" data-j="${j}" onclick="A.sel(${j})">${esc(o)}</button>`).join('')
+    : `<input type="text" id="ans" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="${esc(ex.who)} …" oninput="A.typed(this.value)" onkeydown="if(event.key==='Enter'&&this.value.trim())A.check()">${me().lang === 'es' ? `<div class="akeys">${['á', 'é', 'í', 'ó', 'ú', 'ñ'].map(c => `<button onclick="A.formKey('${c}')">${c}</button>`).join('')}</div>` : ''}`}`;
   } else if (ex.type === 'match') {
     body = `<div class="q-title">Найди пары</div><div class="match">
       <div>${ex.left.map(x => `<button class="tile" data-side="L" data-i="${x.i}" onclick="A.match('L',${x.i},this)">${esc(x.t)}</button>`).join('<div style="height:10px"></div>')}</div>
@@ -297,7 +305,7 @@ function renderExercise() {
     <div class="footer" id="foot"><div class="inner row">${skip}<button class="btn grow" id="check" onclick="A.check()" ${canCheck ? '' : 'disabled'}>Проверить</button></div></div>`);
   if (ex.type === 'listen') setTimeout(() => speak(ex.answer), 300);
   if (ex.type === 'dialog') setTimeout(() => speak(ex.audio), 300);
-  const nx = d.lesson.exercises[d.i + 1], ans = e => e && (e.type === 'choice' ? (e.options || [])[e.answer] : e.type === 'dialog' || e.type === 'reply' ? null : e.answer);
+  const nx = d.lesson.exercises[d.i + 1], ans = e => e && (e.type === 'choice' ? (e.options || [])[e.answer] : e.type === 'dialog' || e.type === 'reply' || e.type === 'form' ? null : e.answer);
   ttsWarm([ans(ex), nx && nx.type === 'listen' ? nx.answer : nx && nx.type === 'dialog' ? nx.audio : null]);
   if (d.i === 4 && !d.practice && !d.extReq) { d.extReq = true; extPrefetch(d.lesson); }
   if (ex.type === 'match') $('#check').style.display = 'none';
@@ -308,6 +316,7 @@ A.sel = j => {
   d.sel = j; sfx('tap');
   document.querySelectorAll('.opt').forEach(b => b.classList.toggle('sel', +b.dataset.j === j));
   if (ex.type === 'gap') $('#gapw').textContent = ex.options[j];
+  if (ex.type === 'form') $('#gapw').textContent = ex.opts[j];
   $('#check').disabled = false;
 };
 A.tile = j => {
@@ -369,6 +378,14 @@ A.check = async () => {
     document.querySelectorAll('#bank .tile').forEach(b => { const k = +b.dataset.j; if (k === ex.wi) b.classList.add('right'); else if (k === d.sel) b.classList.add('wrong'); });
     return result(ok, ex.answer, ex.explain_ru, ok ? null : { front: ex.q, back: ex.answer, example: ex.explain_ru || '' });
   }
+  if (ex.type === 'form') {
+    const val = ex.opts ? ex.opts[d.sel] : ($('#ans').value || '').trim(); if (!val) return;
+    const r = ex.opts ? { ok: val === ex.answer } : formCheck(ex, val);
+    if (ex.opts) document.querySelectorAll('.opt').forEach(b => { const o = ex.opts[+b.dataset.j]; b.classList.remove('sel'); if (o === ex.answer) b.classList.add('right'); else if (o === val) b.classList.add('wrong'); });
+    else { $('#ans').disabled = true; $('#ans').blur(); }
+    $('#gapw').textContent = ex.answer; if (d.verbs) verbTrack(ex, r.ok);
+    return result(r.ok, ex.alts.join(' / '), (r.acc ? (r.ok ? 'Только не забудь ударение. ' : 'Без ударения это уже другая форма. ') : '') + ex.explain_ru, r.ok ? null : { front: `${ex.who} · ${ex.inf} (${ex.tense})`, back: ex.answer, example: ex.explain_ru });
+  }
   if (ex.type === 'reply') {
     const val = ($('#ans').value || '').trim(); if (!val) return;
     d.answered = true; $('#check').disabled = true; $('#check').textContent = 'Проверяю…';
@@ -411,7 +428,10 @@ function result(ok, right, explain, mistake, neutral) {
   const d = view.data; d.answered = true;
   if (ok === null) { d.combo = 0; }
   else if (ok) { d.correct++; d.combo++; d.best = Math.max(d.best, d.combo); }
-  else { const cur = d.lesson.exercises[d.i]; d.combo = 0; if (mistake && !cur.retry) d.mistakes.push(mistake); if (!cur.retry) { d.lesson.exercises.push(Object.assign({}, cur, { retry: true })); if (!neutral && !d.fixSession) wrongAdd(cur); } }
+  else { const cur = d.lesson.exercises[d.i]; d.combo = 0; if (mistake && !cur.retry) d.mistakes.push(mistake);
+    // ошибка возвращается через три задания, пока ещё помнишь правило (не больше двух раз за урок), и ещё раз завтра
+    if ((cur.retry || 0) < (neutral || cur.type === 'speak' ? 1 : 2)) d.lesson.exercises.splice(Math.min(d.i + 4, d.lesson.exercises.length), 0, Object.assign({}, cur, { retry: (+cur.retry || 0) + 1 }));
+    if (!neutral && !d.fixSession) wrongAdd(cur); else if (!neutral && cur._wid) wrongLater(cur._wid); }
   if (ok && d.fixSession) { const cur = d.lesson.exercises[d.i]; if (!cur.retry && cur._wid) wrongDel(cur._wid); }
   if (ok) sfx(d.combo > 0 && d.combo % 5 === 0 ? 'combo' : 'ok'); else if (ok === false && !neutral) sfx('no');
   const cls = ok === null ? '' : ok || neutral ? 'ok' : 'no';
@@ -423,7 +443,7 @@ function result(ok, right, explain, mistake, neutral) {
     ${right && (ok === false || explain) ? `<div class="ans">${ok === false ? 'Правильно: ' : ''}${esc(right)} <button class="icon-btn" onclick="A.sayById(0)">🔊</button></div>` : ''}
     ${explain ? `<div class="exp">${esc(explain)}</div>` : ''}
     <button class="btn block ${ok === false && !neutral ? 'bad' : ok ? 'good' : ''}" onclick="A.nextEx()">Продолжить</button></div>`;
-  if (ok && right && view.data.lesson.exercises[d.i].type !== 'match') speak(right);
+  if (right && d.lesson.exercises[d.i].type === 'form') A.verbSay(d.lesson.exercises[d.i].answer); else if (ok && right && view.data.lesson.exercises[d.i].type !== 'match') speak(right);
 }
 A.nextEx = () => {
   const d = view.data; d.i++; d.speech = null; d.mErr = 0; sessionSave();
@@ -433,7 +453,7 @@ A.nextEx = () => {
 function finishLesson() {
   const d = view.data, s = L(); let added = 0;
   (d.lesson.words || []).forEach(w => { if (addCard({ front: w.word, back: w.translation, example: w.example || '' })) added++; });
-  d.mistakes.forEach(m => { if (addCard({ type: 'fix', front: m.front, back: m.back, example: m.example })) added++; });
+  if (!d.verbs) d.mistakes.forEach(m => { if (addCard({ type: 'fix', front: m.front, back: m.back, example: m.example })) added++; });
   const firstTry = d.lesson.exercises.filter(e => !e.retry).length;
   const firstOk = Math.max(0, firstTry - d.mistakes.length - (d.skipped || 0));
   d.acc = Math.round(firstOk / Math.max(1, firstTry) * 100);
@@ -441,7 +461,8 @@ function finishLesson() {
   d.mins = Math.max(1, Math.round((Date.now() - d.t0) / 60000));
   if (!d.practice && view.node) arcSchedule(view.node.idx, d);
   if (!d.practice && !d.replay) { s.lessons++; s.lastLesson = todayKey(); s.topics.push(d.lesson.topic || d.lesson.title_ru); s.topics = s.topics.slice(-30); }
-  d.added = added; d.step = 'done'; sessionClear(); questTick('lessons');
+  d.added = added; d.step = 'done'; sessionClear(); if (d.fixSession) planDone('fix');
+  if (d.verbs) { verbState().r++; planDone('verbs'); }
   completeNode(); addXP(d.xp); save();
   sfx('done'); confetti();
   renderLesson();
@@ -457,14 +478,15 @@ function renderDone() {
   const d = view.data;
   setView(`
     <div class="center" style="margin-top:30px">${mascot('wow', 130, 'bounce')}</div>
-    <h1 class="center" style="color:var(--gold-d)">${d.fixSession ? 'Ошибки проработаны! 🩹' : d.ext ? 'Дополнительные задания пройдены! ➕' : d.replay ? 'Урок повторён! 🔁' : d.boss ? 'Юнит покорён! 👑' : d.practice ? 'Тренировка завершена! ⚡' : 'Урок пройден!'}</h1>
+    <h1 class="center" style="color:var(--gold-d)">${d.verbs ? 'Глаголы отработаны!' : d.fixSession ? 'Ошибки проработаны! 🩹' : d.ext ? 'Дополнительные задания пройдены! ➕' : d.replay ? 'Урок повторён! 🔁' : d.boss ? 'Юнит покорён! 👑' : d.practice ? 'Тренировка завершена! ⚡' : 'Урок пройден!'}</h1>
     <p class="center">${esc(doneLine(d.acc))}</p>
     <div class="result-stats">
       <div style="border-color:var(--gold)"><small style="background:var(--gold)">Очки</small><b>⚡ ${d.xp}</b></div>
       <div style="border-color:var(--good)"><small style="background:var(--good)">Точность</small><b>🎯 ${d.acc}%</b></div>
       <div style="border-color:var(--lang)"><small style="background:var(--lang)">Время</small><b>⏱ ${d.mins} м</b></div>
     </div>
-    <p class="center muted">${d.added} новых карточек в повторении${d.best >= 3 ? ` · лучшая серия 🔥 ${d.best}` : ''}</p>
+    ${d.verbs ? `<button class="btn ghost block" onclick="A.verbs('${d.verbs}')">Ещё раунд</button>` : ''}
+    <p class="center muted">${d.verbs ? 'Формы с ошибками спрошу ещё раз завтра' : `${d.added} новых карточек в повторении`}${d.best >= 3 ? ` · лучшая серия 🔥 ${d.best}` : ''}</p>
     ${d.nextRep ? `<p class="center small muted">📚 Повторим этот урок ${esc(d.nextRep)}</p>` : ''}
     ${!d.practice && !d.ext && aiReady() ? `<div class="card task" onclick="A.more()" style="cursor:pointer"><div class="ico">➕</div><div class="grow"><b>Ещё 5 заданий по этому уроку</b><div class="small muted">Найди ошибку, ответь своими словами, диалог на слух</div></div></div>` : ''}
     ${d.mistakes.length ? `<div class="card"><b>Работа над ошибками</b>${d.mistakes.map(m => `<div class="list-item"><div><span class="muted">${esc(m.front)}</span><br><b style="color:var(--good-d)">${esc(m.back)}</b><div class="small muted">${esc(m.example)}</div></div></div>`).join('')}</div>` : ''}
@@ -499,11 +521,14 @@ function wrongAdd(ex) {
   if (['speak', 'match'].includes(ex.type)) return;
   const s = L(); s.wrong = s.wrong || [];
   const sig = ex.type + '|' + (ex.q || ex.ru || '') + '|' + (ex.answer ?? '');
-  if (s.wrong.some(w => w.sig === sig)) return;
+  const old = s.wrong.find(w => w.sig === sig); if (old) { old.due = tomorrow(); return; }
   const { retry, _wid, ...clean } = ex;
-  s.wrong.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), sig, t: Date.now(), ex: JSON.parse(JSON.stringify(clean)) });
+  s.wrong.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), sig, t: Date.now(), due: tomorrow(), ex: JSON.parse(JSON.stringify(clean)) });
   s.wrong = s.wrong.slice(-40); save();
 }
+const tomorrow = () => { const d = new Date(); d.setHours(24, 0, 0, 0); return d.getTime(); };
+const wrongDue = () => (L().wrong || []).filter(w => (w.due || w.t || 0) <= Date.now());
+function wrongLater(id) { const w = (L().wrong || []).find(x => x.id === id); if (w) { w.due = tomorrow(); save(); } } // снова не вышло: вернём завтра
 function wrongDel(id) { const s = L(); s.wrong = (s.wrong || []).filter(w => w.id !== id); save(); }
 let extJob = null;
 function extPrompt(ls) {

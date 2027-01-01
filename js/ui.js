@@ -68,6 +68,7 @@ function bunnySVG(mood, accent) {
     <ellipse cx="25" cy="70" rx="7" ry="4.5" fill="#ffb3cb" opacity=".75"/><ellipse cx="75" cy="70" rx="7" ry="4.5" fill="#ffb3cb" opacity=".75"/>`;
 }
 
+function ink() { const p = me(); return !p || p.style === 'ink'; } // новый стиль «Афиша», он же до выбора профиля
 function sweet() { const p = me(); return !!p && p.style === 'sweet'; }
 function mascotName() { return sweet() ? 'Моти' : 'Лео'; }
 const MASCOT_ACC = { s: { en: '#ff8fb8', es: '#c9a0ff', fr: '#9aa5ff', pt: '#7fd3e0', ja: '#ffab85' }, c: { en: '#5b5bf0', es: '#ff6a3d', fr: '#1e88e5', pt: '#13a36b', ja: '#e5395b' } };
@@ -99,15 +100,13 @@ function voice(kind) { const v = VOICE[sweet() ? 'sweet' : 'classic']; const t =
 function homeBanners(p) {
   let h = '';
   const sess = sessionGet();
-  if (sess) h += `<a class="card task resume" onclick="A.resumeLesson()"><div class="ico">▶️</div><div class="grow"><b>Продолжить урок</b><div class="small muted">${esc(sess.title)} · задание ${sess.i + 1} из ${sess.n}</div></div></a>`;
+  const c = curNodeInfo(); // начатый урок из плана показан в самом плане, здесь остальное
+  if (sess && !(sess.o.node && c && sess.o.node.idx === c.i)) h += `<a class="card task resume" onclick="A.resumeLesson()"><div class="ico">▶️</div><div class="grow"><b>Продолжить урок</b><div class="small muted">${esc(sess.title)} · задание ${sess.i + 1} из ${sess.n}</div></div></a>`;
   if (p.freezeNote) { h += `<div class="card soft-note">🧊 Вчера ты пропустила день, но заморозка сохранила серию. Осталось заморозок: ${p.freezes || 0}</div>`.replace('пропустила', sweet() ? 'пропустила' : 'пропустил'); delete p.freezeNote; save(); }
   else if (p.lostStreak && dayXP(p, todayKey()) < 10) h += `<div class="card soft-note">${sweet() ? withPet(`С возвращением! Серия в ${p.lostStreak} дн. прервалась, но это совсем не страшно. Начнём с коротких 2 минут? 🌸`, 0.7) : `С возвращением! Серия в ${p.lostStreak} дн. прервалась, ничего страшного. Начнём заново с коротких 2 минут.`}</div>`;
   const ep = examPlan(p); if (ep) h += `<a class="card task" href="#exam"><div class="ico">🎓</div><div class="grow"><b>${ep.name} через ${ep.days} ${plural(ep.days, 'день', 'дня', 'дней')}</b><div class="small muted">На этой неделе: письмо ${ep.wk.write}/${ep.need.write}, устная часть ${ep.wk.speak}/${ep.need.speak}</div></div><span>›</span></a>`;
   const st = streak(p), hr = new Date().getHours();
   if (st > 0 && dayXP(p, todayKey()) < 10 && hr >= 17) h += `<a class="card task rescue" onclick="A.rescue()"><div class="ico">🔥</div><div class="grow"><b>Серия ${st} дн. ждёт тебя сегодня</b><div class="small muted">Спаси её за 2 минуты: короткая тренировка без ИИ</div></div><span>›</span></a>`;
-  const qs = quests(p), nDone = qs.filter(q => q.have >= q.need).length;
-  h += `<div class="card quests"><div class="row"><b class="grow">🎯 Цель дня</b><span class="small muted">${nDone}/3${p.daily.bonus ? ' · +10 ✓' : ' · бонус +10'}</span></div>
-    ${qs.map(q => `<div class="quest ${q.have >= q.need ? 'ok' : ''}"><span class="qc">${q.have >= q.need ? '✓' : ''}</span><span class="grow">${q.t}</span><span class="small muted">${q.have}/${q.need}</span></div>`).join('')}</div>`;
   return h;
 }
 function homeGreeting() {
@@ -126,9 +125,17 @@ const pick = a => a[Math.random() * a.length | 0];
 const view = { name: '', data: {} };
 let lastHash = null;
 function setView(html) { const app = $('#app'); app.classList.toggle('noanim', lastHash === location.hash); lastHash = location.hash; app.innerHTML = html; }
+const TAB_SVG = {
+  home: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
+  cards: '<rect x="3.5" y="7" width="12" height="13" rx="2.5"/><path d="M8 4h9.5A3 3 0 0 1 20.5 7v9"/>',
+  learn: '<path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v13"/>',
+  chat: '<path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-5 4v-4a2 2 0 0 1-2-2z"/>',
+  settings: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5"/>',
+};
 function tabs(active) {
-  const items = [['home', '🏠', 'Путь'], ['cards', '🗂', 'Слова'], ['chat', '💬', 'Разговор'], ['progress', '🏆', 'Прогресс'], ['settings', '⚙️', 'Профиль']];
-  $('#tabs').innerHTML = items.map(([h, i, t]) => `<a href="#${h}" class="${h === active ? 'on' : ''}"><span>${i}</span>${t}</a>`).join('');
+  const items = [['home', '🏠', 'Сегодня'], ['cards', '🗂', 'Слова'], ['learn', '🎓', 'Обучение'], ['chat', '💬', 'Разговор'], ['settings', '⚙️', 'Профиль']];
+  const svg = d => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  $('#tabs').innerHTML = items.map(([h, i, t]) => `<a href="#${h}" class="${h === active ? 'on' : ''}"><span>${ink() ? svg(TAB_SVG[h]) : i}</span><em>${t}</em></a>`).join('');
   $('#tabs').style.display = '';
 }
 // Новые разделы регистрируются из своих файлов: ROUTES.имя = [функция отрисовки, вкладка снизу, полноэкранный режим]
@@ -138,14 +145,14 @@ function route() {
   const h = (location.hash || '#home').slice(1).split('/')[0];
   if (h !== 'progress') view.progSynced = false;
   for (const k of Object.keys(LANGS)) if (k !== 'en') document.body.classList.toggle(k, !!me() && me().lang === k);
-  document.body.classList.toggle('sweet', sweet());
+  document.body.classList.toggle('sweet', sweet()); document.body.classList.toggle('ink', ink());
   document.body.classList.toggle('talking', h === 'talk');
-  requestAnimationFrame(() => { document.documentElement.style.background = getComputedStyle(document.body).getPropertyValue('--bg'); });
+  requestAnimationFrame(() => { applyBg(); });
   document.body.classList.toggle('immersive', ['lesson', 'review', 'placement'].includes(h) || !!(ROUTES[h] || [])[2]);
   if (!me()) { $('#tabs').style.display = 'none'; return renderWelcome(); }
   const map = { home: renderHome, cards: renderCards, review: renderReview, chat: renderChatList, talk: renderTalk, lesson: renderLesson, write: renderWrite, progress: renderProgress, settings: renderSettings, placement: renderPlacement, help: renderHelp, theory: renderTheory, words: renderWords, pron: renderPron, exam: renderExam, story: renderStory };
   for (const k in ROUTES) map[k] = ROUTES[k][0];
-  tabs((ROUTES[h] || [])[1] || { review: 'cards', talk: 'chat', lesson: 'home', write: 'home', placement: 'home', help: 'settings', theory: 'home', words: 'cards', pron: 'home', exam: 'home' }[h] || h);
+  tabs((ROUTES[h] || [])[1] || { review: 'cards', talk: 'chat', lesson: 'home', write: 'learn', placement: 'learn', help: 'settings', theory: 'learn', words: 'cards', pron: 'learn', exam: 'learn', story: 'learn', progress: 'settings' }[h] || h);
   (map[h] || renderHome)();
   window.scrollTo(0, 0);
 }
@@ -197,61 +204,44 @@ function topbar() {
   const p = me(), xp = dayXP(p, todayKey());
   return `<div class="topbar">
     <button class="chip flag" onclick="A.toggleLang()" title="Сменить язык">${langInfo().flag} <span class="small">${L().level}</span> ⇄</button>
-    <span class="chip fire" title="Дней подряд">🔥 ${streak(p)}${p.freezes ? `<span class="frz" title="Заморозки серии">🧊${p.freezes > 1 ? p.freezes : ''}</span>` : ''}</span>
+    <a class="chip fire" href="#progress" title="Серия и прогресс">🔥 ${streak(p)}${p.freezes ? `<span class="frz" title="Заморозки серии">🧊${p.freezes > 1 ? p.freezes : ''}</span>` : ''}</a>
     <span class="chip bolt" title="Очки сегодня">${ring(xp / p.goal * 100)} ${xp}</span>
   </div>`;
 }
 
-/* ---------- Путь (главная) ---------- */
+/* ---------- Путь уроков ---------- */
 function prog() { const s = L(); s.prog = s.prog || {}; return s.prog[s.level] || 0; }
 function setProg(i) { const s = L(); s.prog = s.prog || {}; s.prog[s.level] = Math.max(s.prog[s.level] || 0, i); save(); }
 function units() { return CURRICULUM[L().level]; }
-function renderHome() {
-  const p = me(), s = L(), cur = prog(), us = units(), due = dueCards().length;
-  const total = us.length * NODES.length;
-  const offs = [0, 62, 88, 62, 0, -62, -88, -62];
-  let html = topbar();
-  if (!aiReady()) html += `<a class="card task" href="#help" style="border-color:var(--warn)"><div class="ico">🔑</div><div><b>Подключи ИИ</b><div class="small muted">2 минуты, бесплатно. Без него работают только карточки.</div></div></a>`;
-  html += `<div class="greet">${mascot('talk', 54)}<div class="bubble">${esc(homeGreeting())}</div></div>`;
-  html += homeBanners(p);
-  us.forEach((u, ui) => {
-    const first = ui * NODES.length, unitDone = cur >= first + NODES.length, locked = cur < first;
-    html += `<div class="unit ${unitDone ? 'done' : locked ? 'locked' : ''}"><small>Юнит ${ui + 1} · ${s.level}</small><b>${u[4]} ${esc(u[0])}</b><div class="g">📐 ${esc(gram(u))}</div><button class="unit-theory" onclick="A.theory(${ui})">📖 Теория</button></div><div class="path">`;
-    NODES.forEach((n, ni) => {
-      const idx = first + ni, st = idx < cur ? 'done' : idx === cur ? 'cur' : 'locked';
-      const off = offs[(ui * NODES.length + ni) % offs.length];
-      html += `<button class="node ${st}" style="transform:translateX(${off}px)" onclick="A.openNode(${idx})" aria-label="${n.t}">${st === 'done' ? (sweet() ? '💖' : '⭐') : n.e}${st === 'cur' ? `<span class="start">${idx === 0 ? 'НАЧАТЬ' : n.t.toUpperCase()}</span>` : ''}</button>`;
-    });
-    if (ui === Math.min(Math.floor(cur / NODES.length), us.length - 1)) {
-      const off = offs[(ui * NODES.length + 2) % offs.length];
-      html += `<div class="mascot-side" style="top:110px;${off > 0 ? 'left:4%' : 'right:4%'}">${mascot(unitDone ? 'happy' : 'talk', 90, 'bounce')}</div>`;
-    }
-    html += `</div>`;
+const pathX = [0, 62, 88, 62, 0, -62, -88, -62];
+function unitHtml(ui) {
+  const u = units()[ui], s = L(), cur = prog(), first = ui * NODES.length, unitDone = cur >= first + NODES.length, locked = cur < first;
+  let html = `<div class="unit ${unitDone ? 'done' : locked ? 'locked' : ''}"><small>Юнит ${ui + 1} · ${s.level}</small><b>${u[4]} ${esc(u[0])}</b><div class="g">📐 ${esc(gram(u))}</div><button class="unit-theory" onclick="A.theory(${ui})">📖 Теория</button></div><div class="path">`;
+  NODES.forEach((n, ni) => {
+    const idx = first + ni, st = idx < cur ? 'done' : idx === cur ? 'cur' : 'locked';
+    html += `<button class="node ${st}" style="transform:translateX(${pathX[idx % pathX.length]}px)" onclick="A.openNode(${idx})" aria-label="${n.t}">${st === 'done' ? (sweet() ? '💖' : '⭐') : n.e}${st === 'cur' ? `<span class="start">${idx === 0 ? 'НАЧАТЬ' : n.t.toUpperCase()}</span>` : ''}</button>`;
   });
-  if (cur >= total) {
-    const next = LEVELS[LEVELS.indexOf(s.level) + 1];
-    html += `<div class="card center">${mascot('wow', 90)}<h2>Уровень ${s.level} пройден!</h2>
-      ${next ? `<p class="muted">Готов к ${next}? Можно сначала пройти тест уровня.</p><button class="btn block" onclick="A.levelUp()">Перейти на ${next}</button><a class="btn ghost block" style="margin-top:10px" href="#placement">Тест уровня</a>` : '<p>Это C2. Ты великолепен! Продолжай общаться и читать.</p>'}</div>`;
+  if (ui === Math.min(Math.floor(cur / NODES.length), units().length - 1)) {
+    html += `<div class="mascot-side" style="top:110px;${pathX[(first + 2) % pathX.length] > 0 ? 'left:4%' : 'right:4%'}">${mascot(unitDone ? 'happy' : 'talk', 90, 'bounce')}</div>`;
   }
-  const reps = dueReplays(), wrongN = (s.wrong || []).length;
-  html += `<h2>Практика</h2>
-    ${reps.length ? `<a class="card task" onclick="A.replay(${reps[0].idx})"><div class="ico">📚</div><div class="grow"><b>Повтори урок: ${esc(reps[0].title || 'урок ' + (reps[0].idx + 1))}</b><div class="small muted">Пора освежить, чтобы не забылось${reps.length > 1 ? ` · ещё ${reps.length - 1} ждут` : ''}. Открывается мгновенно</div></div></a>` : ''}
-    ${wrongN >= 3 ? `<a class="card task" onclick="A.fixes()"><div class="ico">🩹</div><div class="grow"><b>Работа над ошибками</b><div class="small muted">${wrongN} заданий, где были ошибки. Правильный ответ убирает задание из списка</div></div></a>` : ''}
-    <a class="card task" onclick="A.quick()"><div class="ico">⚡</div><div class="grow"><b>Быстрая тренировка</b><div class="small muted">${practiceReady() ? 'Мгновенно, по твоим словам и ошибкам — без ожидания' : 'Откроется, когда в карточках будет 6+ слов'}</div></div></a>
-    <a class="card task ${due ? '' : 'done'}" href="#review"><div class="ico">🔁</div><div class="grow"><b>Повторение слов</b><div class="small muted">${due ? `${due} карточек ждут — самое полезное за 5 минут` : 'Всё повторено ✓'}</div></div></a>
-    <a class="card task" href="#write"><div class="ico">✍️</div><div class="grow"><b>Письмо</b><div class="small muted">Напиши текст — разбор как на экзамене</div></div></a>
-    <a class="card task" href="#chat"><div class="ico">🎭</div><div class="grow"><b>Ролевые диалоги</b><div class="small muted">Любая ситуация, исправление ошибок</div></div></a>
-    <a class="card task" href="#story"><div class="ico">🎧</div><div class="grow"><b>Аудиоистории</b><div class="small muted">Живые истории на слух, shadowing и вопросы</div></div></a>
-    <a class="card task" href="#pron"><div class="ico">🗣</div><div class="grow"><b>Произношение</b><div class="small muted">Правила, живая речь, упражнения вслух</div></div></a>
-    <div class="tools">
-      <a href="#mytext"><span>📰</span>Свой текст</a><a href="#photo"><span>📸</span>Фото → слова</a><a href="#diary"><span>📔</span>Дневник</a>
-      <a href="#explain"><span>🎓</span>Объясни ${mascotName()}</a><a href="#pairs" onclick="view.name=''"><span>👂</span>Пары звуков</a><a href="#levelexam" onclick="view.name=''"><span>🏁</span>Экзамен уровня</a></div>
-    <a class="card task" href="#exam"><div class="ico">🎓</div><div class="grow"><b>${exOf().name}</b><div class="small muted">Письмо и устная часть в формате экзамена</div></div></a>
-    <a class="card task" href="#placement"><div class="ico">🎯</div><div class="grow"><b>Тест уровня</b><div class="small muted">18 вопросов, A1–C2</div></div></a>`;
-  setView(html);
-  setTimeout(() => prefetchLesson(cur), 800); setTimeout(() => prefetchLesson(cur + 1), 25000);
-  setTimeout(() => { if (aiReady()) fetchTheory(Math.floor(cur / NODES.length)).catch(() => { }); }, 6000);
+  return html + '</div>';
+}
+function levelDoneHtml() {
+  const s = L(), next = LEVELS[LEVELS.indexOf(s.level) + 1];
+  return `<div class="card center">${mascot('wow', 90)}<h2>Уровень ${s.level} пройден!</h2>
+      ${next ? `<p class="muted">Готов к ${next}? Можно сначала пройти тест уровня.</p><button class="btn block" onclick="A.levelUp()">Перейти на ${next}</button><a class="btn ghost block" style="margin-top:10px" href="#placement">Тест уровня</a>` : '<p>Это C2. Ты великолепен! Продолжай общаться и читать.</p>'}</div>`;
+}
+/* Весь курс уровня; на главной показан только текущий юнит (js/today.js) */
+function renderPath() {
+  const cur = prog(), us = units();
+  setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div><h1>Курс ${esc(L().level)}</h1>${langSwitch()}${us.map((u, ui) => unitHtml(ui)).join('')}${cur >= us.length * NODES.length ? levelDoneHtml() : ''}`);
+  homePrefetch();
   const curNode = document.querySelector('.node.cur');
   if (curNode && cur > 2) setTimeout(() => curNode.scrollIntoView({ block: 'center' }), 50);
+}
+function homePrefetch() {
+  const cur = prog();
+  setTimeout(() => prefetchLesson(cur), 800); setTimeout(() => prefetchLesson(cur + 1), 25000);
+  setTimeout(() => { if (aiReady() && cur < units().length * NODES.length) fetchTheory(Math.floor(cur / NODES.length)).catch(() => { }); }, 6000);
 }
 A.quick = () => { if (!practiceReady()) return toast('Сначала пройди пару уроков — нужно 6+ слов'); view.node = null; view.quick = true; view.name = ''; location.hash = '#lesson'; };

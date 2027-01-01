@@ -140,4 +140,4 @@ function pairsDone() {
     ${tips.length ? `<div class="card"><b>Над чем поработать</b>${tips.map(([c, t]) => `<div class="list-item"><div><b>${esc(c)}</b><div class="small muted">${esc(t)}</div></div></div>`).join('')}</div>` : ''}
     <div class="footer"><div class="inner row"><button class="btn soft grow" onclick="A.pairsGo('${d.mode}')">Ещё 10</button><a class="btn grow" href="#pron" onclick="view.name=''">Готово</a></div></div>`);
 }
-ROUTES.pairs = [renderPairs, 'home', true];
+ROUTES.pairs = [renderPairs, 'learn', true];

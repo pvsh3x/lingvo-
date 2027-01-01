@@ -48,10 +48,10 @@ function reply(body){
   for (const w of ['Nice','to','meet','you']) await p.click(`#bank .tile:not(.used):text-is("${w}")`);
   await shot('08-listen'); await p.click('#check'); await p.click('text=Продолжить');
   await p.click('.opt:text-is("is")'); await p.click('#check'); await p.click('text=Продолжить');
+  await shot("10y"); // ошибка из второго задания вернулась через три задания, а не в конце урока
+  await p.click('.opt:text-is("am")'); await p.click('#check'); await p.click('text=Продолжить');
   await p.fill('#ans','My name is Pavel'); await p.dispatchEvent('#ans','input'); await p.click('#check'); await p.waitForSelector('text=Продолжить'); await p.click('text=Продолжить');
   await shot('10-speak'); await p.click('text=Не могу говорить'); await p.click('text=Продолжить');
-  await shot("10y");
-  await p.click('.opt:text-is("am")'); await p.click('#check'); await p.click('text=Продолжить');
   await shot('10x'); await p.waitForSelector('text=Урок пройден'); await shot('11-done');
   await p.click('text=Продолжить'); await shot('12-path-after');
   await p.click('.node.cur'); await p.click('.node.cur').catch(()=>{});

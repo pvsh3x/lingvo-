@@ -63,7 +63,7 @@ function renderPron() {
   const i = location.hash.split('/')[1];
   if (i !== undefined && i !== '') return renderPronTopic(+i);
   const lang = me().lang;
-  setView(`<div class="row"><a href="#home" class="icon-btn">←</a></div><h1>🗣 Произношение</h1>${langSwitch()}
+  setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div><h1>🗣 Произношение</h1>${langSwitch()}
     <p class="muted">Правила с объяснением для русскоязычных, примеры для прослушивания и упражнения вслух.</p>
     <a class="card task" href="#pairs" onclick="view.name=''"><div class="ico">👂</div><div class="grow"><b>Минимальные пары</b><div class="small muted">${(PAIRS[lang] || PAIRS.en)[0].p[0].join(' / ')}: учимся слышать и говорить разницу</div></div></a>
     ${PRON[lang].map((p, k) => `<a class="card task" href="#pron/${k}"><div class="ico">${p[0]}</div><div class="grow"><b>${esc(p[1])}</b>${cacheGet(PRON_KEY, lkey() + k) ? '<div class="small muted">✓ открыто</div>' : ''}</div></a>`).join('')}`);
@@ -132,7 +132,7 @@ function renderStory() {
   const id = location.hash.split('/')[1];
   if (id) { const st = storyList().find(x => x.id === id); if (st) return drawStory(st); }
   const lang = me().lang, mine = storyList().filter(x => x.lang === lang);
-  setView(`<div class="row"><a href="#home" class="icon-btn">←</a></div><h1>🎧 Аудиоистории</h1>${langSwitch()}
+  setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div><h1>🎧 Аудиоистории</h1>${langSwitch()}
     <p class="muted">Короткая история твоего уровня с живыми фразами носителей. Сначала слушай без текста, потом читай, повторяй за диктором (shadowing) и ответь на вопросы.</p>
     <div class="card"><b>Своя тема</b><input type="text" id="stTopic" placeholder="например: первый день в Барселоне"><button class="btn block" style="margin-top:8px" onclick="A.storyNew(-1)">Создать историю</button></div>
     <h2>Темы</h2><div class="wb-grid">${STORY_TOPICS.map((t, i) => `<a class="card wb-topic" onclick="A.storyNew(${i})"><div class="ico">${t[0]}</div><b>${esc(t[1])}</b></a>`).join('')}</div>
@@ -225,7 +225,7 @@ A.dictNext = () => {
   const st = window.__st, d = view.story.dict;
   if (d.i + 1 < st.sentences.length) { d.i++; d.cur = null; d.typed = ''; return drawStory(st); }
   const avg = Math.round(d.res.reduce((a, b) => a + b, 0) / d.res.length);
-  st.dictBest = Math.max(st.dictBest || 0, avg); storySave(st); addXP(5 + Math.round(avg / 10)); questTick('lessons');
+  st.dictBest = Math.max(st.dictBest || 0, avg); storySave(st); addXP(5 + Math.round(avg / 10)); planDone('listen');
   if (avg >= 80) confetti(); toast(`Диктант: ${avg}% 🎧`); view.story.dict = null; drawStory(st);
 };
 A.storyShadow = async j => {
@@ -235,7 +235,7 @@ A.storyShadow = async j => {
 };
 A.storyCard = j => { const st = window.__st; let n = 0; (j < 0 ? st.vocab : [st.vocab[j]]).forEach(w => { if (addCard({ front: w.w, back: w.ru, example: (st.sentences.find(x => norm(x.t).includes(norm(w.w))) || {}).t || '' })) n++; }); save(); toast(n ? `Добавлено в карточки: ${n}` : 'Уже в карточках'); };
 A.storyAns = (j, k) => { const q = window.__st.questions[j]; view.story.ans[j] = k; sfx(k === q.a ? 'ok' : 'no'); drawStory(window.__st); };
-A.storyDone = () => { const st = window.__st, ok = (st.questions || []).filter((q, j) => view.story.ans[j] === q.a).length; st.done = true; storySave(st); addXP(10 + ok * 2); questTick('lessons'); confetti(); toast(`История пройдена! Верно ${ok} из ${st.questions.length}`); drawStory(st); };
+A.storyDone = () => { const st = window.__st, ok = (st.questions || []).filter((q, j) => view.story.ans[j] === q.a).length; st.done = true; storySave(st); addXP(10 + ok * 2); planDone('listen'); confetti(); toast(`История пройдена! Верно ${ok} из ${st.questions.length}`); drawStory(st); };
 
 /* ---------- Экзамены: IELTS и DELE ---------- */
 const EXAMS = {
@@ -298,7 +298,7 @@ function examPlanCard(p) {
 A.examSet = (k, v) => { const p = me(); p.exams = p.exams || {}; p.exams[p.lang] = Object.assign({}, p.exams[p.lang], { [k]: v }); save(); renderExam(); };
 function renderExam() {
   const lang = me().lang, ex = exOf(lang);
-  setView(`<div class="row"><a href="#home" class="icon-btn">←</a></div><h1>🎓 ${ex.name}</h1>${langSwitch()}
+  setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div><h1>🎓 ${ex.name}</h1>${langSwitch()}
     <p class="muted">Задания в формате настоящего экзамена с оценкой по официальным критериям. Цель — уровень B2–C1.</p>
     ${examPlanCard(me())}
     <h2>✍️ Письмо</h2>

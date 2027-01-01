@@ -11,7 +11,7 @@ function myTextsSave(item) {
 function renderMyText() {
   view.name = 'mytext';
   const list = myTexts();
-  setView(`<div class="row"><a href="#home" class="icon-btn">←</a></div>
+  setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div>
     <h1>📰 Урок по своему тексту</h1>${langSwitch()}
     <div class="card"><p class="small">Вставь любой текст на ${langInfo().prep}: статью, песню, кусок субтитров из сериала, пост. Я сделаю из него урок: слова, грамматику, «как говорят в жизни» и задания. Это самый живой язык.</p>
       <textarea id="mytext" style="min-height:180px" autocorrect="off" spellcheck="false" placeholder="Вставь текст сюда" oninput="$('#mtc').textContent=wordCount(this.value)">${esc(view.myDraft || '')}</textarea>
@@ -43,4 +43,4 @@ ${lessonSchema(false)}` + LESSON_RULE;
 };
 A.myTextOpen = i => { const x = myTexts()[i]; if (x) myTextStart(JSON.parse(JSON.stringify(x.ls))); };
 function myTextStart(ls) { view.node = null; view.custom = ls; view.name = ''; location.hash = '#lesson'; }
-ROUTES.mytext = [renderMyText, 'home'];
+ROUTES.mytext = [renderMyText, 'learn'];
