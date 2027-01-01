@@ -48,11 +48,30 @@ async function errText(r) {
 }
 function parseJSON(text) {
   let t = String(text || '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
-  try { return JSON.parse(t); } catch { }
+  try { return cleanKeys(JSON.parse(t)); } catch { }
   const a = t.indexOf('{'), b = t.lastIndexOf('}');
-  if (a >= 0 && b > a) return JSON.parse(t.slice(a, b + 1));
+  if (a >= 0 && b > a) return cleanKeys(JSON.parse(t.slice(a, b + 1)));
   throw new Error('ИИ ответил не в том формате, попробуй ещё раз');
 }
+/* Лёгкая модель иногда портит имена полей («ru,» вместо «ru») — чиним, иначе перевод пропадает с экрана */
+function cleanKeys(o) {
+  if (Array.isArray(o)) return o.map(cleanKeys);
+  if (!o || typeof o !== 'object') return o;
+  const r = {}; for (const k in o) { const c = k.replace(/^[^\w]+|[^\w]+$/g, '') || k; if (!(c in r) || c === k) r[c] = cleanKeys(o[k]); } return r;
+}
+const whyRu = f => f.explain_ru || f.why_ru || f.right_ru || f.reason_ru || ''; // объяснение ошибки под любым именем, которое придумал ИИ
+/* Модель, упёршаяся в лимит или не отвечающая, отдыхает, а потом снова становится первой.
+   Раньше приложение навсегда запоминало запасную (слабую) модель, и качество проверки падало насовсем */
+const COOL_KEY = 'lingvo-aicool';
+const aiCool = () => { try { return JSON.parse(localStorage.getItem(COOL_KEY) || '{}'); } catch { return {}; } };
+function aiRest(g, model, err) {
+  const min = /429|quota|лимит/i.test(err) ? 10 : /HTTP 404/.test(err) ? 720 : 3, c = aiCool(), now = Date.now();
+  for (const k in c) if (!(c[k] > now)) delete c[k];
+  c[(g.srv ? 's:' : 'd:') + model] = now + min * 60e3; lsSet(COOL_KEY, JSON.stringify(c));
+}
+function aiOrder(list, g) { const c = aiCool(), now = Date.now(), rest = m => c[(g.srv ? 's:' : 'd:') + m] > now; return [...list.filter(m => !rest(m)), ...list.filter(rest)]; }
+// один раз возвращаем лучшую модель тем, у кого запомнилась запасная
+if (!localStorage.getItem('lingvo-topmodel')) { const s = DB.settings; if (/lite/.test(s.model || '') && (s.models || []).some(m => !/lite/.test(m))) { s.model = s.models.find(m => !/lite/.test(m)); lsSet(STORE, JSON.stringify(DB)); } lsSet('lingvo-topmodel', '1'); }
 /* messages: [{role:'user'|'model', text}] */
 async function ai(system, messages, opts = {}) {
   if (typeof messages === 'string') messages = [{ role: 'user', text: messages }];
@@ -75,6 +94,7 @@ async function aiCall(system, messages, opts) {
     if (!s.model) { try { await pickGeminiModel(); } catch (e) { throw new Error(humanError(e.message)); } }
     let order = [s.model, ...(s.models || []).filter(m => m !== s.model)].slice(0, 7); // у каждой модели своя бесплатная квота
     if (opts.fast) { const lite = (s.models || []).find(m => /lite/.test(m)); if (lite) order = [lite, ...order.filter(m => m !== lite)]; }
+    order = aiOrder(order, opts._g);
     const ms = opts.timeout || 90000;
     let lastErr, timeouts = 0;
     for (const model of order) {
@@ -94,6 +114,7 @@ async function aiCall(system, messages, opts) {
         if (r.status === 400 && think) { const t = await r.clone().text(); if (/thinking/i.test(t)) { const alt = think.thinkingLevel === 'minimal' ? Object.assign({ thinkingConfig: { thinkingLevel: 'low' } }, gen) : gen; r = await tfetch(url, { method: 'POST', headers: hd, body: body(alt) }, ms); } }
       } catch (e) {
         lastErr = e.message + ' (' + model + ')';
+        if (/TIMEOUT/.test(e.message)) aiRest(opts._g, model, lastErr);
         // таймаут или обрыв связи: одна повторная попытка на следующей (более быстрой) модели
         if (/TIMEOUT|NETWORK/.test(e.message) && ++timeouts < 2) { aiStatus('Связь оборвалась, пробую ещё раз…'); await new Promise(z => setTimeout(z, 1200)); continue; }
         break;
@@ -103,12 +124,11 @@ async function aiCall(system, messages, opts) {
         const cand = j.candidates?.[0];
         const parts = (cand?.content?.parts || []).filter(p => !p.thought);
         try {
-          const out = parseJSON(parts.map(p => p.text || '').join(''));
-          if (s.model !== model && !opts.fast) { s.model = model; save(); } // запоминаем модель, которая реально работает
-          return out;
+          return parseJSON(parts.map(p => p.text || '').join(''));
         } catch { lastErr = `Ответ модели ${model} оборвался или пришёл не в том формате (${cand?.finishReason || j.promptFeedback?.blockReason || 'пусто'})`; continue; }
       }
       lastErr = (await errText(r)) + ' (' + model + ', HTTP ' + r.status + ')';
+      if ([429, 404, 503].includes(r.status)) aiRest(opts._g, model, lastErr);
       if (![429, 404, 500, 503, 504].includes(r.status)) break; // ошибка ключа и т.п. — другие модели не помогут
     }
     // серверы Google перегружены (503) — это обычно на секунды: ждём и пробуем весь список ещё раз
@@ -151,14 +171,24 @@ async function pickGeminiModel() {
 function teacher() {
   const p = me(), s = L();
   const lvl = s.level === 'A0' ? 'A0 (absolute beginner, knows almost nothing)' : s.level;
-  return `You are a brilliant, warm and witty ${langInfo().target} teacher for a Russian-speaking adult learner named ${p.name}, current CEFR level ${lvl}. Long-term goal: C1–C2. ` +
+  return `You are a brilliant, warm and witty ${langInfo().target} teacher for a Russian-speaking adult learner named ${p.name} (in ${langInfo().target} text always write this name as ${nameIn()}, never in Russian letters), current CEFR level ${lvl}. Long-term goal: C1–C2. ` +
     `Use proven methods: comprehensible input slightly above level (i+1), active recall, high-frequency useful language, real-life context. ` +
     `All explanations and translations for the learner are in Russian. Learner interests: ${p.interests || 'путешествия, кино и сериалы, еда, отношения, работа, повседневная жизнь'}. ` +
     `AUTHENTIC LANGUAGE IS THE TOP PRIORITY: use only words, phrases and sentences that native speakers really say today in everyday life, at work, in messages and on social media. ` +
     `Before using any phrase, check: "Would a real native say this, in this situation, today?" If not, replace it. Never use stiff textbook clichés or weird made-up sentences. ` +
+    `NEVER INVENT: if you are not sure that a word, idiom, slang phrase, verb form or rule is real, leave it out and use a simpler one you are sure of. Never call a correct variant a mistake. Regional or informal is not wrong: just label it. ` +
+    `Every verb form must agree with its subject. Pronunciation notes mention only letters and sounds that are really in the quoted word. ` +
+    `Russian must be correct literary or natural colloquial Russian without typos, swearing or English/foreign words left in the middle; call the learner "ты". ` +
     langInfo().note + ' ' +
     `The learner's targets are B2–C1 and passing ${langInfo().exam}: build real skills in speaking, writing, listening to natives and reading. ` +
     `Always answer with valid JSON only, exactly in the requested schema.`;
+}
+/* Имя ученика буквами изучаемого языка: «Аня» посреди испанского текста ломает и чтение, и озвучку */
+const NAMES = { Вероника: { es: 'Verónica', pt: 'Verónica', ja: 'ベロニカ', x: 'Veronika' }, Павел: { ja: 'パベル', x: 'Pavel' }, Аня: { ja: 'アーニャ', x: 'Anya' } };
+const TRANS = { а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', ё: 'yo', ж: 'zh', з: 'z', и: 'i', й: 'y', к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f', х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'shch', ъ: '', ы: 'y', ь: '', э: 'e', ю: 'yu', я: 'ya' };
+function nameIn(lang) {
+  const n = String(me().name || '').trim(), k = lang || me().lang, m = NAMES[n]; if (m) return m[k] || m.x;
+  const t = [...n.toLowerCase()].map(c => TRANS[c] ?? c).join(''); return t ? t[0].toUpperCase() + t.slice(1) : 'you';
 }
 function recentMistakes(n = 8) {
   return L().cards.filter(c => c.type === 'fix').slice(-n).map(c => `${c.front} → ${c.back}`).join('; ') || 'none yet';

@@ -53,6 +53,18 @@ function renderLevelExam() {
     ${q.options.map((o, j) => `<button class="opt" onclick="A.lvlAns(${j})">${esc(o)}</button>`).join('')}`);
   if (q.audio && !d.played?.[d.i]) { d.played = d.played || {}; d.played[d.i] = 1; setTimeout(() => speak(q.audio), 400); }
 }
+/* Экзамен проверяет вторая попытка: «экзаменатор» решает вопросы, не видя ключа. Вопрос, где подходят два варианта или не тот, убираем */
+async function soleAnswer(qs, min, ctx = () => '') {
+  const k = lkey();
+  try {
+    const r = await ai(`You are a strict native ${langInfo().target} proofreader of exams. Answer with JSON only.`, `For every question list ALL options (indexes from 0) that a native speaker would accept as correct in that sentence or for that text. Think about each option separately: another tense, synonym or variant that is also possible counts as correct. If the question is broken, return [].
+${qs.map((q, i) => `${i}. ${ctx(q) ? `[Text: ${ctx(q)}] ` : ''}${q.q} | ${q.options.map((o, j) => `${j}) ${o}`).join(' ')}`).join('\n')}
+JSON: {"items":[{"i":0,"fits":[0]}]}`, { temperature: 0, timeout: 60000 });
+    if (lkey() !== k) return qs;
+    const by = new Map((r.items || []).map(x => [+x.i, (x.fits || []).map(Number)])), ok = qs.filter((q, i) => !by.has(i) || (by.get(i).length === 1 && by.get(i)[0] === q.answer));
+    return ok.length >= min ? ok : qs;
+  } catch (e) { logErr('examcheck', e.message); return qs; }
+}
 A.lvlStart = async () => {
   const lv = L().level, next = nextLevel();
   setView(spinner('Составляю экзамен…'));
@@ -65,7 +77,8 @@ Questions and options in the target language, except listening/reading questions
 JSON: {"questions":[{"skill":"grammar|vocab|reading|listening","passage":"","audio":"","q":"question","options":["4 options"],"answer":index}],
 "writing":{"task_ru":"writing task in Russian, typical for ${lv}/${next} (message, story, opinion)","words":${{ A0: 30, A1: 30, A2: 50, B1: 90, B2: 140, C1: 180, C2: 200 }[lv]}}}`, { temperature: 0.6, timeout: 120000 });
     let passage = ''; // текст для чтения показываем у каждого вопроса по нему, не только у первого
-    const qs = (r.questions || []).filter(q => SKILL_RU[q.skill] && Array.isArray(q.options) && q.options[q.answer] != null).map(q => { if (q.skill === 'reading') { if (q.passage) passage = q.passage; else q.passage = passage; } const right = q.options[q.answer]; const o = shuffle(q.options); return { ...q, options: o, answer: o.indexOf(right) }; });
+    let qs = (r.questions || []).filter(q => SKILL_RU[q.skill] && Array.isArray(q.options) && q.options[q.answer] != null).map(q => { if (q.skill === 'reading') { if (q.passage) passage = q.passage; else q.passage = passage; } const right = q.options[q.answer]; const o = shuffle(q.options); return { ...q, options: o, answer: o.indexOf(right) }; });
+    qs = await soleAnswer(qs, 9, q => q.audio || q.passage);
     if (qs.length < 9 || !r.writing?.task_ru) throw new Error('Экзамен получился неполным, попробуй ещё раз');
     if (!here('levelexam')) return;
     view.name = 'levelexam'; view.data = { qs, i: 0, res: [], writing: r.writing, lv, next };

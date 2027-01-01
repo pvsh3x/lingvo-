@@ -34,7 +34,8 @@ Take the 6-8 most useful words and phrases FROM THE TEXT. "grammar" = the most u
 Text:
 """${text.slice(0, 12000)}"""
 ${lessonSchema(false)}` + LESSON_RULE + LESSON_QA + ' Exception: never correct the author\'s own text.';
-    let ls = await ai(teacher(), prompt, { temperature: 0.6, timeout: 120000 });
+    const k = lkey(), name = [me().name, nameIn()];
+    let ls = lessonClean(await ai(teacher(), prompt, { temperature: 0.6, timeout: 120000 }), k, name);
     if (lessonHasRussianInTarget(ls)) ls = fixRussianInTarget(ls);
     if (!ls.exercises?.length) throw new Error('Урок не получился, попробуй ещё раз');
     myTextsSave({ pid: me().id, lang: me().lang, t: Date.now(), title: ls.title_ru || ls.topic || 'Мой текст', ls: JSON.parse(JSON.stringify(ls)) });

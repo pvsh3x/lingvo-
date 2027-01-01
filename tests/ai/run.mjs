@@ -23,8 +23,20 @@ console.log('Модели:', full[0], '/', lite[0]);
 // уроки проверяем на обеих моделях: быстрой (как сейчас в приложении) и умной
 const jobs = cases.flatMap(c => c.fast ? [{ c, kind: 'lite' }, ...(/^lesson (en B1|es A0|fr A0 u2|pt A1|ja A0 u2)/.test(c.id) ? [{ c, kind: 'full' }] : [])] : [{ c, kind: 'full' }]);
 const out = []; let done = 0;
+// второй проход, как в приложении: редактор-носитель возвращает правки к готовому уроку
+async function review(c, lesson) {
+  for (const model of [...full.slice(0, 3), lite[0]]) try {
+    const r = await fetch(`${API}/models/${model}:generateContent`, { method: 'POST', headers: hd, signal: AbortSignal.timeout(60000), body: JSON.stringify({
+      systemInstruction: { parts: [{ text: c.system }] }, contents: [{ role: 'user', parts: [{ text: c.review + JSON.stringify(lesson) }] }],
+      generationConfig: { responseMimeType: 'application/json', temperature: 0.1, maxOutputTokens: 8192, ...(/gemini-[3-9]/.test(model) ? { thinkingConfig: { thinkingLevel: 'low' } } : {}) } }) });
+    if (!r.ok) continue;
+    const j = await r.json(), text = (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
+    return { model, ...JSON.parse(text.replace(/^```(?:json)?\s*|```\s*$/g, '')) };
+  } catch { }
+  return null;
+}
 async function one({ c, kind }) {
-  const list = (kind === 'lite' ? [...lite.slice(0, 2), ...full.slice(0, 1)] : [...full.slice(0, 2), ...lite.slice(0, 1)]), res = { id: c.id, kind }, t0 = Date.now();
+  const list = (kind === 'lite' ? [...lite.slice(0, 2), ...full.slice(0, 1)] : [...full.slice(0, 2), ...lite.slice(0, 1)]), res = { id: c.id, kind, tries: [] }, t0 = Date.now();
   for (let a = 0; a < 5; a++) {
     const model = list[Math.min(a >> 1, list.length - 1)], level = kind === 'lite' ? (a ? 'low' : 'minimal') : 'low';
     const think = /gemini-[3-9]/.test(model) ? { thinkingLevel: level } : /2\.5-flash/.test(model) ? { thinkingBudget: 0 } : null;
@@ -36,10 +48,12 @@ async function one({ c, kind }) {
       if (r.ok) {
         const text = (j.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
         Object.assign(res, { model, think: think && level, finish: j.candidates?.[0]?.finishReason, tokens: j.usageMetadata?.totalTokenCount, ms: Date.now() - t0 });
-        try { res.answer = JSON.parse(text.replace(/^```(?:json)?\s*|```\s*$/g, '')); delete res.error; break; } catch { res.raw = text.slice(0, 3000); res.error = 'не JSON'; }
+        try { res.answer = JSON.parse(text.replace(/^```(?:json)?\s*|```\s*$/g, '')); delete res.error; break; } catch { res.raw = text.slice(0, 20000); res.error = 'не JSON'; }
       } else { res.error = `HTTP ${r.status} ${model}: ${clean(j.error?.message || '').slice(0, 200)}`; if (r.status === 429) await wait(a < 2 ? 15000 : 3000); else await wait(1500); }
     } catch (e) { res.error = clean(e.message); }
+    if (res.error) res.tries.push(`${model}: ${res.error}`.slice(0, 160));
   }
+  if (c.review && res.answer) res.review = await review(c, res.answer);
   out.push(res); console.log(`${++done}/${jobs.length} ${res.answer ? '✓' : '✗'} ${c.id} · ${res.model || ''} ${res.answer ? '' : res.error}`);
 }
 // 4 запроса одновременно, но не чаще одного старта в 2,5 с: укладываемся в минутные лимиты

@@ -22,7 +22,8 @@ A.startTest = async () => {
   setView(spinner('Составляю тест…'));
   try {
     const r = await ai(`You are an expert ${langInfo().target} examiner. Answer with JSON only.`, `Create a placement test: exactly 18 multiple-choice questions, 3 for each CEFR level A1, A2, B1, B2, C1, C2, in that order of difficulty. Mix grammar, vocabulary, collocations and short reading comprehension. Questions in the target language (for A1 you may add a Russian instruction). Exactly ONE correct option each, plausible distractors: put each wrong option into the sentence and make sure a native would reject it (no synonyms, no other possible tense). Short reading texts go inside "q". Natural modern language, no trick questions. JSON: {"questions":[{"level":"A1","q":"","options":["4 options"],"answer":index}]}`, { temperature: 0.7 });
-    const qs = (r.questions || []).map(q => { const right = q.options[q.answer]; const o = shuffle(q.options); return { ...q, options: o, answer: o.indexOf(right) }; });
+    let qs = (r.questions || []).filter(q => q && Array.isArray(q.options) && q.options[q.answer] != null).map(q => { const right = q.options[q.answer]; const o = shuffle(q.options); return { ...q, options: o, answer: o.indexOf(right) }; });
+    qs = await soleAnswer(qs, 12);
     if (qs.length < 12) throw new Error('Тест получился неполным, попробуй ещё раз');
     view.data = { qs, i: 0, res: [] }; renderPlacement();
   } catch (e) { setView(errorCard(e, 'A.startTest()')); }
@@ -33,7 +34,8 @@ function finishTest() {
   let level = 'A0';
   for (const lv of ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']) {
     const rs = d.res.filter(r => r.level === lv); const ok = rs.filter(r => r.ok).length;
-    if (rs.length && ok >= Math.ceil(rs.length * 2 / 3)) level = lv; else break;
+    if (!rs.length) continue; // вопросы уровня отсеялись при проверке: судим по следующему
+    if (ok >= Math.ceil(rs.length * 2 / 3)) level = lv; else break;
   }
   const total = d.res.filter(r => r.ok).length;
   view.name = '';

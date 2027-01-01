@@ -328,9 +328,16 @@ function fetchTheory(ui) {
   const u = units()[ui], lang = me().lang, s = L(), k = `${lkey(lang)}:${s.level}:${ui}`;
   const have = cacheGet(THEORY_KEY, k); if (have) return Promise.resolve(have);
   if (theoryJobs[k]) return theoryJobs[k];
-  return theoryJobs[k] = ai(teacher(), `Write a clear, friendly theory page for the unit "${u[1]}", grammar focus: ${gram(u, lang)}. Level ${s.level}. Explain in Russian like the best tutor would: simple words, comparisons with Russian, memory tricks, a compact table where useful. Examples must be natural, the way natives really speak today (not textbook clichés). Mention register (formal vs everyday) and regional variant differences when relevant.
-JSON: {"title_ru":"","intro_ru":"1-2 sentences: why this matters in real life","sections":[{"h":"section title in Russian","text_ru":"explanation, 2-6 sentences","table":[["header1","header2"],["row","row"]] or [],"examples":[{"t":"natural target sentence","ru":"Russian"}]}] (2-3 sections),"mistakes":[{"wrong":"typical mistake of Russian speakers","right":"correct","why_ru":""}] (3),"real_life":[{"book":"textbook way","real":"what natives actually say","note_ru":"when/why"}] (3-4),"summary_ru":"3 bullet-style lines, separated by \\n"}`, { fast: true, timeout: 40000, temperature: 0.6 })
-    .then(t => { cacheSet(THEORY_KEY, k, t); return t; }).finally(() => delete theoryJobs[k]);
+  return theoryJobs[k] = ai(teacher(), `Write a clear, friendly theory page for the unit "${u[1]}", grammar focus: ${gram(u, lang)}. Level ${s.level}. Explain in Russian like the best tutor would: simple words, comparisons with Russian, memory tricks, a compact table where useful. Examples must be natural, the way natives really speak today (not textbook clichés). Mention register (formal vs everyday) and regional variant differences when relevant. Every example, including table cells, is in the target language with a Russian translation. "mistakes": real wrong sentences in the target language that Russian speakers say because of THIS grammar, never a description and never a correct sentence; "right" differs from "wrong"; say in why_ru what exactly is wrong. "real_life": both phrases mean the same and are about this unit. Explain only what belongs to this topic.
+JSON: {"title_ru":"","intro_ru":"1-2 sentences: why this matters in real life","sections":[{"h":"section title in Russian","text_ru":"explanation, 2-6 sentences","table":[["header1","header2"],["row","row"]] or [],"examples":[{"t":"natural target sentence","ru":"Russian"}]}] (2-3 sections),"mistakes":[{"wrong":"typical mistake of Russian speakers","right":"correct","why_ru":""}] (3),"real_life":[{"book":"textbook way","real":"what natives actually say","note_ru":"when/why"}] (3-4),"summary_ru":"3 bullet-style lines, separated by \\n"}`, { timeout: 45000, temperature: 0.5 })
+    .then(t => { t = theoryClean(t, lang); cacheSet(THEORY_KEY, k, t); return t; }).finally(() => delete theoryJobs[k]);
+}
+// «ошибка», которая совпадает с правильным вариантом или написана по-русски, только путает
+function theoryClean(t, lang) {
+  t.mistakes = (t.mistakes || []).filter(m => m && m.wrong && m.right && norm(m.wrong) !== norm(m.right) && !(CYR.test(m.wrong + m.right) && !JA_RE.test(m.wrong))).map(m => Object.assign(m, { why_ru: whyRu(m) }));
+  t.real_life = realLife(t.real_life);
+  (t.sections || []).forEach(x => { x.examples = (x.examples || []).filter(e => e && e.t && !CYR.test(e.t) && (lang !== 'ja' || JA_RE.test(e.t))); });
+  return t;
 }
 async function renderTheory() {
   const ui = +(location.hash.split('/')[1] || 0), u = units()[ui], lang = me().lang, s = L();

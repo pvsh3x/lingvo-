@@ -13,7 +13,7 @@ const { chromium } = require('playwright');
   const cases = await p.evaluate(async () => {
     const st = l => ({ level: l, xp: 0, days: {}, cards: [], lessons: 0, chats: 0, writings: 0, topics: [] });
     const out = []; let id = '';
-    window.ai = async (system, m, o = {}) => { if (id) out.push({ id, fast: !!o.fast, temperature: o.temperature ?? 0.8, system, messages: typeof m === 'string' ? [{ role: 'user', text: m }] : m }); throw new Error('captured'); };
+    window.ai = async (system, m, o = {}) => { if (id) out.push({ id, ...(id.startsWith('lesson') ? { review: reviewPrompt() } : {}), fast: !!o.fast, temperature: o.temperature ?? 0.8, system, messages: typeof m === 'string' ? [{ role: 'user', text: m }] : m }); throw new Error('captured'); };
     window.speak = () => { }; window.srvLessons = () => false;
     const use = (lang, level, br) => { DB = Object.assign(freshDB(), { current: 'u', profiles: [{ id: 'u', name: 'Аня', avatar: '🌸', style: 'ink', lang, goal: 50, interests: '', ptVariant: br ? 'br' : 'pt', langs: { [lang]: st(level) } }] }); DB.settings.key = 'x'; DB.settings.tts = { mode: 'system' }; view.name = ''; view.data = {}; };
     const cap = async (name, f) => { const n = out.length; id = name; try { await f(); } catch { } await new Promise(r => setTimeout(r, 30)); id = ''; if (out.length === n) throw new Error('не записан запрос: ' + name); out.length = n + 1; };
@@ -35,7 +35,8 @@ const { chromium } = require('playwright');
     for (const [l, i] of [['fr', 1], ['ja', 2]]) await cap(`pron ${l}`, async () => { use(l, 'A0'); location.hash = '#pron/' + i; await renderPronTopic(i); });
     await cap('diary es A2', async () => { use('es', 'A2'); await go('#diary'); view.diaryDraft = 'Hoy yo fui a trabajar y despues he quedado con mi amiga. Nosotros comimos en un restaurante muy bueno, pero la comida estuvo fria. Me gusta mucho los viernes.'; renderDiary(); await A.diarySend(); });
     const essay = 'Nowadays many people works from home. I think it have more advantages than disadvantages. Firstly, you save time because you do not need to go to office. Secondly, people can to spend more time with family. On the other hand, some workers feel lonely and it is hard to concentrate. In conclusion, I am agree that remote work is good, but companies should give a choice.';
-    await cap('write en B1 IELTS', async () => { use('en', 'B1'); await go('#write'); view.name = 'write'; view.data = { exam: EXAMS.en.writing[0], task: { task_ru: '', task: 'Some people think working from home is better than working in an office. To what extent do you agree?', min_words: 250 } }; renderWrite(); document.querySelector('#txt').value = essay; await A.checkWrite(); });
+    use('en', 'B1'); await go('#write'); // сначала открываем экран: он сам просит новую тему, этот запрос не записываем
+    await cap('write en B1 IELTS', async () => { view.name = 'write'; view.data = { exam: EXAMS.en.writing[0], task: { task_ru: '', task: 'Some people think working from home is better than working in an office. To what extent do you agree?', min_words: 250 } }; renderWrite(); document.querySelector('#txt').value = essay; await A.checkWrite(); });
     await cap('levelexam fr A1', async () => { use('fr', 'A1'); await go('#levelexam'); await A.lvlStart(); });
     await cap('placement es', async () => { use('es', 'A0'); await A.startTest(); });
     return out;

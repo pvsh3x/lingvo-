@@ -89,8 +89,8 @@ async function talkTurn(userText) {
   const d = view.data, s = L();
   const lenRule = { A0: '1 very short simple sentence (max 8 words), then a simple question', A1: '1-2 short simple sentences', A2: '2 simple sentences', B1: '2-3 sentences', B2: '2-4 natural sentences', C1: 'up to 4 rich, idiomatic sentences', C2: 'up to 5 sophisticated sentences, native-like' }[s.level];
   const sys = teacher() + `\nNow you are in a spoken role-play. Your role: ${d.sc.role}. Stay in character, be fun, warm, a bit playful; ask one follow-up question each time so the learner keeps talking. Reply length: ${lenRule}. Use vocabulary the learner can understand at their level, adding at most one new useful word.
-Check every learner message for mistakes (grammar, word choice, unnatural phrasing, spelling). Do NOT correct things that are fine in casual chat: missing capitals or punctuation, short answers, valid regional variants. At A0-A1 correct at most the 2 most important mistakes. If the learner writes in Russian or mixes languages, give the target-language version in "better" and continue.
-JSON: {"reply":"your in-character reply in the target language","reply_ru":"Russian translation of your reply","corrections":[{"wrong":"exact wrong fragment from the learner","right":"corrected fragment","explain_ru":"very short reason in Russian"}],"better":"a more natural version of the learner's whole last message, or empty string if it was already natural","suggestions":["2 short possible next answers for the learner, in the target language, at their level"],"new_words":[{"word":"","translation":""}]}
+Check every learner message for mistakes (grammar, word choice, unnatural phrasing, spelling). Do NOT correct things that are fine in casual chat: missing capitals or punctuation, short answers, valid regional variants. At A0-A1 correct at most the 2 most important mistakes. If the learner writes in Russian or mixes languages, give the target-language version in "better" and continue. "reply", "better" and "suggestions" agree with each other and with what the learner said; "better" keeps the learner's meaning and every detail.
+JSON (exactly these keys): {"reply":"your in-character reply in the target language","reply_ru":"Russian translation of your reply","corrections":[{"wrong":"exact wrong fragment from the learner","right":"corrected fragment","explain_ru":"very short reason in Russian"}],"better":"a more natural version of the learner's whole last message, or empty string if it was already natural","suggestions":["2 short possible next answers for the learner, in the target language, at their level"],"new_words":[{"word":"","translation":""}]}
 Corrections and better are empty for your opening line.`;
   const turns = d.msgs.filter(m => m.role === 'user').length, limit = talkLimit(d);
   const last = turns >= limit ? `\nThis is the LAST exchange of the conversation: answer briefly, wrap up warmly and say goodbye in character. Do NOT ask a question. "suggestions" must be [].` : '';
@@ -102,7 +102,7 @@ Corrections and better are empty for your opening line.`;
     const r = await ai(sys + last, history, { temperature: 0.9, fast: true });
     const lastUser = [...d.msgs].reverse().find(m => m.role === 'user');
     if (userText && lastUser) {
-      lastUser.fixes = (r.corrections || []).filter(f => f.wrong && f.right && norm(f.wrong) !== norm(f.right));
+      lastUser.fixes = (r.corrections || []).filter(f => f && f.wrong && f.right && norm(f.wrong) !== norm(f.right)).map(f => ({ wrong: f.wrong, right: f.right, explain_ru: whyRu(f) }));
       lastUser.better = r.better && norm(r.better) !== norm(lastUser.text) ? r.better : '';
       d.fixes.push(...lastUser.fixes);
       lastUser.fixes.forEach(f => { if (addCard({ type: 'fix', front: f.wrong, back: f.right, example: f.explain_ru })) d.added = (d.added || 0) + 1; });

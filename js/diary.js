@@ -36,7 +36,7 @@ A.diarySend = async () => {
 Correct it like a kind native tutor. Keep the learner's meaning and voice.
 JSON: {"corrected":"the text with only necessary corrections","better":"how a native speaker would naturally write the same, at about the learner's level +1","mistakes":[{"wrong":"exact fragment","right":"fixed fragment","explain_ru":"short reason in Russian"}] (up to 6, the most important),"new_words":[{"word":"useful word or phrase from your 'better' version","translation":"Russian"}] (2-4),"comment_ru":"1-2 warm sentences in Russian about the content (react like a friend), then one tip"}`, { temperature: 0.4, timeout: 90000 });
     let added = 0;
-    (r.mistakes || []).forEach(m => { if (m.wrong && m.right && addCard({ type: 'fix', front: m.wrong, back: m.right, example: m.explain_ru || '' })) added++; });
+    (r.mistakes || []).forEach(m => { if (m.wrong && m.right && addCard({ type: 'fix', front: m.wrong, back: m.right, example: whyRu(m) })) added++; });
     (r.new_words || []).forEach(w => { if (w.word && w.translation && addCard({ front: w.word, back: w.translation, example: '' })) added++; });
     diary().push({ d: todayKey(), t: Date.now(), q: diaryQ(), text, corrected: r.corrected || '', better: r.better || '', comment: r.comment_ru || '' });
     L().diary = diary().slice(-120); L().writings = (L().writings || 0) + 1;
