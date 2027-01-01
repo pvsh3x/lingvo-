@@ -11,8 +11,8 @@ function buildPractice() {
   const items = [];
   pool.slice(0, 3).forEach(c => items.push({ type: 'choice', q: `Как переводится «${c.front}»?`, options: [c.back, ...others(c).slice(0, 3).map(x => x.back)], answer: 0, explain_ru: c.example }));
   pool.slice(3, 6).forEach(c => items.push({ type: 'choice', q: `Как сказать «${c.back}»?`, options: [c.front, ...others(c).slice(0, 3).map(x => x.front)], answer: 0, explain_ru: c.example }));
-  pool.filter(c => c.example && tokens(c.example).length >= 3 && tokens(c.example).length <= 10).slice(0, 2).forEach(c => items.push({ type: 'listen', answer: c.example, ru: '', extra: others(c).slice(0, 2).map(x => tokens(x.front)[0]) }));
-  pool.filter(c => tokens(c.front).length >= 2).slice(0, 2).forEach(c => items.push({ type: 'build', ru: c.back, answer: c.front, extra: others(c).slice(0, 3).map(x => tokens(x.front)[0]) }));
+  pool.filter(c => c.example && tokens(c.example).length >= 3 && tokens(c.example).length <= 10).slice(0, 2).forEach(c => items.push({ type: 'listen', answer: c.example, ru: '', extra: others(c).slice(0, 2).map(x => tokens(x.front)[0]).filter(Boolean) }));
+  pool.filter(c => tokens(c.front).length >= 2).slice(0, 2).forEach(c => items.push({ type: 'build', ru: c.back, answer: c.front, extra: others(c).slice(0, 3).map(x => tokens(x.front)[0]).filter(Boolean) }));
   pool.slice(6, 7).forEach(c => items.push({ type: 'speak', answer: c.front, ru: c.back }));
   shuffle(fixes).slice(0, 2).forEach(f => items.push({ type: 'choice', q: 'Как правильно?', options: [f.back, f.front], answer: 0, explain_ru: f.example }));
   const beginner = /A0|A1/.test(L().level);
@@ -42,6 +42,7 @@ function renderLesson() {
   if (view.data?.ctx && view.data.ctx !== lessonCtx() && view.name === 'lesson') { view.name = ''; view.node = null; view.resuming = false; }
   if (view.resuming && view.data.lesson) { view.resuming = false; view.name = 'lesson'; }
   else if (view.name !== 'lesson' || !view.data.lesson) { view.name = 'lesson'; view.data = {}; loadLesson(); return; }
+  if (view.data.step === 'ex' && (view.data.judged || view.data.i >= view.data.lesson.exercises.length)) return A.nextEx(true); // ответ уже засчитан до ухода с экрана: идём дальше, а не спрашиваем второй раз
   view.data.ctx = lessonCtx();
   sessionSave();
   const d = view.data;
@@ -126,7 +127,8 @@ async function loadLesson() {
     ls.exercises = ls.exercises.map(e => prepEx(e, beginner)).filter(Boolean);
     view.data = { lesson: ls, step: boss ? 'ex' : 'intro', i: 0, correct: 0, combo: 0, best: 0, mistakes: [], boss, t0: Date.now() };
     renderLesson();
-    prefetchLesson(n.idx + 1); setTimeout(() => prefetchLesson(n.idx + 2), 20000); setTimeout(() => srvQueueAhead(n.idx + 1), 3000);
+    const same = f => () => { if (me() && prefKey(n.idx) === k) f(); }; // таймер мог сработать уже на другом языке
+    prefetchLesson(n.idx + 1); setTimeout(same(() => prefetchLesson(n.idx + 2)), 20000); setTimeout(same(() => srvQueueAhead(n.idx + 1)), 3000);
   } catch (e) { if (!left()) setView(errorCard(e, 'A.retryLesson()')); }
 }
 function lessonSchema(boss) {
@@ -250,9 +252,9 @@ function applyFixes(ls, r) {
 /* Механическая чистка: то, что можно поймать без ИИ. name = [имя по-русски, имя буквами языка] */
 function lessonClean(ls, k, name) {
   if (!ls || typeof ls !== 'object') return ls;
-  const ja = k === 'ja', ru = name && CYR.test(name[0]) && name[1] ? new RegExp('(?<![А-Яа-яЁё])' + name[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![А-Яа-яЁё])', 'gi') : null;
+  const ja = k === 'ja', ru = name && CYR.test(name[0]) && name[1] ? new RegExp('(^|[^А-Яа-яЁё])' + name[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![А-Яа-яЁё])', 'gi') : null;
   // «Hola, Аня» → «Hola, Anya»; «ねこ (neko)» → «ねこ»: чтение показываем в переводе, а не внутри японского слова
-  const t = x => typeof x !== 'string' ? x : (ja && JA_RE.test(x) ? x.replace(/\s*[(（][^)）぀-ヿ一-鿿]*[)）]/g, '') : x).replace(ru || /$^/, name ? name[1] : '');
+  const strip = x => typeof x !== 'string' ? x : (ja && JA_RE.test(x) ? x.replace(/\s*[(（][^)）぀-ヿ一-鿿]*[)）]/g, '') : x); const t = x => { const y = strip(x); return ru && typeof y === 'string' ? y.replace(ru, (m, a) => a + name[1]) : y; };
   ls.text = t(ls.text);
   ls.words = (ls.words || []).filter(w => w && w.word && w.translation).map(w => Object.assign(w, { word: t(w.word), example: t(w.example) }));
   if (ls.grammar) ls.grammar.examples = (ls.grammar.examples || []).filter(e => e && e.t).map(e => Object.assign(e, { t: t(e.t) }));
@@ -292,7 +294,7 @@ function lessonHasRussianInTarget(ls) {
   return bad.some(x => typeof x === 'string' && CYR.test(x));
 }
 function fixRussianInTarget(ls) { // крайний случай: убираем предложения с кириллицей из текста, чтобы не учить неправильному
-  if (ls.text && CYR.test(ls.text)) ls.text = ls.text.split(/(?<=[.!?…])\s+|\n/).filter(x => !CYR.test(x)).join(' ');
+  if (ls.text && CYR.test(ls.text)) ls.text = (ls.text.match(/[^.!?…\n]+[.!?…]*/g) || []).map(x => x.trim()).filter(x => x && !CYR.test(x)).join(' ');
   ls.exercises = (ls.exercises || []).filter(e => !lessonHasRussianInTarget({ exercises: [e] }));
   ls.words = (ls.words || []).filter(w => !CYR.test((w.word || '') + (w.example || '')));
   if (ls.grammar) ls.grammar.examples = (ls.grammar.examples || []).filter(e => !CYR.test(e.t || ''));
@@ -366,7 +368,7 @@ A.lessonStart = () => { view.data.step = 'ex'; renderLesson(); };
 
 function renderExercise() {
   const d = view.data, ex = d.lesson.exercises[d.i], n = d.lesson.exercises.length;
-  d.sel = null; d.built = []; d.undo = null; d.answered = false; d.matched = new Set(); d.mSel = null;
+  d.sel = null; d.built = []; d.undo = null; d.answered = d.judged = false; d.matched = new Set(); d.mSel = null;
   window.__say = [ex.answer || ''];
   let body = '', canCheck = false;
   if (ex.type === 'choice') {
@@ -417,8 +419,8 @@ function renderExercise() {
     ${d.boss ? '<p class="small" style="color:var(--gold-d);font-weight:800;margin:0">👑 ИСПЫТАНИЕ ЮНИТА</p>' : ''}
     <div class="slide-up">${body}</div>
     <div class="footer" id="foot"><div class="inner row">${skip}<button class="btn grow" id="check" onclick="A.check()" ${canCheck ? '' : 'disabled'}>Проверить</button></div></div>`);
-  if (ex.type === 'listen') setTimeout(() => speak(ex.answer), 300);
-  if (ex.type === 'dialog') setTimeout(() => speak(ex.audio), 300);
+  if (ex.type === 'listen') speakSoon(ex.answer);
+  if (ex.type === 'dialog') speakSoon(ex.audio);
   const nx = d.lesson.exercises[d.i + 1], ans = e => e && (e.type === 'choice' ? (e.options || [])[e.answer] : e.type === 'dialog' || e.type === 'reply' || e.type === 'form' ? null : e.answer);
   ttsWarm([ans(ex), nx && nx.type === 'listen' ? nx.answer : nx && nx.type === 'dialog' ? nx.audio : null]);
   if (d.i === 4 && !d.practice && !d.extReq) { d.extReq = true; extPrefetch(d.lesson); }
@@ -460,33 +462,35 @@ A.match = (side, i, el) => {
   }
 };
 A.speakEx = async () => {
-  const d = view.data, ex = d.lesson.exercises[d.i], b = $('#mic');
+  const d = view.data, ex = d.lesson.exercises[d.i], b = $('#mic'); if (d.answered) return;
+  const live = () => b.isConnected && view.data === d && !d.answered; // пока проверяли запись, могли уйти или нажать «Не могу говорить»
   if (canRecord()) {
     try {
       const wav = await recToggle(b, $('#heard')); if (!wav) return;
       if (wav.dur < 0.4) { $('#heard').textContent = 'Запись слишком короткая, попробуй ещё раз'; return; }
       b.disabled = true;
-      const r = await pronCheck(ex.answer, wav); b.disabled = false;
+      const r = await pronCheck(ex.answer, wav); if (!live()) return; b.disabled = false;
       d.speech = { t: r.heard || '', score: (r.score || 0) / 100, fb: [r.feedback_ru, ...(r.issues || []).map(i => `${i.word}: ${i.tip_ru}`)].filter(Boolean).join('\n') };
       $('#heard').innerHTML = pronHtml(r) + '<div class="small muted" style="margin-top:6px">Можно записать ещё раз или нажать «Проверить»</div>';
       $('#check').disabled = false;
-    } catch (e) { b.disabled = false; b.classList.remove('rec'); rec = null; $('#heard').textContent = /NotAllowed|Permission/i.test(e.name + e.message) ? 'Разреши доступ к микрофону в настройках Safari или нажми «Не могу говорить»' : 'Не получилось: ' + (e.message || e); }
+    } catch (e) { recDrop(); if (!live()) return; b.disabled = false; b.classList.remove('rec'); $('#heard').textContent = /NotAllowed|Permission/i.test(e.name + e.message) ? 'Разреши доступ к микрофону в настройках Safari или нажми «Не могу говорить»' : 'Не получилось: ' + (e.message || e); }
     return;
   }
   b.classList.add('rec'); $('#heard').textContent = 'Слушаю…';
   try {
-    const t = await listen();
+    const t = await listen(); if (!live()) return;
     b.classList.remove('rec');
     if (!t) { $('#heard').textContent = 'Не расслышал, попробуй ещё раз'; return; }
     const score = speechMatch(ex.answer, t);
     d.speech = { t, score };
     $('#heard').innerHTML = `Ты сказал: «${esc(t)}» · совпадение ${Math.round(score * 100)}%`;
     $('#check').disabled = false;
-  } catch { b.classList.remove('rec'); $('#heard').textContent = 'Микрофон недоступен — нажми «Не могу говорить»'; }
+  } catch { if (!live()) return; b.classList.remove('rec'); $('#heard').textContent = 'Микрофон недоступен — нажми «Не могу говорить»'; }
 };
-A.skipEx = () => { const d = view.data; d.answered = true; d.skipped = (d.skipped || 0) + 1; result(null, '', ''); };
+A.skipEx = () => { const d = view.data; if (d.answered) return; recDrop(); stopSpeech(); d.answered = true; d.skipped = (d.skipped || 0) + 1; result(null, '', ''); };
 A.check = async () => {
-  const d = view.data, ex = d.lesson.exercises[d.i]; if (d.answered) return;
+  const d = view.data, i = d.i, ex = d.lesson.exercises[i]; if (d.answered) return; recDrop();
+  const live = () => here('lesson') && view.data === d && d.i === i && d.answered && !d.judged && $('#foot'); // ответ ИИ пришёл, а ученик уже на другом экране: не пишем результат туда
   if (ex.type === 'fix') {
     const ok = d.sel === ex.wi;
     document.querySelectorAll('#bank .tile').forEach(b => { const k = +b.dataset.j; if (k === ex.wi) b.classList.add('right'); else if (k === d.sel) b.classList.add('wrong'); });
@@ -507,8 +511,9 @@ A.check = async () => {
       const r = await ai(teacher(), `Question: "${ex.q}". Learner's answer (level ${L().level}): "${val}". Sample answer: "${ex.answer || ''}".
 Judge if the answer fits the question and is grammatically correct and natural enough for this level (any honest personal answer is fine; small typos are OK but mention them).
 JSON: {"correct":true|false,"corrected":"learner's answer with minimal fixes, as a native would say it","explain_ru":"short friendly comment in Russian: what was wrong or one tip to sound more natural"}`, { temperature: 0.2, fast: true });
+      if (!live()) return;
       return result(!!r.correct, r.corrected || val, r.explain_ru, r.correct ? null : { front: val, back: r.corrected || ex.answer, example: r.explain_ru || '' });
-    } catch { return result(true, ex.answer, 'Проверить не получилось, засчитываю. Вот пример ответа.', null); }
+    } catch { if (live()) result(true, ex.answer, 'Проверить не получилось, засчитываю. Вот пример ответа.', null); }
   }
   if (ex.type === 'choice' || ex.type === 'gap' || ex.type === 'dialog') {
     const ok = d.sel === ex.answer;
@@ -534,12 +539,15 @@ JSON: {"correct":true|false,"corrected":"learner's answer with minimal fixes, as
       const r = await ai(teacher(), `Russian sentence: "${ex.ru}". Reference translation: "${ex.answer}". Learner's translation: "${val}".
 Judge if the learner's translation is correct and natural enough (a different but valid wording is correct; tiny typos or missing accents count as correct but mention them).${langInfo().script ? ' The learner may type Japanese in kana only or in romaji: that is fine if the Japanese itself is correct; in "corrected" always give proper Japanese script.' : ''}
 JSON: {"correct":true|false,"corrected":"learner's sentence with minimal fixes","explain_ru":"short explanation in Russian of mistakes, or a tip"}`, { temperature: 0.2, fast: true });
+      if (!live()) return;
       return result(!!r.correct, r.correct ? (r.corrected || val) : (r.corrected || ex.answer), r.explain_ru, r.correct ? null : { front: val, back: r.corrected || ex.answer, example: r.explain_ru || '' });
-    } catch { const near = deaccent(norm(val)) === deaccent(norm(ex.answer)); return result(near, ex.answer, '', null); }
+    } catch { // проверить нельзя (нет сети или лимит): верный по словам ответ засчитываем, остальное не считаем ошибкой
+      if (!live()) return; const near = deaccent(norm(val)) === deaccent(norm(ex.answer)); d.undo = null;
+      if (near) return result(true, ex.answer, '', null); d.skipped = (d.skipped || 0) + 1; return result(null, ex.answer, 'Проверить не получилось, нет связи с ИИ. Сравни со своим ответом.'); }
   }
 };
 function result(ok, right, explain, mistake, neutral) {
-  const d = view.data, combo = d.combo; d.answered = true; d.undo = null;
+  const d = view.data, combo = d.combo; d.answered = d.judged = true; d.undo = null;
   if (ok === null) { d.combo = 0; }
   else if (ok) { d.correct++; d.combo++; d.best = Math.max(d.best, d.combo); }
   else { const cur = d.lesson.exercises[d.i]; d.combo = 0; if (mistake && !cur.retry) d.mistakes.push(mistake);
@@ -595,8 +603,9 @@ function altKeep(ex, val) {
   const e = (a.exercises || []).find(x => jaJoin(x.answer || '') === ex.answer && ['build', 'order', 'translate'].includes(x.type)); if (!e) return;
   e.alt = [...(Array.isArray(e.alt) ? e.alt : []), val]; arcPut(idx, a);
 }
-A.nextEx = () => {
-  const d = view.data; d.i++; d.speech = null; d.mErr = 0; sessionSave();
+A.nextEx = again => {
+  const d = view.data; if (d.step !== 'ex' || (!d.judged && again !== true)) return; // второе быстрое нажатие не должно перескакивать задание
+  d.judged = false; d.i++; d.speech = null; d.mErr = 0; sessionSave();
   if (d.i < d.lesson.exercises.length) return renderExercise();
   finishLesson();
 };
@@ -649,8 +658,8 @@ function arcGet(idx) { try { const ls = JSON.parse(localStorage.getItem(arcKey(i
 function arcPut(idx, ls) {
   const v = JSON.stringify(ls);
   for (let i = 0; i < 3; i++) {
-    try { localStorage.setItem(arcKey(idx), v); return; } catch { // память переполнена — убираем самые старые уроки
-      const ks = Object.keys(localStorage).filter(k => k.startsWith(ARC)).slice(0, 10); if (!ks.length) return; ks.forEach(k => localStorage.removeItem(k));
+    try { localStorage.setItem(arcKey(idx), v); return; } catch { // память переполнена — убираем самые старые уроки: ранние по пути, потом остальные
+      const num = k => +k.split(':').pop(), ks = Object.keys(localStorage).filter(k => k.startsWith(ARC)).sort((a, b) => num(a) - num(b)).slice(0, 10); if (!ks.length) return; ks.forEach(k => localStorage.removeItem(k));
     }
   }
 }
@@ -703,16 +712,16 @@ function extPrefetch(ls) {
   return p;
 }
 A.more = async () => {
-  const d = view.data, ls = d.lesson, ctx = lessonCtx();
+  const d = view.data, ls = d.lesson, ctx = lessonCtx(), still = stay();
   setView(`<div class="center" style="margin-top:60px">${mascot('talk', 110, 'bounce')}<p class="muted"><b>Готовлю ещё 5 заданий…</b></p><div class="spinner"></div></div>`);
   try {
     const raw = await extPrefetch(ls), beginner = /A0|A1/.test(L().level);
-    if (lessonCtx() !== ctx) return;
+    if (lessonCtx() !== ctx || !still()) return;
     const ex = raw.map(e => prepEx(e, beginner)).filter(Boolean);
     if (!ex.length) throw new Error('Задания не получились, попробуй ещё раз');
     extJob = null;
     view.node = null;
     view.data = { lesson: { title_ru: ls.title_ru, topic: ls.topic, words: [], exercises: ex }, step: 'ex', i: 0, correct: 0, combo: 0, best: 0, mistakes: [], boss: false, practice: true, ext: true, t0: Date.now() };
     renderLesson();
-  } catch (e) { if (lessonCtx() === ctx) setView(errorCard(e, 'A.more()')); }
+  } catch (e) { if (lessonCtx() === ctx && still()) setView(errorCard(e, 'A.more()')); }
 };

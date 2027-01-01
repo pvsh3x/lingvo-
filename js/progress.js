@@ -19,16 +19,21 @@ function renderPlacement() {
     <button class="opt muted" onclick="A.testAns(-1)">🤷 Не знаю</button></div>`);
 }
 A.startTest = async () => {
+  const still = stay();
   setView(spinner('Составляю тест…'));
   try {
     const r = await ai(`You are an expert ${langInfo().target} examiner. Answer with JSON only.`, `Create a placement test: exactly 18 multiple-choice questions, 3 for each CEFR level A1, A2, B1, B2, C1, C2, in that order of difficulty. Mix grammar, vocabulary, collocations and short reading comprehension. Questions in the target language (for A1 you may add a Russian instruction). Exactly ONE correct option each, plausible distractors: put each wrong option into the sentence and make sure a native would reject it (no synonyms, no other possible tense). Short reading texts go inside "q". Natural modern language, no trick questions. JSON: {"questions":[{"level":"A1","q":"","options":["4 options"],"answer":index}]}`, { temperature: 0.7 });
     let qs = (r.questions || []).filter(q => q && Array.isArray(q.options) && q.options[q.answer] != null).map(q => { const right = q.options[q.answer]; const o = shuffle(q.options); return { ...q, options: o, answer: o.indexOf(right) }; });
     qs = await soleAnswer(qs, 12);
     if (qs.length < 12) throw new Error('Тест получился неполным, попробуй ещё раз');
+    if (!still()) return;
     view.data = { qs, i: 0, res: [] }; renderPlacement();
-  } catch (e) { setView(errorCard(e, 'A.startTest()')); }
+  } catch (e) { if (still()) setView(errorCard(e, 'A.startTest()')); }
 };
-A.testAns = j => { const d = view.data; d.res.push({ level: d.qs[d.i].level, ok: j === d.qs[d.i].answer }); d.i++; renderPlacement(); };
+/* Второе касание сразу после первого попало бы уже в следующий вопрос */
+let tapAt = 0;
+const fastTap = () => { const n = performance.now(), fast = n - tapAt < 250; if (!fast) tapAt = n; return fast; };
+A.testAns = j => { const d = view.data; if (!d.qs?.[d.i] || fastTap()) return; d.res.push({ level: d.qs[d.i].level, ok: j === d.qs[d.i].answer }); d.i++; renderPlacement(); };
 function finishTest() {
   const d = view.data;
   let level = 'A0';
@@ -56,10 +61,10 @@ function shareCode(p) {
   }
   return 'LNG1:' + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
 }
-function last7(s) { let n = 0; for (let i = 0; i < 7; i++) n += s.days[todayKey(new Date(Date.now() - i * DAY))] || 0; return n; }
+function last7(s) { let n = 0; for (let i = 0; i < 7; i++) n += s.days[todayKey(dayAgo(i))] || 0; return n; }
 function renderProgress() {
   const p = me();
-  const days = Array.from({ length: 14 }, (_, i) => { const dt = new Date(Date.now() - (13 - i) * DAY); return { d: dt, xp: dayXP(p, todayKey(dt)) }; });
+  const days = Array.from({ length: 14 }, (_, i) => { const dt = dayAgo(13 - i); return { d: dt, xp: dayXP(p, todayKey(dt)) }; });
   const max = Math.max(p.goal, ...days.map(x => x.xp));
   const others = DB.profiles.filter(x => x.id !== p.id).map(x => JSON.parse(decodeURIComponent(escape(atob(shareCode(x).slice(5))))));
   const partners = [...others, ...Object.values(DB.partners).filter(x => !others.some(o => o.n === x.n))];
@@ -77,7 +82,7 @@ function renderProgress() {
     <h2>💞 Вместе</h2>
     ${syncOn() && DB.syncInfo?.pair ? `<div class="card soft-note center">💞 Занимаетесь вместе <b>${DB.syncInfo.pair}</b> ${plural(DB.syncInfo.pair, 'день', 'дня', 'дней')} подряд</div>` : ''}
     ${partners.map(o => `<div class="card"><b>${esc(o.a || '🙂')} ${esc(o.n)}</b> <span class="small muted">🔥 ${num(o.st, 'день|дня|дней')}${o.srv && o.t && todayKey(new Date(o.t)) === todayKey() ? ` · сегодня ${num(o.today || 0, 'очко|очка|очков')}` : ''}</span>
-      ${Object.entries(o.w).filter(([k]) => LANGS[k]).map(([k, w]) => `<div class="small">${LANGS[k].flag} ${w.l} · ${num(w.wk, 'очко|очка|очков')} за неделю · ${num(w.m, 'слово|слова|слов')} выучено</div>`).join('')}
+      ${Object.entries(o.w || {}).filter(([k]) => LANGS[k]).map(([k, w]) => `<div class="small">${LANGS[k].flag} ${esc(w.l)} · ${num(w.wk, 'очко|очка|очков')} за неделю · ${num(w.m, 'слово|слова|слов')} выучено</div>`).join('')}
       ${o.t ? `<div class="small muted">обновлено ${new Date(o.t).toLocaleDateString('ru')}</div>` : ''}</div>`).join('') || '<p class="muted">Пока никого. Обменяйтесь кодами прогресса, чтобы видеть друг друга.</p>'}
     ${syncOn() ? `<p class="small muted center">Прогресс обновляется сам через сервер${DB.syncInfo?.at ? ', последний раз ' + new Date(DB.syncInfo.at).toLocaleString('ru', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }) : ''}.</p>` : ''}
     <${syncOn() ? 'details' : 'div'} class="card"><${syncOn() ? 'summary' : 'b'}>Обмен прогрессом${syncOn() ? ' кодом' : ''}</${syncOn() ? 'summary' : 'b'}><p class="small muted">У каждого своё приложение на своём телефоне. Отправь свой код партнёру в мессенджере, а его код вставь сюда.</p>
@@ -97,6 +102,8 @@ A.addPartner = () => {
   try {
     const m = ($('#pcode').value.match(/LNG1:([A-Za-z0-9+/=]+)/) || [])[1];
     const o = JSON.parse(decodeURIComponent(escape(atob(m))));
-    DB.partners[o.n] = o; save(); toast('Готово!'); renderProgress();
+    const q = x => Math.max(0, Math.round(+x) || 0), w = {}; if (!o.n || typeof o.n !== 'string') throw 0;
+    for (const [k, l] of Object.entries(o.w || {})) if (LANGS[k] && l) w[k] = { l: LEVELS.includes(l.l) ? l.l : 'A0', xp: q(l.xp), c: q(l.c), m: q(l.m), wk: q(l.wk) };
+    DB.partners[o.n.slice(0, 40)] = { n: o.n.slice(0, 40), a: String(o.a || '').slice(0, 8), st: q(o.st), t: q(o.t), w }; save(); toast('Готово!'); renderProgress();
   } catch { toast('Не похоже на код прогресса'); }
 };

@@ -70,14 +70,14 @@ function renderPron() {
 }
 async function renderPronTopic(i) {
   const lang = me().lang, p = PRON[lang][i], k = lkey() + i;
-  let t = cacheGet(PRON_KEY, k);
+  const still = stay(); let t = cacheGet(PRON_KEY, k); if (!p) return (location.hash = '#pron');
   if (!t) {
     setView(spinner('Готовлю урок произношения…'));
     try {
       t = await ai(teacher(), `Pronunciation lesson for a Russian speaker: ${p[2]} in ${langInfo().target}. Explain in Russian very concretely how to produce the sounds (tongue, lips, comparison with Russian sounds), what Russian speakers typically get wrong, and how natives sound in fast everyday speech. Use only natural everyday words and phrases. Write target-language fields in the target language only; describe sounds with IPA and comparison with Russian sounds, not with Russian-letter transcription of whole words. IPA must be exact. Each pair is a true minimal pair: the two words differ in ONLY the sound of this lesson, and both are common words; fewer pairs are better than a false one. "fast" must be how natives really say it; if nothing changes, take another phrase.
 JSON: {"title_ru":"","rule_ru":"the core rule, 3-5 sentences","how_ru":"step-by-step articulation tips, separated by \\n","typical_ru":"typical mistakes of Russian speakers","examples":[{"t":"word or phrase","ipa":"IPA","ru":"meaning"}] (6-8),"pairs":[["word A","word B"]] (minimal pairs, 3-5, or [] if not relevant),"real_speech":[{"slow":"careful pronunciation spelled normally","fast":"how it sounds in fast native speech (spelled approximately)","note_ru":""}] (2-3),"practice":["natural sentence to read aloud"] (4),"twister":"a short tongue twister"}`, { temperature: 0.4, timeout: 45000 });
-      cacheSet(PRON_KEY, k, t);
-    } catch (e) { return setView(errorCard(e, 'route()')); }
+      cacheSet(PRON_KEY, k, t); if (!still()) return;
+    } catch (e) { if (still()) setView(errorCard(e, 'route()')); return; }
   }
   const say = []; const sp = (x, slow) => { say.push(x); return `A.${slow ? 'slowById' : 'sayById'}(${say.length - 1})`; };
   window.__pron = t.practice || [];
@@ -92,6 +92,8 @@ JSON: {"title_ru":"","rule_ru":"the core rule, 3-5 sentences","how_ru":"step-by-
       ${t.twister ? `<p style="margin-top:12px">🌀 Скороговорка: <b onclick="${sp(t.twister)}" style="cursor:pointer">${esc(t.twister)}</b></p>` : ''}</div>`);
   window.__say = say;
 }
+// нет разрешения на микрофон и сбой ИИ — разные причины, говорим как есть
+const recErr = e => /NotAllowed|Permission/i.test(e.name + e.message) ? 'Разреши доступ к микрофону в настройках браузера' : /NotFound|NotReadable/.test(e.name) ? 'Микрофон недоступен' : humanError(e.message).replace(/^Ошибка ИИ: /, 'Не получилось: ');
 A.slowById = id => A.slow(window.__say[id]);
 A.pronTry = async j => {
   const want = window.__pron[j], el = $('#pr' + j);
@@ -101,7 +103,7 @@ A.pronTry = async j => {
       const wav = await recToggle(b, el); if (!wav) return;
       const r = await pronCheck(want, wav); el.innerHTML = pronHtml(r);
       if ((r.score || 0) >= 80) { sfx('ok'); addXP(2); } else sfx('no');
-    } catch (e) { rec = null; b.classList.remove('rec'); el.textContent = 'Микрофон недоступен'; }
+    } catch (e) { recDrop(); b.classList.remove('rec'); el.textContent = recErr(e); }
     return;
   }
   el.textContent = 'Слушаю…';
@@ -140,7 +142,8 @@ function renderStory() {
     ${mine.length ? `<h2>Мои истории</h2>${mine.map(x => `<a class="card task" href="#story/${x.id}"><div class="ico">${x.done ? '✅' : '🎧'}</div><div class="grow"><b>${esc(x.title)}</b><div class="small muted">${esc(x.title_ru || '')} · ${x.level}</div></div></a>`).join('')}` : ''}`);
 }
 A.storyNew = async i => {
-  const lang = me().lang, s = L(), topic = i < 0 ? ($('#stTopic').value.trim() || pick(STORY_TOPICS)[2]) : STORY_TOPICS[i][2];
+  const lang = me().lang, s = L(), still = stay(); if (i < 0 && $('#stTopic')) view.stTopic = $('#stTopic').value.trim(); // при «Ещё раз» поля уже нет
+  const topic = i < 0 ? (view.stTopic || pick(STORY_TOPICS)[2]) : STORY_TOPICS[i][2];
   setView(`<div class="center" style="margin-top:60px">${mascot('talk', 110, 'bounce')}<p class="muted"><b>Пишу историю…</b></p><div class="spinner"></div><p class="small muted">Обычно 10–25 секунд</p></div>`);
   const len = { A0: '6-7 very short sentences, present tense, very common words', A1: '7-8 short sentences', A2: '8-10 sentences', B1: '10-12 sentences', B2: '12-14 sentences', C1: '12-15 sentences with idioms', C2: '12-15 rich sentences' }[s.level] || '10 sentences';
   try {
@@ -152,8 +155,8 @@ JSON: {"title":"","title_ru":"","sentences":[{"t":"one sentence","ru":"natural R
     // ИИ часто ставит верный ответ первым: перемешиваем, вопросы с битым номером ответа убираем
     st.questions = (st.questions || []).filter(q => Array.isArray(q.options) && q.options[q.a] != null).map(q => { const right = q.options[q.a], o = shuffle(q.options); return { ...q, options: o, a: o.indexOf(right) }; });
     Object.assign(st, { id: uid(), lang, level: s.level, at: Date.now() });
-    storySave(st); location.hash = '#story/' + st.id;
-  } catch (e) { setView(errorCard(e, `A.storyNew(${i})`)); }
+    storySave(st); if (still()) location.hash = '#story/' + st.id; else toast('История готова: она в разделе «Слушать»');
+  } catch (e) { if (still()) setView(errorCard(e, `A.storyNew(${i})`)); }
 };
 function drawStory(st) {
   if (view.story && view.story.read && view.story.id === st.id && st.mode === 'read') return A.keepY(() => drawRead(st));
@@ -245,7 +248,7 @@ A.dictNext = () => {
 A.storyShadow = async j => {
   const x = window.__st.sentences[j], el = $('#ss' + j), b = $('#ssb' + j);
   try { const wav = await recToggle(b, el); if (!wav) return; const r = await pronCheck(x.t, wav); el.innerHTML = pronHtml(r); if ((r.score || 0) >= 80) { sfx('ok'); addXP(2); } else sfx('no'); }
-  catch (e) { rec = null; b.classList.remove('rec'); el.textContent = 'Микрофон недоступен'; }
+  catch (e) { recDrop(); b.classList.remove('rec'); el.textContent = recErr(e); }
 };
 A.storyCard = j => { const st = window.__st; let n = 0; (j < 0 ? st.vocab : [st.vocab[j]]).forEach(w => { if (addCard({ front: w.w, back: w.ru, example: (st.sentences.find(x => norm(x.t).includes(norm(w.w))) || {}).t || '' })) n++; }); save(); toast(n ? `Добавлено в карточки: ${n}` : 'Уже в карточках'); };
 A.storyAns = (j, k) => { const q = window.__st.questions[j]; view.story.ans[j] = k; sfx(k === q.a ? 'ok' : 'no'); drawStory(window.__st); };
@@ -290,7 +293,7 @@ const EXAMS = {
     speak: 'an official Celpe-Bras oral examiner (interação face a face). Run a realistic test: 5 minutes of personal questions, then describe in words an image or short text on a social topic, ask the candidate to comment and compare with their country, then discuss. Ask ONE question at a time, in Brazilian Portuguese, friendly' },
 };
 /* План к дате экзамена: сколько осталось, что делать на этой неделе, история результатов */
-function logExam(type, score) { const p = me(); p.examLog = (p.examLog || []).concat({ lang: p.lang, type, score: String(score || '—'), at: Date.now() }).slice(-60); save(); }
+function logExam(type, score, lang) { const p = me(); p.examLog = (p.examLog || []).concat({ lang: lang || p.lang, type, score: String(score || '—'), at: Date.now() }).slice(-60); save(); }
 function weekStart() { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return +d; }
 function examPlan(p, lang = p.lang) {
   const e = (p.exams || {})[lang]; if (!e?.date) return null;
@@ -308,7 +311,7 @@ function examPlanCard(p) {
   return `<div class="card"><b>📅 Мой экзамен</b>
     <div class="row"><div class="grow"><label>Дата</label><input type="date" value="${esc(e.date || '')}" onchange="A.examSet('date',this.value)"></div>
     <div class="grow"><label>Цель</label><select onchange="A.examSet('target',this.value)">${targets.map(t => `<option ${(e.target || targets[1]) === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
-    ${ep ? `<p style="margin-top:10px"><b>Осталось ${ep.days} ${plural(ep.days, 'день', 'дня', 'дней')}</b> · цель ${esc(ep.target || targets[1])}</p><p class="small muted">${phaseTxt[ep.phase]}</p>
+    ${ep ? `<p style="margin-top:10px"><b>${ep.days > 0 ? 'До экзамена ' + num(ep.days, 'день|дня|дней') : 'Экзамен сегодня. Удачи!'}</b> · цель ${esc(ep.target || targets[1])}</p><p class="small muted">${phaseTxt[ep.phase]}</p>
       <div class="quests"><div class="quest ${ep.wk.write >= ep.need.write ? 'ok' : ''}"><span class="qc">${ep.wk.write >= ep.need.write ? '✓' : ''}</span>Письмо на этой неделе: ${ep.wk.write}/${ep.need.write}</div>
       <div class="quest ${ep.wk.speak >= ep.need.speak ? 'ok' : ''}"><span class="qc">${ep.wk.speak >= ep.need.speak ? '✓' : ''}</span>Устная часть: ${ep.wk.speak}/${ep.need.speak}</div>
       <div class="quest"><span class="qc"></span>Каждый день: карточки и одна история или урок</div></div>` : `<p class="small muted" style="margin-top:8px">Укажи дату, и я составлю план по неделям и буду напоминать на главной.</p>`}

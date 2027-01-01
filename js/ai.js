@@ -4,7 +4,7 @@
 /* ---------- ИИ ---------- */
 const GEMINI = 'https://generativelanguage.googleapis.com/v1beta';
 // ИИ через сервер на хабе (ключ только там). Если сервер недоступен или упёрся в лимит — телефон идёт в Google сам, со своим ключом
-const srvAI = () => DB.settings.provider === 'gemini' && syncOn() && !!DB.syncInfo?.ai && !(DB.syncInfo?.noAiUntil > Date.now());
+const srvAI = () => DB.settings.provider === 'gemini' && !!(syncCfg().url && syncCfg().token && me()) && !!DB.syncInfo?.ai && !(DB.syncInfo?.noAiUntil > Date.now());
 function gem(direct) {
   if (!direct && srvAI()) { const c = syncCfg(); return { base: c.url.replace(/\/+$/, '') + '/api/gemini', hd: { Authorization: 'Bearer ' + c.token }, srv: true }; }
   return { base: GEMINI, hd: keyHeaders(DB.settings.key), srv: false };
@@ -15,7 +15,10 @@ function aiReady() { const s = DB.settings; return s.provider === 'gemini' ? !!s
 /* fetch с таймаутом: если Google молчит, показываем понятную ошибку вместо вечного ожидания */
 async function tfetch(url, opts = {}, ms = 45000) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
-  try { return await fetch(url, Object.assign({}, opts, { signal: c.signal })); }
+  try { // ответ дочитываем здесь же: иначе обрыв посреди ответа завис бы навсегда
+    const r = await fetch(url, Object.assign({}, opts, { signal: c.signal })); if (typeof r.text !== 'function') return r;
+    const body = await r.text(), o = { ok: r.ok, status: r.status, statusText: r.statusText, headers: r.headers, text: async () => body, json: async () => JSON.parse(body), clone: () => o }; return o;
+  }
   catch (e) { throw new Error(e.name === 'AbortError' ? 'TIMEOUT' : 'NETWORK: ' + e.message); }
   finally { clearTimeout(t); }
 }
@@ -139,14 +142,14 @@ async function aiCall(system, messages, opts) {
     }
     throw new Error(humanError(lastErr));
   }
-  const r = await fetch(s.baseUrl.replace(/\/$/, '') + '/chat/completions', {
+  let r; try { r = await tfetch(s.baseUrl.replace(/\/$/, '') + '/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + s.oaKey },
     body: JSON.stringify({
       model: s.oaModel, temperature,
       messages: [{ role: 'system', content: system + '\nReply with a single JSON object only.' }, ...messages.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text }))],
     }),
-  });
+  }, opts.timeout || 90000); } catch (e) { throw new Error(humanError(e.message)); }
   if (!r.ok) throw new Error(humanError(await errText(r)));
   const j = await r.json();
   return parseJSON(j.choices?.[0]?.message?.content);
@@ -158,8 +161,8 @@ function humanError(e) {
   if (/NETWORK/.test(e)) return 'Не удалось связаться с Google. Проверь интернет или VPN. (' + e.replace('NETWORK: ', '') + ')';
   if (/ACCESS_TOKEN_TYPE_UNSUPPORTED|UNAUTHENTICATED/i.test(e)) return 'Google выдал ключ нового типа (начинается на AQ.), а такие ключи у Google пока работают не у всех. Попробуй создать ещё один ключ в AI Studio или взять ключ из другого Google-аккаунта: обычно он начинается на AIza. Подробности: ' + e;
   if (/API key not valid|API_KEY_INVALID|401|invalid.*key/i.test(e)) return 'Ключ не подходит. Проверь его в настройках.';
-  if (/location|region|not supported/i.test(e)) return 'Google не пускает из этой страны. Включи VPN или выбери другого провайдера в настройках.';
-  if (/quota|exhausted|rate|429/i.test(e)) return 'Лимит бесплатных запросов исчерпан на сегодня или на минуту. Подожди минуту и попробуй снова.';
+  if (/location is not supported|unsupported_country|not (available|supported) in your (country|region)/i.test(e)) return 'Google не пускает из этой страны. Включи VPN или выбери другого провайдера в настройках.';
+  if (/quota|exhausted|rate.?limit|too many requests|\b429\b/i.test(e)) return 'Лимит бесплатных запросов исчерпан на сегодня или на минуту. Подожди минуту и попробуй снова.';
   if (/HTTP 50[0-4]|high demand|overloaded|UNAVAILABLE/i.test(e)) return 'Серверы Google сейчас перегружены (так бывает несколько минут). Нажми «Ещё раз» чуть позже.';
   return 'Ошибка ИИ: ' + e;
 }

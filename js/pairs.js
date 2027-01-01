@@ -75,7 +75,7 @@ function renderPairs() {
       <div class="big-audio"><button onclick="A.pairsPlay()">🔊</button><button class="slow" onclick="A.slow(${attr(r.word)})">🐢</button></div>
       ${[a, b].map(w => `<button class="opt" data-w="${esc(w)}" onclick="A.pairsPick(${attr(w)})" style="font-size:22px;text-align:center">${esc(w)}</button>`).join('')}
       <div id="pfb"></div>`);
-    setTimeout(() => speak(r.word), 300);
+    speakSoon(r.word);
     ttsWarm([...(d.rounds[d.i + 1]?.pair || [])]);
   } else {
     setView(`<div class="row"><button class="icon-btn" onclick="view.name='';renderPairs()">✕</button><div class="bar grow"><i style="width:${d.i / d.rounds.length * 100}%"></i></div><span class="small muted">${d.ok}/${d.i}</span></div>
@@ -106,9 +106,9 @@ A.pairsPick = w => {
     <div class="row" style="margin-top:8px"><button class="btn sm soft" onclick="A.say(${attr(r.pair[0])})">🔊 ${esc(r.pair[0])}</button><button class="btn sm soft" onclick="A.say(${attr(r.pair[1])})">🔊 ${esc(r.pair[1])}</button></div>
     <button class="btn block" style="margin-top:10px" onclick="A.pairsNext()">Дальше</button></div>`;
 };
-A.pairsNext = () => { const d = view.data; d.i++; d.answered = false; renderPairs(); };
+A.pairsNext = () => { const d = view.data; if (!d.answered) return; d.i++; d.answered = false; renderPairs(); };
 A.pairsSay = async () => {
-  const d = view.data, r = d.rounds[d.i], b = $('#mic'); if (d.answered) return;
+  const d = view.data, r = d.rounds[d.i], b = $('#mic'); if (d.answered || b.disabled) return;
   try {
     let heard = '', ok = false, tip = '';
     if (canRecord()) {
@@ -130,12 +130,12 @@ JSON: {"heard":"${r.word}" or "${r.other}" or "unclear","tip_ru":"one concrete t
     $('#pfb').innerHTML = `<div class="card ${ok ? '' : 'soft-note'}">${ok ? `✅ Носитель услышал бы «${esc(r.word)}»` : `Прозвучало как «${esc(heard || '?')}». ${esc(tip || r.g.tip)}`}
       <div class="row" style="margin-top:8px"><button class="btn sm soft" onclick="A.say(${attr(r.word)})">🔊 ${esc(r.word)}</button><button class="btn sm soft" onclick="A.say(${attr(r.other)})">🔊 ${esc(r.other)}</button></div>
       <div class="row" style="margin-top:10px">${ok ? '' : '<button class="btn soft grow" onclick="A.pairsRetry()">Ещё раз</button>'}<button class="btn grow" onclick="A.pairsNext()">Дальше</button></div></div>`;
-  } catch (e) { b.disabled = false; b.classList.remove('rec'); rec = null; $('#heard').textContent = /NotAllowed|Permission/i.test(e.name + e.message) ? 'Разреши доступ к микрофону' : humanError(e.message || e); }
+  } catch (e) { recDrop(); if (!b.isConnected) return; b.disabled = false; b.classList.remove('rec'); $('#heard').textContent = /NotAllowed|Permission/i.test(e.name + e.message) ? 'Разреши доступ к микрофону' : humanError(e.message || e); }
 };
 A.pairsRetry = () => { view.data.answered = false; $('#pfb').innerHTML = ''; $('#heard').textContent = 'Нажми и скажи слово'; };
 function pairsDone() {
   const d = view.data, tips = Object.entries(d.miss);
-  addXP(d.ok >= 8 ? 8 : 5);
+  if (!d.paid) { d.paid = true; addXP(d.ok >= 8 ? 8 : 5); } // экран итога могут открыть ещё раз
   setView(`<div class="center" style="margin-top:30px">${mascot(d.ok >= 8 ? 'wow' : 'happy', 110, 'bounce')}</div>
     <h1 class="center">${d.ok}/${d.rounds.length}</h1><p class="center">${d.ok >= 8 ? 'Отличный слух!' : 'Эти звуки тренируются, и через пару дней станет легче.'}</p>
     ${tips.length ? `<div class="card"><b>Над чем поработать</b>${tips.map(([c, t]) => `<div class="list-item"><div><b>${esc(c)}</b><div class="small muted">${esc(t)}</div></div></div>`).join('')}</div>` : ''}

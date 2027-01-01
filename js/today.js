@@ -64,7 +64,7 @@ function planHtml() {
 /* Слово дня: одно из своих слов, меняется раз в сутки */
 function wordOfDay() {
   const ws = L().cards.filter(c => c.type === 'word' && c.back); if (!ws.length) return '';
-  const c = ws[parseInt(strHash(todayKey() + me().lang), 36) % ws.length];
+  const pl = dayPlan(), c = ws.find(x => x.id === pl.wod) || ws[parseInt(strHash(todayKey() + me().lang), 36) % ws.length]; pl.wod = c.id; // новые карточки за день слово не меняют
   return `<div class="wod"><div class="grow"><small>Слово дня</small><b>${esc(c.front)}</b><div class="small muted">${esc(c.back)}</div></div><button class="rbtn" aria-label="Послушать" onclick="A.say(${attr(c.front)})">🔊</button></div>`;
 }
 function renderHome() {
