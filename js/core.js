@@ -175,7 +175,7 @@ function awardFreeze(p) {
   const st = streak(p);
   if (st > 0 && st % 7 === 0 && p.freezeAwardDay !== todayKey()) {
     p.freezeAwardDay = todayKey();
-    if ((p.freezes || 0) < 2) { p.freezes = (p.freezes || 0) + 1; setTimeout(() => toast(`🧊 ${st} дней подряд! Ты получаешь заморозку серии`), 1200); }
+    if ((p.freezes || 0) < 2) { p.freezes = (p.freezes || 0) + 1; setTimeout(() => toast(`🧊 ${st} ${plural(st, 'день', 'дня', 'дней')} подряд! Ты получаешь заморозку серии`), 1200); }
   }
 }
 /* Счётчики занятий за день двигают план на сегодня (js/today.js) */

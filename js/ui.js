@@ -111,7 +111,7 @@ function homeBanners(p) {
 }
 function homeGreeting() {
   const p = me(), h = new Date().getHours(), xp = dayXP(p, todayKey()), st = streak(p);
-  if (!sweet()) return xp >= p.goal ? 'Цель на сегодня выполнена. Можно ещё чуть-чуть 😉' : st > 1 ? `${st} дней подряд! Не прерывай серию` : 'Начнём? Один урок — 7 минут';
+  if (!sweet()) return xp >= p.goal ? 'Цель на сегодня выполнена. Можно ещё чуть-чуть 😉' : st > 1 ? `${st} ${plural(st, 'день', 'дня', 'дней')} подряд! Не прерывай серию` : 'Начнём? Один урок — 7 минут';
   if (xp >= p.goal) return withPet('Ты сегодня всё сделала, я тобой очень горжусь 💖', 0.6);
   if (st > 1) return withPet(`Уже ${st} дня подряд! Ты такая молодец`, 0.5);
   if (h < 12) return withPet('Доброе утро! Небольшой урок за чашкой кофе? ☕', 0.5);
