@@ -189,7 +189,21 @@ function addCard(c) {
   s.cards.push(Object.assign({ id: uid(), type: 'word', back: '', example: '', due: Date.now(), interval: 0, ease: 2.5, reps: 0, lapses: 0, created: Date.now() }, c));
   return true;
 }
-function dueCards() { const now = Date.now(); return L().cards.filter(c => c.due <= now).sort((a, b) => a.due - b.due); }
+/* Новые слова: не больше NEW_MAX в день на все языки вместе, остальные ждут очереди. Ошибки (type fix) не ограничиваем.
+   Счётчик дня: p.fresh = { k: день, n: начато, x: взято сверх по просьбе }. Сами карточки не меняются */
+const NEW_MAX = 10;
+const isFresh = c => c.type === 'word' && !c.reps && !c.last && !c.fS && !c.interval && !c.lapses;
+function freshDay() { const p = me(), k = todayKey(); return p.fresh && p.fresh.k === k ? p.fresh : { k, n: 0, x: 0 }; }
+const freshLeft = () => { const f = freshDay(); return Math.max(0, NEW_MAX + f.x - f.n); };
+function freshTick() { const f = freshDay(); f.n++; me().fresh = f; }
+function freshMore(n) { const f = freshDay(); f.x = Math.max(f.x, f.n - NEW_MAX) + n; me().fresh = f; save(); }
+/* Сначала повторения, потом новые: самый свежий день первым (слова сегодняшнего урока), внутри дня по порядку */
+function dueCards() {
+  const now = Date.now(), due = L().cards.filter(c => c.due <= now), day = c => todayKey(new Date(c.created || 0));
+  const fresh = due.filter(isFresh).map((c, i) => [day(c), i, c]).sort((a, b) => a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : a[1] - b[1]).map(x => x[2]);
+  return due.filter(c => !isFresh(c)).sort((a, b) => a.due - b.due).concat(fresh.slice(0, freshLeft()));
+}
+const freshWaiting = () => { const n = L().cards.filter(isFresh).length; return Math.max(0, n - freshLeft()); };
 /* FSRS-5: современный алгоритм повторения (как в Anki). Цель: помнить 90% карточек при минимуме повторений */
 const FW = [0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575, 0.1192, 1.01925, 1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655, 0.6621];
 const F_DECAY = -0.5, F_FACTOR = 19 / 81, F_RET = 0.9, F_MAX = 365 * 3;
