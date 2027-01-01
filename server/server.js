@@ -199,7 +199,7 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req, 300000);
       if (typeof b.key !== 'string' || b.key.length > 200 || (!b.drop && (typeof b.prompt !== 'string' || typeof b.system !== 'string'))) return send(res, 400, { error: 'bad lesson request' }, origin);
       if (b.drop) { LESSONS.drop(id + '|' + b.key); return send(res, 200, { ok: true }, origin); }
-      try { return send(res, b.wait ? 200 : 202, await LESSONS.request({ key: id + '|' + b.key, system: b.system, prompt: b.prompt, wait: !!b.wait }), origin); }
+      try { return send(res, b.wait ? 200 : 202, await LESSONS.request({ key: id + '|' + b.key, system: b.system, prompt: b.prompt, review: typeof b.review === 'string' ? b.review : '', wait: !!b.wait, bg: !!b.bg, name: String(b.name || '').slice(0, 60) }), origin); }
       catch (e) { return send(res, 502, { error: e.message }, origin); }
     }
     if (p === '/api/bug' && req.method === 'POST') {

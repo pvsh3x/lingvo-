@@ -2,11 +2,13 @@
 'use strict';
 
 const DIARY_Q = {
-  low: ['Что ты ел(а) сегодня?', 'Какая сегодня погода и что ты делал(а)?', 'Опиши свою комнату или рабочее место.', 'Что ты будешь делать вечером?', 'Расскажи о своём друге или подруге.', 'Что ты купил(а) недавно?', 'Какой твой любимый день недели и почему?'],
+  // A0–A1: на эти вопросы можно ответить одним настоящим временем
+  start: ['Расскажи о себе: как тебя зовут, откуда ты, что любишь?', 'Что ты обычно ешь на завтрак?', 'Какая сегодня погода?', 'Опиши свою комнату: что в ней есть?', 'Расскажи о своей семье или друге.', 'Что ты делаешь каждый день?', 'Какой твой любимый день недели и почему?'],
+  low: ['Что ты ел(а) сегодня?', 'Какая сегодня погода и что ты делал(а)?', 'Опиши свою комнату или рабочее место.', 'Что ты будешь делать вечером?', 'Расскажи о своём друге или подруге.', 'Что ты купил(а) недавно?', 'Что ты делал(а) в прошлые выходные?'],
   mid: ['Что сегодня было самым приятным?', 'Что тебя сегодня раздражало?', 'Расскажи о планах на выходные.', 'Какой фильм или сериал ты смотришь сейчас и почему?', 'Опиши, как прошёл твой день, как в сообщении другу.', 'Чему ты научился(ась) на этой неделе?', 'Куда бы ты поехал(а), если бы мог(ла) завтра?'],
   high: ['О чём ты сегодня думал(а) больше всего?', 'Опиши спорную новость и своё мнение о ней.', 'Что бы ты изменил(а) в своём городе?', 'Расскажи о решении, которое далось тебе нелегко.', 'Какой совет ты бы дал(а) себе год назад?', 'Что для тебя значит хорошая работа?', 'Опиши момент дня так, чтобы читатель его почувствовал.'],
 };
-function diaryQ() { const lv = L().level, band = /A0|A1|A2/.test(lv) ? 'low' : /B1/.test(lv) ? 'mid' : 'high', list = DIARY_Q[band]; return list[Math.floor(Date.now() / DAY) % list.length]; }
+function diaryQ() { const lv = L().level, band = /A0|A1/.test(lv) ? 'start' : lv === 'A2' ? 'low' : /B1/.test(lv) ? 'mid' : 'high', list = DIARY_Q[band]; return list[Math.floor(Date.now() / DAY) % list.length]; }
 function diary() { const s = L(); s.diary = s.diary || []; return s.diary; }
 function diaryStreak() { const days = new Set(diary().map(e => e.d)); let n = 0; for (let t = Date.now(); days.has(todayKey(new Date(t))); t -= DAY) n++; return n; }
 
@@ -34,7 +36,7 @@ A.diarySend = async () => {
 Correct it like a kind native tutor. Keep the learner's meaning and voice.
 JSON: {"corrected":"the text with only necessary corrections","better":"how a native speaker would naturally write the same, at about the learner's level +1","mistakes":[{"wrong":"exact fragment","right":"fixed fragment","explain_ru":"short reason in Russian"}] (up to 6, the most important),"new_words":[{"word":"useful word or phrase from your 'better' version","translation":"Russian"}] (2-4),"comment_ru":"1-2 warm sentences in Russian about the content (react like a friend), then one tip"}`, { temperature: 0.4, timeout: 90000 });
     let added = 0;
-    (r.mistakes || []).forEach(m => { if (m.wrong && m.right && addCard({ type: 'fix', front: m.wrong, back: m.right, example: m.explain_ru || '' })) added++; });
+    (r.mistakes || []).forEach(m => { if (m.wrong && m.right && addCard({ type: 'fix', front: m.wrong, back: m.right, example: whyRu(m) })) added++; });
     (r.new_words || []).forEach(w => { if (w.word && w.translation && addCard({ front: w.word, back: w.translation, example: '' })) added++; });
     diary().push({ d: todayKey(), t: Date.now(), q: diaryQ(), text, corrected: r.corrected || '', better: r.better || '', comment: r.comment_ru || '' });
     L().diary = diary().slice(-120); L().writings = (L().writings || 0) + 1;

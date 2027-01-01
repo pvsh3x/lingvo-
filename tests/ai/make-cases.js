@@ -1,0 +1,45 @@
+// Собирает настоящие запросы приложения к ИИ (системный промпт + сообщение) в tests/ai/cases.json.
+// Сами запросы никуда не уходят: функция ai() подменена и только записывает, что ей передали.
+// Запуск: node tests/ai/make-cases.js → затем tests/ai/run.mjs отправляет их в Gemini там, где есть ключ.
+const ROOT = require('path').resolve(__dirname, '../..') + '/', fs = require('fs');
+const { chromium } = require('playwright');
+(async () => {
+  const b = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
+  const ctx = await b.newContext();
+  await ctx.route('http://localhost:4173/**', r => r.fulfill({ path: ROOT + (new URL(r.request().url()).pathname.slice(1) || 'index.html') }));
+  await ctx.route(/googleapis/, r => r.abort());
+  const p = await ctx.newPage(); p.on('dialog', d => d.accept()); p.on('pageerror', e => console.log('pageerror', e.message));
+  await p.goto('http://localhost:4173/');
+  const cases = await p.evaluate(async () => {
+    const st = l => ({ level: l, xp: 0, days: {}, cards: [], lessons: 0, chats: 0, writings: 0, topics: [] });
+    const out = []; let id = '';
+    window.ai = async (system, m, o = {}) => { if (id) out.push({ id, ...(id.startsWith('lesson') ? { review: reviewPrompt() } : {}), fast: !!o.fast, temperature: o.temperature ?? 0.8, system, messages: typeof m === 'string' ? [{ role: 'user', text: m }] : m }); throw new Error('captured'); };
+    window.speak = () => { }; window.srvLessons = () => false;
+    const use = (lang, level, br) => { DB = Object.assign(freshDB(), { current: 'u', profiles: [{ id: 'u', name: 'Аня', avatar: '🌸', style: 'ink', lang, goal: 50, interests: '', ptVariant: br ? 'br' : 'pt', langs: { [lang]: st(level) } }] }); DB.settings.key = 'x'; DB.settings.tts = { mode: 'system' }; view.name = ''; view.data = {}; };
+    const cap = async (name, f) => { const n = out.length; id = name; try { await f(); } catch { } await new Promise(r => setTimeout(r, 30)); id = ''; if (out.length === n) throw new Error('не записан запрос: ' + name); out.length = n + 1; };
+    const go = async h => { location.hash = h; await new Promise(r => setTimeout(r, 60)); };
+    // уроки: язык, уровень, юнит, шаг пути
+    for (const [l, lv, u, step, br] of [['en', 'B1', 2, 0], ['en', 'A2', 4, 1], ['es', 'A0', 2, 0], ['es', 'A2', 0, 1], ['fr', 'A0', 1, 0], ['fr', 'A0', 2, 1], ['pt', 'A0', 5, 1], ['pt', 'A1', 5, 1], ['pt', 'A1', 5, 1, 1], ['ja', 'A0', 2, 0], ['ja', 'A0', 4, 3], ['es', 'B2', 0, 8]])
+      await cap(`lesson ${l}${br ? '-br' : ''} ${lv} u${u} s${step}`, () => { use(l, lv, br); return fetchLesson(nodeInfo(u * NODES.length + step)); });
+    await cap('more en B1', () => { use('en', 'B1'); return extPrefetch({ title_ru: 'Отношения', text: "I've been seeing someone for a few months, and honestly, it's going great. If he calls tonight, we'll go out. If I had more time, I'd see him every day.", words: ['to see someone', 'to get along', 'to break up', 'to make up'].map(word => ({ word })), grammar: { title_ru: 'First и Second Conditional' } }); });
+    for (const [l, lv, sc, said, br] of [['en', 'A2', 'hotel', 'Hello! I have reservation for two nights, but I not received the email.'], ['es', 'A0', 'cafe', 'Hola, yo quiero un café con leche y una agua'], ['fr', 'A0', 'cafe', "Je veux une café, s'il vous plait"], ['pt', 'A0', 'cafe', 'Eu quero um bica, obrigado'], ['ja', 'A0', 'cafe', 'コーヒーが ください']])
+      await cap(`talk ${l} ${lv}`, () => { use(l, lv, br); view.name = 'talk'; view.data = { id: sc, sc: SCENARIOS.find(x => x.id === sc), msgs: [{ role: 'model', text: langInfo().hello }, { role: 'user', text: said }], fixes: [], words: [] }; return talkTurn(said); });
+    const check = async (name, l, lv, ex, val) => cap(name, async () => { use(l, lv); await go('#lesson'); view.name = 'lesson'; view.data = { lesson: { exercises: [prepEx(ex)] }, step: 'ex', i: 0, mistakes: [], correct: 0, combo: 0, best: 0, ctx: lessonCtx() }; renderExercise(); document.querySelector('#ans').value = val; await A.check(); });
+    await check('check translate en: другой верный вариант', 'en', 'A2', { type: 'translate', ru: 'Я никогда не был в Лондоне.', answer: "I've never been to London." }, 'I have never visited London');
+    await check('check translate en: ошибка', 'en', 'A2', { type: 'translate', ru: 'Она работает здесь два года.', answer: "She's been working here for two years." }, 'She works here two years');
+    await check('check translate es: верно без ударений', 'es', 'A2', { type: 'translate', ru: 'Вчера я поужинал с друзьями.', answer: 'Ayer cené con unos amigos.' }, 'ayer cene con mis amigos');
+    await check('check reply pt: бразильский вариант', 'pt', 'A2', { type: 'reply', q: 'O que estás a fazer agora?', q_ru: 'Что ты сейчас делаешь?', answer: 'Estou a fazer o jantar.' }, 'Estou fazendo o jantar e assisto uma serie');
+    for (const [l, lv, t] of [['fr', 'A0', 3], ['pt', 'A0', 3], ['ja', 'A0', 3], ['en', 'B1', 11], ['es', 'A2', 13]]) await cap(`words ${l} ${lv}`, () => { use(l, lv); return wbLoad(lv, t); });
+    for (const [l, lv, u, br] of [['pt', 'A1', 4], ['ja', 'A0', 2], ['es', 'A2', 4], ['fr', 'A0', 2]]) await cap(`theory ${l} ${lv}`, () => { use(l, lv, br); return fetchTheory(u); });
+    for (const [l, lv] of [['es', 'A0'], ['en', 'B1']]) await cap(`story ${l} ${lv}`, async () => { use(l, lv); await A.storyNew(1); });
+    for (const [l, i] of [['fr', 1], ['ja', 2]]) await cap(`pron ${l}`, async () => { use(l, 'A0'); location.hash = '#pron/' + i; await renderPronTopic(i); });
+    await cap('diary es A2', async () => { use('es', 'A2'); await go('#diary'); view.diaryDraft = 'Hoy yo fui a trabajar y despues he quedado con mi amiga. Nosotros comimos en un restaurante muy bueno, pero la comida estuvo fria. Me gusta mucho los viernes.'; renderDiary(); await A.diarySend(); });
+    const essay = 'Nowadays many people works from home. I think it have more advantages than disadvantages. Firstly, you save time because you do not need to go to office. Secondly, people can to spend more time with family. On the other hand, some workers feel lonely and it is hard to concentrate. In conclusion, I am agree that remote work is good, but companies should give a choice.';
+    use('en', 'B1'); await go('#write'); // сначала открываем экран: он сам просит новую тему, этот запрос не записываем
+    await cap('write en B1 IELTS', async () => { view.name = 'write'; view.data = { exam: EXAMS.en.writing[0], task: { task_ru: '', task: 'Some people think working from home is better than working in an office. To what extent do you agree?', min_words: 250 } }; renderWrite(); document.querySelector('#txt').value = essay; await A.checkWrite(); });
+    await cap('levelexam fr A1', async () => { use('fr', 'A1'); await go('#levelexam'); await A.lvlStart(); });
+    await cap('placement es', async () => { use('es', 'A0'); await A.startTest(); });
+    return out;
+  });
+  fs.writeFileSync(__dirname + '/cases.json', JSON.stringify(cases, null, 1)); console.log(cases.length, 'запросов:', cases.map(c => c.id + (c.fast ? ' fast' : '')).join('; ')); await b.close();
+})();
