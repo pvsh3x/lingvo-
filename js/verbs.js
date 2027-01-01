@@ -5,12 +5,12 @@
 /* ---------- Испанский: правила + исключения ---------- */
 const ES_WHO = ['yo', 'tú', 'él / ella', 'nosotros', 'vosotros', 'ellos'];
 // [инфинитив, перевод, чередование в корне]; порядок = частотность: новые глаголы открываются постепенно
-const ES_VERBS = [['ser', 'быть (кем, каким)'], ['estar', 'быть, находиться'], ['tener', 'иметь', 'ie'], ['hablar', 'говорить'], ['ir', 'идти, ехать'], ['hacer', 'делать'], ['comer', 'есть'], ['querer', 'хотеть, любить', 'ie'], ['vivir', 'жить'], ['poder', 'мочь', 'ue'],
-  ['trabajar', 'работать'], ['decir', 'сказать', 'i'], ['ver', 'видеть'], ['tomar', 'брать, пить'], ['saber', 'знать, уметь'], ['dar', 'давать'], ['comprar', 'покупать'], ['venir', 'приходить', 'ie'], ['beber', 'пить'], ['salir', 'выходить'],
-  ['poner', 'класть, ставить'], ['escribir', 'писать'], ['llamar', 'звать, звонить'], ['pensar', 'думать', 'ie'], ['leer', 'читать'], ['dormir', 'спать', 'ue'], ['necesitar', 'нуждаться'], ['volver', 'возвращаться', 'ue'], ['empezar', 'начинать', 'ie'], ['conocer', 'знать, знакомиться'],
-  ['entender', 'понимать', 'ie'], ['pedir', 'просить, заказывать', 'i'], ['llegar', 'прибывать'], ['encontrar', 'находить', 'ue'], ['estudiar', 'учиться'], ['seguir', 'продолжать', 'i'], ['jugar', 'играть', 'ue'], ['creer', 'верить, считать'], ['buscar', 'искать'], ['pagar', 'платить'],
-  ['abrir', 'открывать'], ['cerrar', 'закрывать', 'ie'], ['perder', 'терять', 'ie'], ['esperar', 'ждать'], ['mirar', 'смотреть'], ['escuchar', 'слушать'], ['aprender', 'учить, узнавать'], ['ayudar', 'помогать'], ['viajar', 'путешествовать'], ['cocinar', 'готовить'],
-  ['preferir', 'предпочитать', 'ie'], ['sentir', 'чувствовать', 'ie'], ['servir', 'служить, подавать', 'i'], ['traer', 'приносить'], ['conducir', 'водить машину'], ['oír', 'слышать'], ['caer', 'падать'], ['olvidar', 'забывать'], ['terminar', 'заканчивать'], ['cambiar', 'менять']];
+const ES_VERBS = [['ser', 'быть (кем, каким)'], ['estar', 'быть, находиться'], ['tener', 'иметь', 'ie'], ['hablar', 'говорить'], ['ir', 'идти, ехать'], ['hacer', 'делать'], ['comer', 'есть (еду)'], ['querer', 'хотеть, любить', 'ie'], ['vivir', 'жить'], ['poder', 'мочь', 'ue'],
+  ['trabajar', 'работать'], ['decir', 'сказать', 'i'], ['ver', 'видеть'], ['tomar', 'брать, пить'], ['saber', 'знать (факт), уметь'], ['dar', 'давать'], ['comprar', 'покупать'], ['venir', 'приходить', 'ie'], ['beber', 'пить'], ['salir', 'выходить'],
+  ['poner', 'класть, ставить'], ['escribir', 'писать'], ['llamar', 'звать, звонить'], ['pensar', 'думать', 'ie'], ['leer', 'читать'], ['dormir', 'спать', 'ue'], ['necesitar', 'нуждаться'], ['volver', 'возвращаться', 'ue'], ['empezar', 'начинать', 'ie'], ['conocer', 'знать (людей, места), знакомиться'],
+  ['entender', 'понимать', 'ie'], ['pedir', 'просить, заказывать', 'i'], ['llegar', 'прибывать'], ['encontrar', 'находить', 'ue'], ['estudiar', 'учиться, изучать'], ['seguir', 'продолжать, следовать', 'i'], ['jugar', 'играть', 'ue'], ['creer', 'верить, считать'], ['buscar', 'искать'], ['pagar', 'платить'],
+  ['abrir', 'открывать'], ['cerrar', 'закрывать', 'ie'], ['perder', 'терять', 'ie'], ['esperar', 'ждать, надеяться'], ['mirar', 'смотреть'], ['escuchar', 'слушать'], ['aprender', 'учиться, выучить'], ['ayudar', 'помогать'], ['viajar', 'путешествовать'], ['cocinar', 'готовить (еду)'],
+  ['preferir', 'предпочитать', 'ie'], ['sentir', 'чувствовать', 'ie'], ['servir', 'подавать (еду), годиться', 'i'], ['traer', 'приносить'], ['conducir', 'водить машину'], ['oír', 'слышать'], ['caer', 'падать'], ['olvidar', 'забывать'], ['terminar', 'заканчивать'], ['cambiar', 'менять']];
 const ES_YO = { tener: 'tengo', hacer: 'hago', decir: 'digo', ver: 'veo', saber: 'sé', dar: 'doy', venir: 'vengo', salir: 'salgo', poner: 'pongo', conocer: 'conozco', seguir: 'sigo', traer: 'traigo', conducir: 'conduzco', caer: 'caigo' };
 const ES_IRR = {
   pres: { ser: 'soy eres es somos sois son', estar: 'estoy estás está estamos estáis están', ir: 'voy vas va vamos vais van', dar: 'doy das da damos dais dan', ver: 'veo ves ve vemos veis ven', 'oír': 'oigo oyes oye oímos oís oyen' },
@@ -65,12 +65,12 @@ function esConj(inf, t) {
 const EN_VERBS = [['be', 'was / were', 'been', 'быть'], ['have', 'had', 'had', 'иметь'], ['do', 'did', 'done', 'делать'], ['go', 'went', 'gone', 'идти, ехать'], ['say', 'said', 'said', 'говорить'], ['get', 'got', 'got / gotten', 'получать, становиться'], ['make', 'made', 'made', 'делать, создавать'], ['know', 'knew', 'known', 'знать'],
   ['think', 'thought', 'thought', 'думать'], ['take', 'took', 'taken', 'брать'], ['see', 'saw', 'seen', 'видеть'], ['come', 'came', 'come', 'приходить'], ['want', '', '', 'хотеть'], ['work', '', '', 'работать'], ['give', 'gave', 'given', 'давать'], ['find', 'found', 'found', 'находить'],
   ['tell', 'told', 'told', 'рассказывать'], ['leave', 'left', 'left', 'уходить, оставлять'], ['feel', 'felt', 'felt', 'чувствовать'], ['bring', 'brought', 'brought', 'приносить'], ['begin', 'began', 'begun', 'начинать'], ['keep', 'kept', 'kept', 'хранить, продолжать'], ['write', 'wrote', 'written', 'писать'], ['meet', 'met', 'met', 'встречать'],
-  ['eat', 'ate', 'eaten', 'есть'], ['drink', 'drank', 'drunk', 'пить'], ['speak', 'spoke', 'spoken', 'говорить'], ['buy', 'bought', 'bought', 'покупать'], ['pay', 'paid', 'paid', 'платить'], ['run', 'ran', 'run', 'бегать'], ['sleep', 'slept', 'slept', 'спать'], ['read', 'read', 'read', 'читать'],
+  ['eat', 'ate', 'eaten', 'есть (еду)'], ['drink', 'drank', 'drunk', 'пить'], ['speak', 'spoke', 'spoken', 'говорить'], ['buy', 'bought', 'bought', 'покупать'], ['pay', 'paid', 'paid', 'платить'], ['run', 'ran', 'run', 'бегать'], ['sleep', 'slept', 'slept', 'спать'], ['read', 'read', 'read', 'читать (в прошедшем звучит как red)'],
   ['try', '', '', 'пробовать'], ['study', '', '', 'учиться'], ['stop', '', '', 'останавливаться'], ['watch', '', '', 'смотреть'], ['lose', 'lost', 'lost', 'терять'], ['send', 'sent', 'sent', 'отправлять'], ['forget', 'forgot', 'forgotten', 'забывать'], ['understand', 'understood', 'understood', 'понимать'],
   ['break', 'broke', 'broken', 'ломать'], ['choose', 'chose', 'chosen', 'выбирать'], ['drive', 'drove', 'driven', 'водить'], ['fall', 'fell', 'fallen', 'падать'], ['fly', 'flew', 'flown', 'летать'], ['grow', 'grew', 'grown', 'расти'], ['hear', 'heard', 'heard', 'слышать'], ['hold', 'held', 'held', 'держать'],
   ['let', 'let', 'let', 'позволять'], ['put', 'put', 'put', 'класть'], ['cost', 'cost', 'cost', 'стоить'], ['cut', 'cut', 'cut', 'резать'], ['sell', 'sold', 'sold', 'продавать'], ['sit', 'sat', 'sat', 'сидеть'], ['stand', 'stood', 'stood', 'стоять'], ['spend', 'spent', 'spent', 'тратить'],
   ['swim', 'swam', 'swum', 'плавать'], ['teach', 'taught', 'taught', 'учить (кого-то)'], ['catch', 'caught', 'caught', 'ловить'], ['wear', 'wore', 'worn', 'носить (одежду)'], ['win', 'won', 'won', 'побеждать'], ['wake', 'woke', 'woken', 'просыпаться'], ['throw', 'threw', 'thrown', 'бросать'], ['steal', 'stole', 'stolen', 'красть'],
-  ['hide', 'hid', 'hidden', 'прятать'], ['ride', 'rode', 'ridden', 'ездить верхом'], ['rise', 'rose', 'risen', 'подниматься'], ['shake', 'shook', 'shaken', 'трясти'], ['sing', 'sang', 'sung', 'петь'], ['lend', 'lent', 'lent', 'одалживать'], ['hurt', 'hurt', 'hurt', 'причинять боль'], ['fight', 'fought', 'fought', 'бороться'], ['build', 'built', 'built', 'строить'], ['become', 'became', 'become', 'становиться']];
+  ['hide', 'hid', 'hidden', 'прятать'], ['ride', 'rode', 'ridden', 'ездить (верхом, на велосипеде)'], ['rise', 'rose', 'risen', 'подниматься'], ['shake', 'shook', 'shaken', 'трясти'], ['sing', 'sang', 'sung', 'петь'], ['lend', 'lent', 'lent', 'давать в долг'], ['hurt', 'hurt', 'hurt', 'причинять боль, болеть'], ['fight', 'fought', 'fought', 'бороться'], ['build', 'built', 'built', 'строить'], ['become', 'became', 'become', 'становиться']];
 const EN_DOUBLE = ['get', 'run', 'stop', 'forget', 'begin', 'let', 'put', 'cut', 'sit', 'swim', 'win']; // удваивают согласную: running
 const EN_STATIVE = ['know', 'want', 'understand', 'cost']; // «I am knowing» не говорят, -ing не тренируем
 function enForm(v, t) {
@@ -84,17 +84,17 @@ function enForm(v, t) {
 /* ---------- Времена: с какого уровня, зачем нужны ---------- */
 const VERB_T = {
   es: [
-    { id: 'pres', lv: 0, n: 'Presente', ru: 'настоящее', why: 'Что происходит сейчас или обычно. Лицо видно по окончанию, поэтому yo и tú в речи часто опускают.' },
+    { id: 'pres', lv: 0, n: 'Presente', ru: 'настоящее', why: 'Что происходит сейчас или обычно. Лицо видно по окончанию, поэтому yo и tú в речи часто опускают. Вежливое usted берёт форму él / ella, а ustedes форму ellos.' },
     { id: 'indef', lv: 2, n: 'Pretérito indefinido', ru: 'прошедшее завершённое', why: 'Закончилось в прошлом: вчера, в 2020-м, на прошлой неделе. Ayer comí paella.' },
     { id: 'perf', lv: 2, n: 'Pretérito perfecto', ru: 'прошедшее, связанное с «сейчас»', why: 'Сегодня, на этой неделе, когда-нибудь в жизни. В Испании его слышно постоянно: hoy he comido tarde. В Латинской Америке чаще скажут comí.' },
     { id: 'impf', lv: 2, n: 'Pretérito imperfecto', ru: 'прошедшее: фон и привычки', why: 'Как было раньше и что происходило на фоне. De niño vivía en un pueblo.' },
-    { id: 'fut', lv: 3, n: 'Futuro simple', ru: 'будущее', why: 'Планы, обещания и догадки: ¿dónde estará? В разговоре о планах чаще говорят voy a + глагол.' },
+    { id: 'fut', lv: 3, n: 'Futuro simple', ru: 'будущее', why: 'Планы, обещания и догадки: ¿Dónde estará? В разговоре о планах чаще говорят voy a + глагол.' },
     { id: 'cond', lv: 3, n: 'Condicional', ru: 'бы', why: 'Вежливо и «бы»: me gustaría, ¿podrías ayudarme?' },
     { id: 'subj', lv: 3, n: 'Presente de subjuntivo', ru: 'сослагательное', why: 'После желаний, эмоций и сомнений: quiero que vengas, ojalá tengas suerte.' },
     { id: 'subjimp', lv: 4, n: 'Imperfecto de subjuntivo', ru: 'сослагательное прошедшее', why: 'Нереальные условия: si tuviera tiempo, viajaría más. Форма на -ra встречается чаще, чем на -se.' },
   ],
   en: [
-    { id: 's3', lv: 0, n: 'He / she / it', ru: 'настоящее, 3-е лицо', why: 'К глаголу добавляется -s: she works. Это самая частая ошибка русскоговорящих.' },
+    { id: 's3', lv: 0, n: 'He / she / it', ru: 'настоящее, 3-е лицо', why: 'К глаголу добавляется -s: she works. Это -s русскоговорящие забывают чаще всего.' },
     { id: 'ing', lv: 1, n: 'Форма на -ing', ru: 'прямо сейчас', why: 'I am working. Следи за написанием: run → running, make → making.' },
     { id: 'past', lv: 1, n: 'Past Simple', ru: 'прошедшее', why: 'Что случилось и закончилось: I went home yesterday.' },
     { id: 'pp', lv: 2, n: 'Past participle', ru: 'третья форма', why: 'Для have done и пассива: I have seen it, it was broken.' },
@@ -142,6 +142,7 @@ const verbEx = (v, t, x) => Object.assign({ type: 'form', key: v[0], inf: v[0], 
 const verbPick = (near, alts) => [...new Set(near.filter(x => x && !alts.includes(x)))].slice(0, 3);
 function verbExP(v, t, p, i) {
   const per = verbP(), forms = per.conj(v, t.id), full = forms[p], alts = (per.alts || (f => f.split(' / ')))(full), main = alts[0], all = verbTenses().flatMap(x => per.conj(v, x.id)).flatMap(x => x.split(' / '));
+  if (me().lang === 'es' && t.id === 'subjimp') alts.push(full.replace(/ra(s|mos|is|n)?$/, 'se$1')); // hablase так же верно, как hablara
   const near = [...shuffle(forms.map(verbMain)), ...shuffle(all)], plain = deaccent(main);
   return verbEx(v, t, { who: verbWho(p, full), answer: main, alts, options: i < 5 ? verbPick(near, alts) : null,
     strict: plain !== main && !alts.includes(plain) && all.includes(plain) }); // habló без ударения = hablo, это уже другая форма

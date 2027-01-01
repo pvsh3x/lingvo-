@@ -5,7 +5,7 @@
 const PRON = {
   en: [
     ['🦷', 'TH: think и this', 'the two TH sounds /θ/ and /ð/'],
-    ['🔊', 'Долгие и краткие гласные', 'long vs short vowels: ship/sheep, full/fool, cat/cut'],
+    ['🔊', 'Долгие и краткие гласные', 'long vs short vowels: ship/sheep, full/fool, and how vowel length changes before voiced consonants (bit/bid)'],
     ['😶', 'Шва — главный звук английского', 'the schwa /ə/ and weak forms (to, for, can, of)'],
     ['🔨', 'Ударение в словах', 'word stress patterns and how it changes meaning (REcord vs reCORD)'],
     ['🔗', 'Связная речь', 'connected speech: linking, elision, wanna/gonna/gotta, didja'],
@@ -40,10 +40,10 @@ const PRON = {
     ['👃', 'Носовые звуки', 'nasal vowels and diphthongs ão, ãe, õe, -em (pão, mãe, também)'],
     ['🤫', 'Редукция гласных', 'vowel reduction: European Portuguese swallows unstressed vowels (telefone, pequeno), Brazil keeps them'],
     ['🌀', 'R и RR', 'tap r vs strong rr and initial r: guttural in Portugal and Rio, other variants in Brazil'],
-    ['🐍', 'S как «ш»', 's and z at the end of syllables: [ʃ] in Portugal and Rio (mesmo, dez), [s] in São Paulo'],
-    ['🅻', 'LH, NH и L', 'lh and nh (filho, vinho), dark l at the end of a syllable (Brasil, mal)'],
+    ['🐍', 'S как «ш»', 's and z at the end of syllables: [ʃ] in Portugal and Rio (dez, gosto), voiced [ʒ] before voiced consonants (mesmo); [s]/[z] in São Paulo'],
+    ['🅻', 'LH, NH и L', 'lh and nh (filho, vinho), l at the end of a syllable (Brasil, mal): dark l in Portugal, [w] in Brazil'],
     ['🇧🇷', 'Бразилия vs Португалия', 'key pronunciation differences: ti/di as chi/dji in Brazil, reduced vowels in Portugal, different rhythm'],
-    ['🎵', 'Ударение и ритм', 'stress rules and written accents (á, â, ã, é, ê), sentence rhythm'],
+    ['🎵', 'Ударение и ритм', 'stress rules and written accents (á, â, ã, é, ê, ó, ô, õ), sentence rhythm'],
   ],
   ja: [
     ['🅰️', 'Пять гласных', 'the five Japanese vowels a i u e o, short and clean; unrounded u'],
@@ -74,8 +74,8 @@ async function renderPronTopic(i) {
   if (!t) {
     setView(spinner('Готовлю урок произношения…'));
     try {
-      t = await ai(teacher(), `Pronunciation lesson for a Russian speaker: ${p[2]} in ${langInfo().target}. Explain in Russian very concretely how to produce the sounds (tongue, lips, comparison with Russian sounds), what Russian speakers typically get wrong, and how natives sound in fast everyday speech. Use only natural everyday words and phrases.
-JSON: {"title_ru":"","rule_ru":"the core rule, 3-5 sentences","how_ru":"step-by-step articulation tips, separated by \\n","typical_ru":"typical mistakes of Russian speakers","examples":[{"t":"word or phrase","ipa":"IPA","ru":"meaning"}] (6-8),"pairs":[["word A","word B"]] (minimal pairs, 3-5, or [] if not relevant),"real_speech":[{"slow":"careful pronunciation spelled normally","fast":"how it sounds in fast native speech (spelled approximately)","note_ru":""}] (2-3),"practice":["natural sentence to read aloud"] (4),"twister":"a short tongue twister"}`, { temperature: 0.4, timeout: 40000, fast: true });
+      t = await ai(teacher(), `Pronunciation lesson for a Russian speaker: ${p[2]} in ${langInfo().target}. Explain in Russian very concretely how to produce the sounds (tongue, lips, comparison with Russian sounds), what Russian speakers typically get wrong, and how natives sound in fast everyday speech. Use only natural everyday words and phrases. Write target-language fields in the target language only; describe sounds with IPA and comparison with Russian sounds, not with Russian-letter transcription of whole words. IPA must be exact. Each pair is a true minimal pair: the two words differ in ONLY the sound of this lesson, and both are common words; fewer pairs are better than a false one. "fast" must be how natives really say it; if nothing changes, take another phrase.
+JSON: {"title_ru":"","rule_ru":"the core rule, 3-5 sentences","how_ru":"step-by-step articulation tips, separated by \\n","typical_ru":"typical mistakes of Russian speakers","examples":[{"t":"word or phrase","ipa":"IPA","ru":"meaning"}] (6-8),"pairs":[["word A","word B"]] (minimal pairs, 3-5, or [] if not relevant),"real_speech":[{"slow":"careful pronunciation spelled normally","fast":"how it sounds in fast native speech (spelled approximately)","note_ru":""}] (2-3),"practice":["natural sentence to read aloud"] (4),"twister":"a short tongue twister"}`, { temperature: 0.4, timeout: 45000 });
       cacheSet(PRON_KEY, k, t);
     } catch (e) { return setView(errorCard(e, 'route()')); }
   }
@@ -146,8 +146,11 @@ A.storyNew = async i => {
   try {
     const st = await ai(teacher(), `Write a short story in ${langInfo().target} for listening practice. Topic: ${topic}. Learner level ${s.level}: ${len}.
 It must sound like real native speakers today: include a bit of natural dialogue, everyday colloquial phrases, contractions, fillers where natural. No textbook clichés, no "AI-sounding" lines. ${langInfo().note}
-JSON: {"title":"","title_ru":"","sentences":[{"t":"one sentence","ru":"natural Russian translation"}],"vocab":[{"w":"useful word or phrase from the story","ru":"meaning","note_ru":"how natives use it, short"}] (5-8),"questions":[{"q_ru":"question in Russian about the story","options":["a","b","c"],"a":0}] (3, options in Russian)}`, { temperature: 0.9, timeout: 60000 });
+JSON: {"title":"","title_ru":"","sentences":[{"t":"one sentence","ru":"natural Russian translation"}],"vocab":[{"w":"useful word or phrase from the story","ru":"meaning","note_ru":"how natives use it, short"}] (5-8),"questions":[{"q_ru":"question in Russian about the story","options":["a","b","c"],"a":0}] (3, options in Russian, exactly ONE correct according to the story)}
+"title", "t" and "w" are 100% in the target language, without a single Russian word. Each "w" appears in the story exactly as written there.`, { temperature: 0.9, timeout: 60000 });
     if (!st?.sentences?.length) throw new Error('Пустой ответ, попробуй ещё раз');
+    // ИИ часто ставит верный ответ первым: перемешиваем, вопросы с битым номером ответа убираем
+    st.questions = (st.questions || []).filter(q => Array.isArray(q.options) && q.options[q.a] != null).map(q => { const right = q.options[q.a], o = shuffle(q.options); return { ...q, options: o, a: o.indexOf(right) }; });
     Object.assign(st, { id: uid(), lang, level: s.level, at: Date.now() });
     storySave(st); location.hash = '#story/' + st.id;
   } catch (e) { setView(errorCard(e, `A.storyNew(${i})`)); }
@@ -259,26 +262,31 @@ const EXAMS = {
     ['t1', 'Expresión escrita — Tarea 1 (B2)', 'DELE B2 Expresión e interacción escritas, Tarea 1: a letter/email or forum reply reacting to a given situation or text, 150-180 words', 150],
     ['t2', 'Expresión escrita — Tarea 2 (B2)', 'DELE B2 Expresión e interacción escritas, Tarea 2: article, review, opinion text or report based on given data, 150-180 words', 150],
   ], targets: ['B2', 'C1'], crit: 'DELE B2 criteria (Adecuación a la tarea, Coherencia, Corrección, Alcance; each 0-3) and say whether it would likely be APTO',
+  speakCrit: 'DELE B2 oral criteria: Coherencia, Fluidez, Corrección, Alcance, each 0-3, and Calificación holística; say whether it would likely be APTO',
   speak: 'an official DELE B2 oral examiner (Expresión e interacción orales). Run a realistic test: Tarea 1 (the candidate gives a short opinion on proposals about a problem, then you discuss), Tarea 2 (describe a photo situation in words and imagine what happens, then talk about personal experience), Tarea 3 (comment on survey data and give opinion). Ask ONE question at a time, in Spanish, neutral and friendly' },
   fr: { name: 'DELF', writing: [
     ['pe', 'Production écrite (B2) — эссе-мнение', 'DELF B2 Production écrite: an argumentative text (formal letter, opinion article or forum contribution) taking a clear position on a given issue, 250+ words', 250],
     ['pe1', 'Production écrite (B1) — письмо', 'DELF B1 Production écrite: an essay, letter or forum post expressing your opinion and experience on a general topic, 160+ words', 160],
   ], targets: ['B1', 'B2', 'C1'], crit: 'DELF B2 Production écrite grid (Respect de la consigne, Correction sociolinguistique, Capacité à argumenter, Cohérence et cohésion, Lexique, Morphosyntaxe; total out of 25) and say whether it would likely pass (12.5+/25)',
+    speakCrit: 'DELF B2 Production orale grid, five criteria, each scored only 0, 1, 3 or 5: Réalisation de la tâche (monologue suivi), Réalisation de la tâche (exercice en interaction), Lexique, Morphosyntaxe, Maîtrise du système phonologique (estimate from text, say it is approximate); total out of 25, 12.5+ is a likely pass',
     speak: 'an official DELF B2 oral examiner (Production orale). Run a realistic test: give the candidate a short provocative document (2-3 sentences summarising an opinion piece), let them present the problem and defend a point of view, then debate with them, playing devil\'s advocate. Ask ONE question at a time, in French, using vous, neutral and friendly' },
   pt: { name: 'CAPLE', writing: [
     ['d1', 'Produção escrita — carta/e-mail (B2)', 'CAPLE DIPLE (B2) Produção escrita, part 1: a formal or semi-formal letter or e-mail reacting to a given situation, 120-150 words, European Portuguese', 120],
     ['d2', 'Produção escrita — texto de opinião (B2)', 'CAPLE DIPLE (B2) Produção escrita, part 2: an opinion or argumentative text on a social topic, 180-220 words, European Portuguese', 180],
   ], targets: ['B1', 'B2', 'C1'], crit: 'CAPLE writing criteria (Adequação à tarefa, Coesão e coerência, Correção gramatical, Vocabulário, Ortografia; each 0-5) and say whether it would likely pass. If the text is written in Brazilian Portuguese, accept it but note the European equivalents',
+    speakCrit: 'CAPLE DIPLE (B2) oral criteria: adequação, fluência, coerência, correção gramatical, vocabulário, each 0-5; give the total in percent and the grade (Suficiente 55-69%, Bom 70-84%, Muito Bom 85-100%, below 55% is a fail)',
     speak: 'an official CAPLE DIPLE (B2) oral examiner. Run a realistic test: 1) short interview about the candidate (work, studies, plans), 2) the candidate describes and comments on a situation you describe in words, 3) a discussion where you defend different opinions. Ask ONE question at a time, in European Portuguese, neutral and friendly' },
   ja: { name: 'JLPT', writing: [
     ['s1', '作文 — короткое сочинение', 'a Japanese composition (作文) on an everyday topic in です/ます style, 200-300 characters, the kind of writing used to prepare for JLPT reading and real life (JLPT itself has no writing part)', 200],
     ['s2', 'メール — письмо', 'a polite Japanese e-mail to a teacher, colleague or host family (request, thanks or apology), 150-250 characters, correct keigo for the situation', 150],
   ], targets: ['N5', 'N4', 'N3', 'N2', 'N1'], crit: 'JLPT-oriented criteria (task completion, grammar for the target N level, vocabulary and kanji usage, naturalness and register; each 0-5) and give the JLPT level (N5-N1) the text corresponds to',
+    speakCrit: 'OPI-style criteria for Japanese speaking: fluency, grammar, vocabulary, naturalness and politeness level, task completion, each 0-5; give the approximate CEFR level and the JLPT level (N5-N1) the grammar and vocabulary correspond to',
     speak: 'a friendly Japanese conversation examiner in the style of an OPI interview (JLPT has no speaking part, this trains real speaking): warm-up questions, then describing daily life and past experiences, then giving and supporting an opinion, then a short role-play. Ask ONE question at a time, in polite Japanese at the learner\'s level' },
   ptbr: { name: 'Celpe-Bras', writing: [
     ['c1', 'Tarefa escrita — e-mail ou carta', 'Celpe-Bras writing task: after reading a short text you summarise, an e-mail or letter to a given reader with a clear purpose (complaint, request, recommendation), 150-200 words, Brazilian Portuguese', 150],
     ['c2', 'Tarefa escrita — artigo ou post', 'Celpe-Bras writing task: an article, blog post or opinion text for a given audience based on information you are given, 180-220 words, Brazilian Portuguese', 180],
   ], targets: ['Intermediário', 'Intermediário Superior', 'Avançado', 'Avançado Superior'], crit: 'Celpe-Bras holistic writing grid (adequação contextual: purpose, reader and genre; adequação discursiva: coherence and cohesion; adequação linguística: vocabulary and grammar; each 0-5) and the certificate level it corresponds to',
+    speakCrit: 'Celpe-Bras oral grid: compreensão, competência interacional, fluência, adequação lexical, adequação gramatical, pronúncia (estimate from text, say it is approximate), each 0-5; give the certificate level it corresponds to',
     speak: 'an official Celpe-Bras oral examiner (interação face a face). Run a realistic test: 5 minutes of personal questions, then describe in words an image or short text on a social topic, ask the candidate to comment and compare with their country, then discuss. Ask ONE question at a time, in Brazilian Portuguese, friendly' },
 };
 /* План к дате экзамена: сколько осталось, что делать на этой неделе, история результатов */

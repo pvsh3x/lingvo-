@@ -58,6 +58,8 @@ function nodeInfo(idx) {
 }
 /* Уроки готовятся заранее, пока ты на главной: открываются мгновенно */
 const PREF_KEY = 'lingvo-prefetch2'; localStorage.removeItem('lingvo-prefetch');
+// 01.2027: вычитка носителя нашла ошибки в старых заготовках, теории и уроках произношения — один раз готовим их заново
+if (!localStorage.getItem('lingvo-qa1')) { for (const k of [PREF_KEY, 'lingvo-theory', 'lingvo-pron']) localStorage.removeItem(k); lsSet('lingvo-qa1', '1'); }
 const pending = {};
 function prefKey(idx) { return `${me().id}:${lkey()}:${L().level}:${idx}`; }
 function prefStore() { try { return JSON.parse(localStorage.getItem(PREF_KEY) || '{}'); } catch { return {}; } }
@@ -66,7 +68,7 @@ function prefetchLesson(idx) {
   const n = nodeInfo(idx); if (n.kind === 'talk' || (n.kind === 'practice' && practiceReady())) return prefetchLesson(idx + 1);
   if (n.kind === 'practice') Object.assign(n, { kind: 'lesson', part: 5 }); // так же, как в loadLesson и на сервере: один ключ урока
   const k = prefKey(idx); if (prefStore()[k] || pending[k]) return;
-  pending[k] = fetchLesson(n).then(ls => { const st = prefStore(); st[k] = ls; lsSet(PREF_KEY, JSON.stringify(st)); return ls; }).finally(() => setTimeout(() => delete pending[k], 0));
+  pending[k] = fetchLesson(n, true).then(ls => { const st = prefStore(); st[k] = ls; lsSet(PREF_KEY, JSON.stringify(st)); return ls; }).finally(() => setTimeout(() => delete pending[k], 0));
   pending[k].catch(() => { });
 }
 function takePrefetched(k) { const st = prefStore(), ls = st[k]; if (ls) { delete st[k]; lsSet(PREF_KEY, JSON.stringify(st)); } return ls && langOk(ls) ? ls : null; }
@@ -138,7 +140,7 @@ function lessonSchema(boss) {
 "exercises":[${boss ? 12 : 10} items in this order: ${boss ? 'match, choice, build, listen, gap, translate, speak, build, choice, listen, translate, gap' : 'match, choice, build, listen, gap, translate, speak, build, choice, listen'}.
   match: {"type":"match","pairs":[["target word","Russian"]] (5 pairs)}
   choice: {"type":"choice","q":"question (may be Russian or target)","options":["4 options"],"answer":index,"explain_ru":""}
-  build: {"type":"build","ru":"Russian sentence","answer":"its translation in the target language, 3-9 words","extra":["3 distractor words in target language"],"explain_ru":""}
+  build: {"type":"build","ru":"Russian sentence","answer":"its translation in the target language, 3-9 words","extra":["3 distractor words in target language"],"alt":["other fully correct word orders made ONLY from the words of answer; [] if none"],"explain_ru":""}
   listen: {"type":"listen","answer":"a target-language sentence, 3-8 words","ru":"Russian translation","extra":["3 distractor words"]}
   gap: {"type":"gap","q":"target sentence with ___ for one missing word","answer":"missing word","options":["the answer + 3 plausible wrong words"],"hint_ru":"Russian translation of the sentence","explain_ru":""}
   translate: {"type":"translate","ru":"Russian sentence","answer":"best target-language translation","explain_ru":""}
@@ -155,32 +157,38 @@ Recent learner mistakes — weave in practice for them: ${recentMistakes()}.
 Known words to recycle sometimes: ${s.cards.filter(c => c.type === 'word').slice(-25).map(c => c.front).join(', ') || 'none'}.
 The text must be about ${lenByLevel} words, lively and memorable (mini-story, dialogue, surprising facts), at the learner's level with a little stretch.${beginner ? ' Learner is a beginner: very short simple sentences, most frequent words, explanations very simple.' : ''}${/C1|C2/.test(s.level) ? ' Use idioms, collocations, nuanced grammar and register.' : ''}
 ${lessonSchema(boss)}`;
-  return prompt + LESSON_RULE;
+  return prompt + LESSON_RULE + LESSON_QA;
 }
 /* Готовые уроки с сервера на хабе: он генерирует, проверяет и хранит их. Если сервер недоступен — урок пишет телефон */
-const lessonKey = n => `${prefKey(n.idx)}:${n.kind}:${n.part || 0}:v1`;
+const lessonKey = n => `${prefKey(n.idx)}:${n.kind}:${n.part || 0}:v2`;
 const srvLessons = () => syncOn() && !(DB.syncInfo?.noLessonsUntil > Date.now());
-async function srvLesson(n, wait) {
-  const k = lkey();
+async function srvLesson(n, wait, bg) {
+  const k = lkey(), key = lessonKey(n), name = [me().name, nameIn()];
   try {
-    const j = await syncApi('/api/lesson', { method: 'POST', timeout: wait ? 125000 : 10000, body: JSON.stringify({ key: lessonKey(n), system: teacher(), prompt: lessonPrompt(n), wait }) });
-    return j.lesson && !lessonHasRussianInTarget(j.lesson) && !wrongLang(j.lesson, k) ? Object.assign(j.lesson, { _lang: k }) : null;
+    const j = await syncApi('/api/lesson', { method: 'POST', timeout: wait ? 125000 : 10000, body: JSON.stringify({ key, system: teacher(), prompt: lessonPrompt(n), review: reviewPrompt(), name: me().name, wait, bg: !!bg }) });
+    const ls = j.lesson && lessonClean(applyFixes(j.lesson, j.lesson._review), k, name);
+    if (ls && !lessonBad(ls, k)) return Object.assign(ls, { _lang: k });
+    if (ls) { logErr('srvlesson', lessonBad(ls, k)); syncApi('/api/lesson', { method: 'POST', timeout: 10000, body: JSON.stringify({ key, drop: true }) }).catch(() => { }); } // негодный урок пусть сервер напишет заново
+    return null;
   } catch (e) { if (/503/.test(e.message)) { DB.syncInfo = Object.assign(DB.syncInfo || {}, { noLessonsUntil: Date.now() + 3600e3 }); } logErr('srvlesson', e.message); return null; }
 }
 function srvQueueAhead(idx) { // сервер заранее готовит ещё 3 урока, даже если телефон потом закроют
   if (!srvLessons()) return;
   for (let i = idx; i < idx + 3 && i < units().length * NODES.length; i++) { const n = nodeInfo(i); if (n.kind === 'lesson' || n.kind === 'boss' || (n.kind === 'practice' && !practiceReady())) srvLesson(Object.assign(n, n.kind === 'practice' ? { kind: 'lesson', part: 5 } : {}), false); }
 }
-async function fetchLesson(n) {
+async function fetchLesson(n, bg) {
   // язык, промпт и учителя берём до первого await: во время ожидания язык могут сменить
-  const k = lkey(), sys = teacher(), prompt = lessonPrompt(n), mark = ls => Object.assign(ls, { _lang: k });
-  if (srvLessons()) { const ls = await srvLesson(n, true); if (ls) return ls; }
-  // fast: лёгкая модель с минимальным «обдумыванием» — урок готов в 2–4 раза быстрее; при сбое ai() сам переключится на другие модели
-  const ls = await ai(sys, prompt, { temperature: 0.9, timeout: 90000, fast: true });
-  if (!lessonHasRussianInTarget(ls) && !wrongLang(ls, k)) return mark(ls);
-  // лёгкая модель вставила русские слова или написала не на том языке — переделываем умной моделью
-  const ls2 = await ai(sys, prompt, { temperature: 0.7, timeout: 120000 });
-  return mark(lessonHasRussianInTarget(ls2) ? fixRussianInTarget(ls2) : ls2);
+  const k = lkey(), sys = teacher(), prompt = lessonPrompt(n), rev = reviewPrompt(), name = [me().name, nameIn()];
+  if (srvLessons()) { const ls = await srvLesson(n, true, bg); if (ls) return ls; }
+  const write = async fast => {
+    const ls = lessonClean(await ai(sys, prompt, { temperature: fast ? 0.8 : 0.7, timeout: fast ? 90000 : 120000, fast }), k, name);
+    return lessonBad(ls, k) ? ls : proofread(ls, k, name, sys, rev);
+  };
+  // заранее (bg) урок пишет умная модель: никто не ждёт. Если ученик уже ждёт — лёгкая, она в 2–4 раза быстрее
+  let ls = await write(!bg), why = lessonBad(ls, k);
+  if (why) { logErr('lesson', why); ls = await write(false); why = lessonBad(ls, k); }
+  if (why === 'язык') { ls = fixRussianInTarget(ls); if (lessonBad(ls, k) === 'язык') throw new Error('Урок получился с ошибками, попробуй ещё раз'); } // лучше повторить, чем учить неправильному
+  return Object.assign(ls, { _lang: k });
 }
 /* Язык урока по служебным словам. Сомневаемся — считаем, что язык верный */
 const LANG_WORDS = {
@@ -197,6 +205,85 @@ function wrongLang(ls, k) {
 // новые уроки помечены языком; старые, без метки, могли сохраниться не под тем языком — проверяем по словам
 const langOk = ls => !!ls && (ls._lang ? ls._lang === lkey() : !wrongLang(ls, lkey()));
 const LESSON_RULE = `\nSTRICT: every target-language field ("text", "word", "example", "t", "answer", "q", "pieces", "extra", "options" of target-language questions, first element of match pairs) must be 100% in the target language, never a single Russian word inside. Russian goes only into *_ru fields, "translation", "ru" and the second element of match pairs.`;
+// чек-лист редактора: собран по ошибкам, которые человек-носитель нашёл в настоящих ответах ИИ
+const LESSON_QA = `\nQUALITY (a strict native editor will check every line):
+- Every target-language sentence is something a native would really say; spelling, accents, gender, agreement, verb endings and prepositions are correct. If unsure about a phrase, choose a simpler one you are sure of.
+- "text" is always in the target language, never in Russian, even when the topic or title is Russian. One language variant in the whole lesson, the one named above.
+- Tense matches the time words: a finished time (yesterday, last year, ayer, hier, ontem) never goes with a present-perfect form where the language forbids it.
+- Russian is natural, living Russian, not word-for-word; it says EXACTLY what the target sentence says: nothing missing, nothing added (no extra "now", "in the rain", "Portuguese"), same tense, person, number and ты/вы.
+- choice and gap: exactly ONE option is correct. Put each wrong option into the sentence and check it is really wrong there; synonyms or another possible tense must not be distractors.
+- match: five pairs with clearly different translations. build/listen: the distractors cannot make a second correct sentence. build: fill "alt" whenever a time word, object or if-clause can also stand elsewhere.
+- Grammar explanation: only true rules, with the real exceptions a learner of this level meets; its examples show exactly this rule. Do not explain the same thing twice and do not add a rule you are not sure of.
+- real_life: "book" is correct but more formal, "real" is what people say; the two must differ and mean the same.
+- pron_tip_ru: take one word from this lesson and explain one sound that is really in it.
+- Easy to learn: exercises use words from this lesson or words already known; go from easy to harder; one new thing at a time; "explain_ru" says in one short simple sentence WHY the answer is right.`;
+/* Второй проход: редактор возвращает только правки, а не весь урок — быстро и ничего лишнего не меняется */
+function reviewPrompt() {
+  return `You are now a strict native ${langInfo().target} copy editor and an experienced teacher of Russian speakers. Proofread the finished lesson below (learner level ${L().level}) line by line: every target-language string, every Russian translation and explanation.
+Report ONLY real errors: wrong form, agreement, accent, spelling or typo; a phrase natives do not say; an invented word; mixed language variants; a false rule or a wrong pronunciation tip; a translation that does not match; an answer that does not fit its question; a choice/gap where another option is also correct (replace that option); a missing valid word order of a "build" answer (add it to "alt"). Do not rewrite what is already correct, do not change style.
+"path" is the place in the JSON, with indexes from 0, for example "text", "words.2.example", "exercises.4.options.1", "exercises.2.alt". "new" is the complete new value of that one field: a string, or an array of strings for "alt". Keep blanks "___" in "q". If you change "answer" of a gap, change the same string in "options" too. Put into "drop" the indexes of exercises that cannot be repaired.
+JSON: {"fixes":[{"path":"","new":"","why":"3-8 words"}],"drop":[]} ({"fixes":[],"drop":[]} if everything is correct)
+Lesson:
+`;
+}
+async function proofread(ls, k, name, sys, rev) { // редактор не ответил — оставляем урок как есть
+  try { const r = await ai(sys, rev + JSON.stringify(ls), { temperature: 0.1, timeout: 45000 }), ls2 = lessonClean(applyFixes(ls, r), k, name); return ls2.exercises.length >= Math.min(6, ls.exercises.length) && !lessonHasRussianInTarget(ls2) && (!ls.text || !wrongLang(ls2, k)) ? ls2 : ls; }
+  catch (e) { logErr('review', e.message); return ls; }
+}
+/* Вносим правки редактора осторожно: только в существующие текстовые поля; сомнительные правки пропускаем */
+function applyFixes(ls, r) {
+  if (!ls || !r || typeof r !== 'object') return ls;
+  const o = JSON.parse(JSON.stringify(ls)); delete o._review;
+  for (const f of Array.isArray(r.fixes) ? r.fixes.slice(0, 40) : []) {
+    const path = String(f?.path || '').replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean), last = path.pop(), at = path.reduce((x, k) => x && typeof x === 'object' && Object.hasOwn(x, k) ? x[k] : null, o);
+    if (!at || typeof at !== 'object' || !last || last === 'type') continue;
+    if (last === 'alt' && at.type === 'build') { if (Array.isArray(f.new)) at.alt = f.new.filter(x => typeof x === 'string' && x.trim()); continue; }
+    const old = Object.hasOwn(at, last) ? at[last] : null, v = f.new;
+    if (typeof old !== 'string' || typeof v !== 'string' || !v.trim() || v.length > old.length * 3 + 120) continue;
+    if (/_{2,}/.test(old) && !/_{2,}/.test(v)) continue; // пропуск в задании терять нельзя
+    at[last] = v;
+  }
+  const drop = (Array.isArray(r.drop) ? r.drop : []).map(Number), ex = (o.exercises || []).filter((e, i) => !drop.includes(i));
+  if (ex.length >= Math.min(6, (o.exercises || []).length - 1)) o.exercises = ex;
+  return o;
+}
+/* Механическая чистка: то, что можно поймать без ИИ. name = [имя по-русски, имя буквами языка] */
+function lessonClean(ls, k, name) {
+  if (!ls || typeof ls !== 'object') return ls;
+  const ja = k === 'ja', ru = name && CYR.test(name[0]) && name[1] ? new RegExp('(?<![А-Яа-яЁё])' + name[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![А-Яа-яЁё])', 'gi') : null;
+  // «Hola, Аня» → «Hola, Anya»; «ねこ (neko)» → «ねこ»: чтение показываем в переводе, а не внутри японского слова
+  const t = x => typeof x !== 'string' ? x : (ja && JA_RE.test(x) ? x.replace(/\s*[(（][^)）぀-ヿ一-鿿]*[)）]/g, '') : x).replace(ru || /$^/, name ? name[1] : '');
+  ls.text = t(ls.text);
+  ls.words = (ls.words || []).filter(w => w && w.word && w.translation).map(w => Object.assign(w, { word: t(w.word), example: t(w.example) }));
+  if (ls.grammar) ls.grammar.examples = (ls.grammar.examples || []).filter(e => e && e.t).map(e => Object.assign(e, { t: t(e.t) }));
+  ls.real_life = realLife(ls.real_life, t);
+  ls.exercises = (Array.isArray(ls.exercises) ? ls.exercises : []).filter(e => e && e.type).map(e => {
+    if (['build', 'listen', 'translate', 'speak', 'reply', 'fix'].includes(e.type)) e.answer = t(e.answer);
+    if (['gap', 'reply', 'fix'].includes(e.type)) e.q = t(e.q);
+    if (e.type === 'dialog') e.audio = t(e.audio);
+    if (e.type === 'match' && Array.isArray(e.pairs)) { const a = new Set(), b = new Set(); e.pairs = e.pairs.filter(p => Array.isArray(p) && p[0] && p[1]).map(p => [t(p[0]), p[1]]).filter(p => { const x = norm(p[0]), y = norm(p[1]); if (a.has(x) || b.has(y)) return false; a.add(x); b.add(y); return true; }); }
+    if (e.type === 'build' && Array.isArray(e.alt)) { const bag = x => tokens(norm(x)).sort().join(' '); e.alt = JA_RE.test(e.answer) ? e.alt : e.alt.filter(x => typeof x === 'string' && bag(x) === bag(e.answer)); } // alt собирается из тех же слов
+    return e;
+  }).filter(e => exOk(e, ja));
+  return ls;
+}
+// «по учебнику» и «в жизни» не должны совпадать
+function realLife(list, t = x => x) { return (Array.isArray(list) ? list : []).filter(r => r && r.book && r.real && norm(r.book) !== norm(r.real)).map(r => Object.assign(r, { book: t(r.book), real: t(r.real) })); }
+function exOk(e, ja) {
+  if (lessonHasRussianInTarget({ exercises: [e] })) return false;
+  if (e.type === 'match') return (e.pairs || []).length >= 3 && (!ja || e.pairs.every(p => JA_RE.test(p[0])));
+  if (ja && ['build', 'listen', 'translate', 'speak', 'gap', 'reply'].includes(e.type) && !JA_RE.test(e.type === 'gap' || e.type === 'reply' ? e.q : e.answer)) return false; // латиница вместо японского письма
+  if (e.type === 'gap' && typeof e.answer === 'string' && (e.options || []).some(o => CYR.test(o))) return false;
+  return true;
+}
+/* Почему урок нельзя показывать: '' — всё в порядке, 'язык' — учил бы неправильному, остальное — неполный */
+function lessonBad(ls, k) {
+  if (!ls || !Array.isArray(ls.exercises)) return 'язык';
+  if (lessonHasRussianInTarget(ls) || wrongLang(ls, k)) return 'язык';
+  if (k === 'ja' && [ls.text, ...(ls.words || []).map(w => w.word)].some(x => x && !JA_RE.test(x))) return 'язык';
+  if (k === 'ja' && (String(ls.text || '').match(/[a-z]/gi) || []).length > String(ls.text || '').length / 3) return 'язык'; // текст латиницей; имя или Wi-Fi не мешают
+  return ls.exercises.length < 6 ? 'мало заданий' : '';
+}
 const CYR = /[А-Яа-яЁё]/;
 function lessonHasRussianInTarget(ls) {
   if (!ls) return false;
@@ -207,7 +294,8 @@ function lessonHasRussianInTarget(ls) {
 function fixRussianInTarget(ls) { // крайний случай: убираем предложения с кириллицей из текста, чтобы не учить неправильному
   if (ls.text && CYR.test(ls.text)) ls.text = ls.text.split(/(?<=[.!?…])\s+|\n/).filter(x => !CYR.test(x)).join(' ');
   ls.exercises = (ls.exercises || []).filter(e => !lessonHasRussianInTarget({ exercises: [e] }));
-  ls.words = (ls.words || []).filter(w => !CYR.test(w.word || ''));
+  ls.words = (ls.words || []).filter(w => !CYR.test((w.word || '') + (w.example || '')));
+  if (ls.grammar) ls.grammar.examples = (ls.grammar.examples || []).filter(e => !CYR.test(e.t || ''));
   return ls;
 }
 const tokens = s => String(s).replace(/[.!?¡¿,;:"«»。、！？「」]/g, '').split(/\s+/).filter(Boolean);
@@ -229,8 +317,8 @@ function speechMatch(want, got) {
 function prepEx(e, beginner) {
   if (e.type === 'order') e.type = 'build';
   if (e.type === 'translate' && beginner) e.type = 'build';
-  if (e.type === 'choice') { if (!Array.isArray(e.options) || !e.options[e.answer]) return null; const r = e.options[e.answer]; e.options = shuffle(e.options); e.answer = e.options.indexOf(r); }
-  if (e.type === 'gap') { const w = e._p && typeof e.answer === 'number' ? String(e.options[e.answer]) : String(e.answer); let o = [...new Set([w, ...(e.options || []).map(String)])].slice(0, 4); e.options = shuffle(o); e.answer = e.options.indexOf(w); }
+  if (e.type === 'choice') { if (!Array.isArray(e.options) || !e.options[e.answer]) return null; const r = e.options[e.answer]; e.options = shuffle([...new Set(e.options)]); if (e.options.length < 2) return null; e.answer = e.options.indexOf(r); }
+  if (e.type === 'gap') { if (e.answer == null || e.answer === '' || !/_{2,}/.test(e.q || '')) return null; e.q = e.q.replace(/_{2,}/, '___'); const w = e._p && typeof e.answer === 'number' ? String(e.options[e.answer]) : String(e.answer); let o = [...new Set([w, ...(e.options || []).map(String)])].slice(0, 4); e.options = shuffle(o); e.answer = e.options.indexOf(w); }
   if (e.type === 'build' || e.type === 'listen') { if (!e.answer) return null; e.pieces = shuffle([...pieces(e.answer), ...(e.extra || []).slice(0, 3).flatMap(pieces)]); e.answer = jaJoin(e.answer); }
   if (e.type === 'match') { if (!Array.isArray(e.pairs) || e.pairs.length < 2) return null; e.pairs = e.pairs.slice(0, 5); e.left = shuffle(e.pairs.map((p, i) => ({ t: p[0], i }))); e.right = shuffle(e.pairs.map((p, i) => ({ t: p[1], i }))); }
   if (e.type === 'dialog') { if (!e.audio || !Array.isArray(e.options) || !e.options[e.answer]) return null; const r = e.options[e.answer]; e.options = shuffle(e.options); e.answer = e.options.indexOf(r); }
@@ -431,7 +519,7 @@ JSON: {"correct":true|false,"corrected":"learner's answer with minimal fixes, as
   }
   if (ex.type === 'build' || ex.type === 'listen') {
     const got = d.built.map(k => ex.pieces[k]).join(' '), flat = x => deaccent(norm(x)).replace(/ /g, '');
-    const ok = flat(got) === flat(ex.answer); // без пробелов: в японском кусочки пишутся слитно
+    const ok = [ex.answer, ...(ex.type === 'build' && Array.isArray(ex.alt) ? ex.alt : [])].some(a => flat(got) === flat(a)); // alt: другой верный порядок слов; без пробелов: в японском кусочки пишутся слитно
     return result(ok, ex.answer, ex.type === 'listen' ? ex.ru : ex.explain_ru, ok ? null : { front: ex.type === 'listen' ? '🎧 ' + ex.answer : ex.ru, back: ex.answer, example: ex.type === 'listen' ? ex.ru : (ex.explain_ru || '') });
   }
   if (ex.type === 'speak') {
@@ -565,14 +653,15 @@ JSON: {"exercises":[5 items in this order: fix, dialog, reply, gap, translate]}
   dialog: {"type":"dialog","audio":"a short natural dialogue in the target language, 3-4 lines, each line starting with —, using lesson words","q_ru":"comprehension question in Russian","options":["4 short options in Russian"],"answer":index,"explain_ru":"short explanation in Russian"}
   reply: {"type":"reply","q":"an open personal question in the target language about the lesson topic","q_ru":"Russian translation","answer":"a sample natural answer, 1-2 sentences"}
   gap: {"type":"gap","q":"target sentence with ___ for one missing word","answer":"missing word","options":["the answer + 3 plausible wrong words"],"hint_ru":"Russian translation","explain_ru":""}
-  translate: {"type":"translate","ru":"Russian sentence","answer":"best target-language translation","explain_ru":""}` + LESSON_RULE + ' "audio" is a target-language field too.';
+  translate: {"type":"translate","ru":"Russian sentence","answer":"best target-language translation","explain_ru":""}` + LESSON_RULE + ' "audio" is a target-language field too.' + LESSON_QA;
 }
 function extPrefetch(ls) {
   if (!aiReady()) return;
   const id = ls.title_ru + '|' + (ls.text || '').slice(0, 40);
   if (extJob && extJob.id === id) return extJob.p;
-  const p = ai(teacher(), extPrompt(ls), { temperature: 0.8, timeout: 90000, fast: true })
-    .then(r => { const ex = (r.exercises || []).filter(e => !lessonHasRussianInTarget({ exercises: [e] })); if (!ex.length) throw new Error('Задания не получились, попробуй ещё раз'); return ex; });
+  const k = lkey(), sys = teacher(), rev = reviewPrompt(), name = [me().name, nameIn()];
+  const p = ai(sys, extPrompt(ls), { temperature: 0.8, timeout: 90000, fast: true })
+    .then(r => proofread(lessonClean({ exercises: r.exercises }, k, name), k, name, sys, rev)).then(r => { const ex = r.exercises; if (!ex.length) throw new Error('Задания не получились, попробуй ещё раз'); return ex; });
   extJob = { id, p }; p.catch(() => { extJob = null; });
   return p;
 }
