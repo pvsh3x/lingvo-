@@ -11,7 +11,7 @@ const lesson = {title_ru:"Утро",topic:"m",text:"Hi.",text_ru:"Привет."
    r.fulfill({json:{candidates:[{content:{parts:[{text:JSON.stringify(o)}]}}]}});});
  await ctx.route('http://localhost:4173/**', r=>{const f=new URL(r.request().url()).pathname.slice(1)||'index.html'; r.fulfill({path:ROOT+f});});
  const p=await ctx.newPage(); p.on('pageerror',e=>errs.push(e.message));
- await p.goto('http://localhost:4173/'); await p.click('text=Павел'); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(500);
+ await p.goto('http://localhost:4173/'); await p.click('text=Павел'); await p.waitForTimeout(150); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(500);
  console.log('canRecord', await p.evaluate(()=>[canRecord(), !!navigator.mediaDevices, isSecureContext]));
  await p.evaluate(()=>A.openNode(prog())); await p.waitForSelector('text=Поехали'); await p.click('text=Поехали');
  await p.click('#mic',{force:true}); await p.waitForTimeout(1500); await p.click('#mic',{force:true}); await p.waitForTimeout(2500);

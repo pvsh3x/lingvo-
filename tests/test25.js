@@ -24,10 +24,10 @@ const LES={
  await p.evaluate(()=>{location.hash='#home'; route();}); await p.waitForTimeout(500);
  console.log('old', await p.evaluate(()=>JSON.stringify({langs:myLangs(),es:L().xp,lang:me().lang,seg:document.querySelectorAll('.seg button').length})));
  // 2. включаем новые языки в Профиле
- await p.evaluate(()=>location.hash='#settings'); await p.waitForTimeout(300);
+ await p.evaluate(()=>location.hash='#settings/langs'); await p.waitForTimeout(300);
  for(const k of ['fr','pt','ja']) await p.locator(`.lang-row input[onchange*="'${k}'"]`).check();
  await p.waitForTimeout(200); await p.locator('.card:has-text("Мои языки")').first().screenshot({path:OUT+'25-langs.png'});
- console.log('on', await p.evaluate(()=>myLangs().join(',')), 'ptVariantSeg', await p.isVisible('button:has-text("🇵🇹 Португалия")'));
+ console.log('on', await p.evaluate(()=>myLangs().join(',')), 'ptVariantSeg', await p.isVisible('button:has-text("Португалия")'));
  // 3. у каждого языка: урок с нужной грамматикой и языком, главная, произношение, пары, экзамен, прогресс без ошибок
  for(const k of ['fr','pt','ja']){
    await p.evaluate(k=>{A.setLang(k); localStorage.removeItem('lingvo-prefetch2'); location.hash='#home';},k); await p.waitForTimeout(300);
@@ -52,11 +52,11 @@ const LES={
  // 5. португальский: по умолчанию Португалия, переключатель на Бразилию меняет курс, голос и экзамен
  await p.evaluate(()=>{ A.setLang('pt'); });
  const eu=await p.evaluate(()=>({t:langInfo().target,tts:ttsCfg('pt').accent,ex:exOf().name,flag:langInfo().flag}));
- await p.evaluate(()=>{ location.hash='#settings'; }); await p.waitForTimeout(200); await p.click('button:has-text("🇧🇷 Бразилия")'); await p.waitForTimeout(200);
+ await p.evaluate(()=>{ location.hash='#settings/langs'; }); await p.waitForTimeout(200); await p.click('button:has-text("Бразилия")'); await p.waitForTimeout(200);
  const br=await p.evaluate(()=>({t:langInfo().target,tts:ttsCfg('pt').accent,ex:exOf().name,flag:langInfo().flag,teacher:teacher().includes('Brazilian')}));
  console.log('pt eu', JSON.stringify(eu), 'br', JSON.stringify(br));
  // 6. выключаем французский: язык прячется, прогресс остаётся; включаем — всё на месте. Последний язык выключить нельзя
- await p.evaluate(()=>{ me().langs.fr.xp=77; A.setLang('fr'); location.hash='#settings'; }); await p.waitForTimeout(200);
+ await p.evaluate(()=>{ me().langs.fr.xp=77; A.setLang('fr'); location.hash='#settings/langs'; }); await p.waitForTimeout(200);
  await p.locator(`.lang-row input[onchange*="'fr'"]`).uncheck(); await p.waitForTimeout(200);
  const off=await p.evaluate(()=>({langs:myLangs().join(','),cur:me().lang,xp:me().langs.fr.xp}));
  await p.locator(`.lang-row input[onchange*="'fr'"]`).check(); await p.waitForTimeout(200);

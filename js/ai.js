@@ -69,7 +69,7 @@ async function ai(system, messages, opts = {}) {
 }
 async function aiCall(system, messages, opts) {
   const s = DB.settings;
-  if (!aiReady()) { location.hash = '#settings'; throw new Error('Сначала добавь ключ ИИ в настройках'); }
+  if (!aiReady()) { location.hash = '#settings/more'; throw new Error('Сначала добавь ключ ИИ в настройках'); }
   const temperature = opts.temperature ?? 0.8;
   if (s.provider === 'gemini') {
     if (!s.model) { try { await pickGeminiModel(); } catch (e) { throw new Error(humanError(e.message)); } }

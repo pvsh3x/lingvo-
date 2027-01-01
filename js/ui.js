@@ -133,9 +133,9 @@ const TAB_SVG = {
   settings: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5"/>',
 };
 function tabs(active) {
-  const items = [['home', '🏠', 'Сегодня'], ['cards', '🗂', 'Слова'], ['learn', '🎓', 'Обучение'], ['chat', '💬', 'Разговор'], ['settings', '⚙️', 'Профиль']];
+  const items = [['home', 'Сегодня'], ['cards', 'Слова'], ['learn', 'Обучение'], ['chat', 'Разговор'], ['settings', 'Профиль']];
   const svg = d => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
-  $('#tabs').innerHTML = items.map(([h, i, t]) => `<a href="#${h}" class="${h === active ? 'on' : ''}"><span>${ink() ? svg(TAB_SVG[h]) : i}</span><em>${t}</em></a>`).join('');
+  $('#tabs').innerHTML = items.map(([h, t]) => `<a href="#${h}" class="${h === active ? 'on' : ''}"><span>${svg(TAB_SVG[h])}</span><em>${t}</em></a>`).join('');
   $('#tabs').style.display = '';
 }
 // Новые разделы регистрируются из своих файлов: ROUTES.имя = [функция отрисовки, вкладка снизу, полноэкранный режим]
@@ -194,7 +194,7 @@ A.toggleLang = () => { const ls = myLangs(); A.setLang(ls[(ls.indexOf(me().lang)
 function langSwitch() {
   const p = me();
   const ls = myLangs(p), short = ls.length > 2; // больше двух языков — компактно: флаг и уровень
-  return `<div class="seg">${ls.map(k => `<button class="${p.lang === k ? 'on' : ''}" onclick="A.setLang('${k}')">${langInfo(k).flag} ${short ? '' : LANGS[k].name + ' · '}${p.langs[k].level}</button>`).join('')}</div>`;
+  return `<div class="seg${short ? ' lsh' : ''}">${ls.map(k => `<button class="${p.lang === k ? 'on' : ''}" onclick="A.setLang('${k}')">${langInfo(k).flag} ${short ? '' : LANGS[k].name + ' · '}${p.langs[k].level}</button>`).join('')}</div>`;
 }
 function ring(pct, size = 26) {
   const r = 10, c = 2 * Math.PI * r;

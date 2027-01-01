@@ -10,7 +10,7 @@ let tts=0; const wav=Buffer.alloc(4800).toString('base64');
    r.fulfill({json:{candidates:[{content:{parts:[{text:'{"text":"ok"}'}]}}]}});});
  await ctx.route('http://localhost:4173/**', r=>{const f=new URL(r.request().url()).pathname.slice(1)||'index.html'; r.fulfill({path:ROOT+f});});
  const p=await ctx.newPage(); p.on('pageerror',e=>errs.push(e.message));
- await p.goto('http://localhost:4173/'); await p.click('text=Павел'); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(500);
+ await p.goto('http://localhost:4173/'); await p.click('text=Павел'); await p.waitForTimeout(150); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(500);
  const res=await p.evaluate(async()=>{ const log=[]; const t0=Date.now();
    window.sysSpeak=(t)=>log.push('sys '+t+' @'+(Date.now()-t0)); window.playBlob=async()=>log.push('live @'+(Date.now()-t0));
    speak('Hello there','en'); await new Promise(r=>setTimeout(r,5000));

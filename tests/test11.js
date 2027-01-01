@@ -9,7 +9,7 @@ const lesson = {title_ru:"Утро",topic:"morning",text:"Anna wakes up.",text_r
    const t=JSON.stringify(r.request().postDataJSON()); const o=t.includes('Create a lesson')?lesson:{text:'ok'}; r.fulfill({json:{candidates:[{content:{parts:[{text:JSON.stringify(o)}]}}]}});});
  await ctx.route('http://app.test/**', r=>{const f=new URL(r.request().url()).pathname.slice(1)||'index.html'; r.fulfill({path:ROOT+f});});
  const p=await ctx.newPage(); p.on('pageerror',e=>errs.push(e.message));
- await p.goto('http://app.test/'); await p.click('text=Павел'); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(500);
+ await p.goto('http://app.test/'); await p.click('text=Павел'); await p.waitForTimeout(150); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(500);
  // streak history: 8 days with xp, missing yesterday, 1 freeze
  await p.evaluate(()=>{ const pr=me(); const s=L(); for(let i=2;i<10;i++) s.days[todayKey(new Date(Date.now()-i*DAY))]=20; pr.freezes=1; save(); });
  await p.goto('http://app.test/index.html#home'); await p.waitForTimeout(600);

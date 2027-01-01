@@ -9,14 +9,14 @@ const story={title:"The Wrong Order",title_ru:"Не тот заказ",sentences
    r.fulfill({json:{candidates:[{content:{parts:[{text:JSON.stringify(o)}]}}]}});});
  await ctx.route('http://localhost:4173/**', r=>{const f=new URL(r.request().url()).pathname.slice(1)||'index.html'; r.fulfill({path:ROOT+f});});
  const p=await ctx.newPage(); p.on('pageerror',e=>errs.push(e.message));
- await p.goto('http://localhost:4173/'); await p.click('text=Вероника'); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(500);
+ await p.goto('http://localhost:4173/'); await p.click('text=Вероника'); await p.waitForTimeout(150); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(500);
  await p.evaluate(()=>location.hash='#story'); await p.waitForTimeout(400); await p.screenshot({path:OUT+'14-list.png'});
  await p.click('text=Утро в кафе'); await p.waitForSelector('text=The Wrong Order');
  await p.click('text=Показать текст'); await p.click('text=Перевод');
- await p.click('.tw >> nth=2'); await p.waitForTimeout(800); console.log('pop', (await p.textContent('#wpop')).trim().replace(/\s+/g,' ')); await p.screenshot({path:OUT+'14-tap.png'}); await p.click('#wpop button:has-text("＋")'); await p.click('#wpop button:has-text("✕")'); await p.evaluate(()=>document.querySelector('#ssb0').scrollIntoView({block:'center'})); await p.click('#ssb0',{force:true}); await p.waitForTimeout(1200); await p.click('#ssb0',{force:true}); await p.waitForTimeout(2000);
+ await p.click('.tw >> nth=2'); await p.waitForTimeout(800); console.log('pop', (await p.textContent('#wpop')).trim().replace(/\s+/g,' ')); await p.screenshot({path:OUT+'14-tap.png'}); await p.click('#wpop button:has-text("＋")'); await p.click('#wpop button[aria-label="Закрыть"]'); await p.evaluate(()=>document.querySelector('#ssb0').scrollIntoView({block:'center'})); await p.click('#ssb0',{force:true}); await p.waitForTimeout(1200); await p.click('#ssb0',{force:true}); await p.waitForTimeout(2000);
  console.log('hash', await p.evaluate(()=>location.hash), await p.locator('[id^=ss]').count()); console.log('shadow', await p.textContent('#ss0'));
  await p.click('text=Добавить все в карточки'); 
- await p.click('button:has-text("флэт уайт")'); await p.click('button:has-text("в баре")'); await p.click('text=Готово ✓'); await p.waitForTimeout(400);
+ await p.click('button:has-text("флэт уайт")'); await p.click('button:has-text("в баре")'); await p.click('text=Готово'); await p.waitForTimeout(400);
  console.log('done', await p.isVisible('text=История пройдена'), await p.evaluate(()=>[L().cards.length, dayXP(me(),todayKey())]));
  await p.screenshot({path:OUT+'14-story.png',fullPage:true});
  await p.evaluate(()=>location.hash='#story'); await p.waitForTimeout(300); console.log('list', await p.isVisible('text=Мои истории'));

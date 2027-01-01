@@ -17,15 +17,15 @@ function reply(t){
  const errs=[];
  // Pavel: create profile, key, generate link
  let ctx=await mk('light'); let p=await ctx.newPage(); p.on('pageerror',e=>errs.push(e.message)); p.on('dialog',d=>d.accept());
- await p.goto('http://app.test/'); await p.click('text=Павел'); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForSelector('text=Работает');
- await p.goto('http://app.test/#settings'); await p.click('summary'); await p.screenshot({path:OUT+'6-admin.png',fullPage:true});
+ await p.goto('http://app.test/'); await p.click('text=Павел'); await p.waitForTimeout(150); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForSelector('text=Работает');
+ await p.goto('http://app.test/#settings/more'); await p.click('summary'); await p.screenshot({path:OUT+'6-admin.png',fullPage:true});
  const link = await p.evaluate(()=>{const st=DB.settings, pr=PRESETS[1]; const cfg={v:1,provider:st.provider,key:st.key,models:st.models,model:st.model,theme:st.theme,profile:{name:pr.name,avatar:pr.avatar,style:pr.style,levels:pr.levels}}; return location.origin+location.pathname+'#setup='+btoa(unescape(encodeURIComponent(JSON.stringify(cfg))));});
  await p.goto('http://app.test/#home'); await p.click('.unit-theory'); await p.waitForSelector('text=Типичные ошибки'); await p.screenshot({path:OUT+'6-theory.png'});
  await p.goto('http://app.test/#pron/0'); await p.waitForSelector('text=Скажи вслух'); await p.screenshot({path:OUT+'6-pron.png'});
  await p.goto('http://app.test/#exam'); await p.waitForTimeout(300); await p.screenshot({path:OUT+'6-exam.png'});
  await p.click('text=Writing Task 2'); await p.waitForSelector('#txt'); await p.fill('#txt','Some people believe that this is good and others think it is bad.'); await p.click('text=Проверить'); await p.waitForSelector('text=Band 6.0'); await p.screenshot({path:OUT+'6-examwrite.png'});
  await p.goto('http://app.test/#exam'); await p.click('text=Разговор с экзаменатором'); await p.waitForSelector('text=hometown');
- for(const t of ['I am from Kyiv','It is a big city','I like parks']){ await p.fill('#say',t); await p.click('button:has-text("➤")'); await p.waitForTimeout(400);} 
+ for(const t of ['I am from Kyiv','It is a big city','I like parks']){ await p.fill('#say',t); await p.click('button[aria-label="Отправить"]'); await p.waitForTimeout(400);} 
  await p.click('text=Завершить'); await p.waitForSelector('text=Band 6.5'); await p.screenshot({path:OUT+'6-examtalk.png'});
  await ctx.close();
  // Veronika: open link fresh

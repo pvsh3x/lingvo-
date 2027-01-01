@@ -489,7 +489,7 @@ body.ink .msg.ai{border-width:1px} body.ink .msg.me{color:var(--cream)}
 body.ink .profile-pick button{box-shadow:none;border-width:1px;font-family:var(--serif)}
 @media (max-width:350px){body.ink h1{font-size:29px}body.ink .tabs a.on{padding:0 12px}.tl{padding:12px}}
 body.ink .seg:not(.wrap) button{font-size:15px;padding:9px 4px;min-width:0}
-body.ink input[type=checkbox]{accent-color:var(--good)}
+
 .vt td,.vt th{padding:7px 6px}.vt{font-size:14.5px}
 .center .mascot{margin-left:auto;margin-right:auto}
 .shelf .bar{height:5px;margin-top:10px;background:rgba(127,127,127,.3)}.shelf .bar:empty{visibility:hidden} body.ink .shelf .bar i{background:var(--cream)}body.ink .shelf .pat3 .bar i{background:#2a1a06}
@@ -497,3 +497,32 @@ body.ink .tl-i,body.ink .task .ico,body.ink .wb-ico{color:#231d2b}
 .seg.wrap button{flex:1 1 auto;font-size:15px;padding:9px 8px}
 .row>.btn.grow{min-width:0;padding-left:8px;padding-right:8px}
 @media (max-width:380px){.tl b{font-size:16px}body.ink .tl b{font-size:17px}.tl{padding:12px}body.ink .tl{padding:14px 12px}.vt td,.vt th{padding:6px 4px;font-size:13.5px}}
+
+/* ---------- Иконки вместо системных эмодзи (js/icons.js) ---------- */
+.i{width:1.2em;height:1.2em;flex:none;display:inline-block;vertical-align:-.24em;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+.i.fl{border-radius:50%;overflow:hidden;stroke:none;box-shadow:0 0 0 1px rgba(127,127,127,.35)}
+.i-good{color:var(--good-d)}.i-bad{color:var(--bad)}.i-warn{color:var(--warn-d)}.i-fire{color:var(--warn)}.i-ice{color:#38a9e0}.i-love{color:#e5588a}.i-fill{fill:currentColor}
+.btn .i,.node .i,.opt .i,.thero .i,.streak .i,.unit .i{color:inherit}
+.tl-i,.task .ico,.wb-ico{color:var(--lang)}
+.big-audio button,.mic{color:#fff}
+.node{display:grid;place-items:center}
+.tabs a span{filter:none;opacity:1}
+/* галочки и переключатели */
+input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:26px;height:26px;margin:0;border:2px solid var(--line2);border-radius:9px;background:transparent;display:inline-grid;place-items:center;cursor:pointer;transition:background .15s,border-color .15s}
+input[type=checkbox]::before{content:"";width:12px;height:6px;border:solid #fff;border-width:0 0 2.6px 2.6px;transform:translateY(-2px) rotate(-45deg) scale(0);transition:transform .15s}
+input[type=checkbox]:checked{background:var(--lang);border-color:var(--lang)}
+input[type=checkbox]:checked::before{transform:translateY(-2px) rotate(-45deg) scale(1)}
+input[type=checkbox]:disabled{opacity:.55}
+input[type=checkbox]:focus-visible{outline:3px solid color-mix(in srgb,var(--lang) 45%,transparent);outline-offset:2px}
+input.sw[type=checkbox]{width:50px;height:30px;border-radius:99px;justify-items:start;background:var(--line2);border-color:transparent}
+input.sw[type=checkbox]::before{width:22px;height:22px;margin-left:2px;border:0;border-radius:50%;background:#fff;transform:none;transition:transform .18s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+input.sw[type=checkbox]:checked{background:var(--lang)}
+input.sw[type=checkbox]:checked::before{transform:translateX(20px)}
+/* вкладки профиля */
+.seg.stabs{margin:10px 0 14px}.seg.stabs button,body.ink .seg.stabs button{flex:1 1 auto;padding:10px 6px;font-size:14px;white-space:nowrap;min-width:0}
+.lang-row{min-height:52px}
+details.sub{border-top:1px solid var(--line2);padding:4px 0}details.sub>summary{padding:12px 0;font-weight:700;cursor:pointer}details.sub[open]{padding-bottom:16px}
+.seg button .i{margin-right:.35em}.seg.lsh button .i{display:block;margin:0 auto 4px;width:1.5em;height:1.5em}
+.node.cur,.node.done{color:#fff}
+input[type=range]{accent-color:var(--lang)}
+.wb-topic .ico{font-size:28px;color:var(--lang)}

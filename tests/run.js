@@ -28,6 +28,7 @@ const EXPECT = {
   test26: [/fr talk true words le croissant,la baguette lang fr/, /pt talk true words o pastel de nata,a bica lang pt/, /ja talk true words コーヒー,おちゃ lang ja/, /errs \[\]/],
   test28: [/migrate ink,sweet/, /classic kept classic/, /plan words,fix,lesson,verbs,last/, /after words words\+/, /after fix fix\+ wrong 0/, /returns at 4 tomorrow true/, /verbs done true cards 6 stats 10/, /again 0/, /accents 10111/,
     /forms tengo tienes tiene tenemos tenéis tienen\|durmieron\|empecemos\|fuéramos\|studies\|running/, /bonus true true/, /fix last bonus true/, /bad \n/, /words true 18/, /weak ok/, /wide ink none/, /wide classic none/, /wide sweet none/, /fr false/, /errs \[\]/],
+  test29: [/emoji left none/, /tabs Обо мне,Языки,Вид,Голос,Ещё #settings\/look true/, /mute true/, /stay #settings\/langs 4/, /live Сказать вслух\|Остановить запись\|true\|Павел\|ок 🎉/, /errs \[\]/],
   test27: [/A es=es resume - /, /A2 Французский/, /B Французский урок resume fr/, /C healed true/, /C2 Французский/, /D Французский/, /guess true/, /errs \[\]/],
   test25: [/old \{"langs":\["en","es"\],"es":120/, /on en,es,fr,pt,ja ptVariantSeg true/, /fr lessonGrammar true/, /pt lessonGrammar true target European Portuguese/, /ja lessonGrammar true/, /ja build correct 1/, /"sm2":1/, /br \{"t":"Brazilian Portuguese","tts":"pt-BR","ex":"Celpe-Bras"/, /back 77 5 es kept 120 1/, /fixProfile en/, /cycle es,fr,pt,ja,en/, /setup en,es,fr,pt,ja en.xp=120/, /errs \[\]/],
 };
