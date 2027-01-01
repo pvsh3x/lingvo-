@@ -144,6 +144,7 @@ function route() {
   stopSpeech(); document.getElementById('wpop')?.remove();
   const h = (location.hash || '#home').slice(1).split('/')[0];
   if (h !== 'progress') view.progSynced = false;
+  $('#wpop')?.remove();
   for (const k of Object.keys(LANGS)) if (k !== 'en') document.body.classList.toggle(k, !!me() && me().lang === k);
   document.body.classList.toggle('sweet', sweet()); document.body.classList.toggle('ink', ink());
   document.body.classList.toggle('talking', h === 'talk');
