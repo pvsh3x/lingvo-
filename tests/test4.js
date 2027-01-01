@@ -56,7 +56,7 @@ function reply(body){
   await p.click('text=Продолжить'); await shot('12-path-after');
   await p.click('.node.cur'); await p.click('.node.cur').catch(()=>{});
   await p.goto('http://app.test/#home'); await p.evaluate(()=>{const s=JSON.parse(localStorage['lingvo-v1']);const e=s.profiles[0].langs.en; e.prog={[e.level]:4};localStorage['lingvo-v1']=JSON.stringify(s)}); await p.reload();
-  await p.click('.node.cur'); await p.waitForSelector('text=What\'s your name'); await p.fill('#say','I is Pavel'); await p.click('button:has-text("➤")'); await p.waitForSelector('.fix'); await p.screenshot({path:OUT+''+scheme+'-13-talk.png'});
+  await p.click('.node.cur'); await p.waitForSelector('text=What\'s your name'); await p.fill('#say','I is Pavel'); await p.click('button[aria-label="Отправить"]'); await p.waitForSelector('.fix'); await p.screenshot({path:OUT+''+scheme+'-13-talk.png'});
   await p.goto('http://app.test/#review'); await p.click('text=Показать ответ'); await shot('14-review');
   console.log(scheme, errs); await ctx.close();
   }

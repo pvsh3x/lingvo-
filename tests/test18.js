@@ -12,7 +12,7 @@ const mk=(ru)=>({title_ru:"Знакомство",topic:"m",text:ru?"— ¡Hola! 
    r.fulfill({json:{candidates:[{content:{parts:[{text:JSON.stringify(o)}]}}]}});});
  await ctx.route('http://localhost:4173/**', r=>{const f=new URL(r.request().url()).pathname.slice(1)||'index.html'; r.fulfill({path:ROOT+f});});
  const p=await ctx.newPage(); p.on('pageerror',e=>errs.push(e.message));
- await p.goto('http://localhost:4173/'); await p.click('text=Павел'); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(500);
+ await p.goto('http://localhost:4173/'); await p.click('text=Павел'); await p.waitForTimeout(150); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(500);
  await p.evaluate(()=>{ me().lang='es'; save(); localStorage.removeItem('lingvo-prefetch2'); A.openNode(prog()); }); await p.waitForSelector('text=Поехали',{timeout:20000});
  console.log('lessonCalls', lessonCalls, 'text', (await p.evaluate(()=>view.data.lesson.text)).replace(/\n/g,' | '));
  await p.evaluate(()=>{ location.hash='#chat'; }); await p.waitForTimeout(300);

@@ -42,7 +42,7 @@ const { chromium, devices } = require('playwright');
  await p.click('.thero .btn'); await p.waitForSelector('.flash'); console.log('weak ok');
  await p.evaluate(()=>{delete L().plan; me().daily=null; wrongAdd({type:'choice',q:'Ella ___',options:['es','soy'],answer:0}); L().wrong.forEach(w=>w.due=1); dayPlan().steps.forEach(x=>x.id!=='fix'&&planDone(x.id)); L().wrong=[]; planDone('fix');}); console.log('fix last bonus', await p.evaluate(()=>me().daily.bonus));
  // ни один стиль не раздвигает экран
- for(const st of ['ink','classic','sweet']){ await p.evaluate(s=>A.setStyle(s),st); const wide=[]; for(const h of ['#home','#learn','#cards','#verbs','#path','#grammar','#settings','#progress']){ await go(h); if(await p.evaluate(()=>document.documentElement.scrollWidth>screen.width)) wide.push(h); await p.screenshot({path:`${OUT}28-${st}-${h.slice(1)}.png`}); } console.log('wide', st, wide.join()||'none'); }
+ for(const st of ['ink','classic','sweet']){ await p.evaluate(s=>A.setStyle(s),st); const wide=[]; for(const h of ['#home','#learn','#cards','#verbs','#path','#grammar','#settings','#settings/langs','#settings/look','#settings/voice','#settings/more','#progress']){ await go(h); if(await p.evaluate(()=>document.documentElement.scrollWidth>screen.width)) wide.push(h); await p.screenshot({path:`${OUT}28-${st}-${h.slice(1).replace('/','-')}.png`}); } console.log('wide', st, wide.join()||'none'); }
  // язык без тренажёра: в плане нет шага с глаголами
  await p.evaluate(()=>{A.langOn('fr',true); A.setLang('fr');}); await go('#home'); console.log('fr', (await steps()).includes('verbs'));
  console.log('errs', errs); await b.close();})().catch(e=>{console.error('FAIL',e.message);process.exit(1)});

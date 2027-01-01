@@ -255,7 +255,7 @@ A.bug = async () => {
 function errorCard(e, retry) {
   logErr('card', e?.message || e);
   return `<div class="card center">${mascot('sad', 90)}<h2>Не получилось</h2><p>${esc(e.message || e)}</p>
-    <div class="row" style="justify-content:center"><button class="btn" onclick="${retry}">Ещё раз</button><a class="btn ghost" href="#settings">Настройки</a></div></div>`;
+    <div class="row" style="justify-content:center"><button class="btn" onclick="${retry}">Ещё раз</button><a class="btn ghost" href="#settings/more">Настройки</a></div></div>`;
 }
 function renderIntro() {
   const ls = view.data.lesson;

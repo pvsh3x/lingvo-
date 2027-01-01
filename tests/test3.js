@@ -41,7 +41,7 @@ function reply(body){
   await shot('02b'); await p.goto('http://app.test/#cards'); await p.fill('#nw','яблоко'); await p.click('button:has-text("＋")'); await p.waitForTimeout(500); await shot('09-cards');
   await p.click('.thero .btn'); await p.click('text=Показать ответ'); await shot('10-review'); await p.click('text=Хорошо');
   await p.goto('http://app.test/#chat'); await shot('11-chatlist'); await p.click('text=В кафе'); await p.waitForSelector('text=What would you like');
-  await p.fill('#say','I wants coffee'); await p.click('button:has-text("➤")'); await p.waitForSelector('.fix'); await shot('12-talk');
+  await p.fill('#say','I wants coffee'); await p.click('button[aria-label="Отправить"]'); await p.waitForSelector('.fix'); await shot('12-talk');
   await p.click('text=Завершить'); await shot('13-talkend');
   await p.goto('http://app.test/#write'); await p.waitForSelector('#txt'); await p.fill('#txt','I goed to the park with my friend.'); await p.click('text=Проверить'); await p.waitForSelector('text=Разбор текста'); await shot('14-write');
   await p.goto('http://app.test/#placement'); await p.click('text=Начать'); 

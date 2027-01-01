@@ -14,8 +14,8 @@ let wrongOnce=false, delay=0;
    r.fulfill({json:{candidates:[{content:{parts:[{text:JSON.stringify(o)}]}}]}}).catch(()=>{});});
  await ctx.route('http://localhost:4173/**', r=>{const f=new URL(r.request().url()).pathname.slice(1)||'index.html'; r.fulfill({path:ROOT+f});});
  const p=await ctx.newPage(); p.on('pageerror',e=>errs.push(e.message)); p.on('dialog',d=>d.accept());
- await p.goto('http://localhost:4173/'); await p.click('text=Павел'); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(300);
- await p.evaluate(()=>{DB.settings.tts={mode:'system'}; save(); location.hash='#settings';}); await p.waitForTimeout(300);
+ await p.goto('http://localhost:4173/'); await p.click('text=Павел'); await p.waitForTimeout(150); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(300);
+ await p.evaluate(()=>{DB.settings.tts={mode:'system'}; save(); location.hash='#settings/langs';}); await p.waitForTimeout(300);
  await p.locator(`.lang-row input[onchange*="'fr'"]`).check();
  const clean=l=>p.evaluate(l=>{location.hash='#home'; view.node=null; view.name=''; view.data={}; Object.keys(localStorage).filter(k=>/^lingvo-(arc|prefetch2|session)/.test(k)).forEach(k=>localStorage.removeItem(k)); me().lang=l; save(); window.prefetchLesson=()=>{};},l).then(()=>p.waitForTimeout(300));
  // что хранится под французским языком: уроки, архив и «Продолжить урок»

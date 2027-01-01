@@ -2,19 +2,30 @@
 'use strict';
 
 /* ---------- Настройки ---------- */
+/* Профиль разбит на короткие вкладки: #settings/<вкладка> */
+const SET_TABS = [['me', 'Обо мне'], ['langs', 'Языки'], ['look', 'Вид'], ['voice', 'Голос'], ['more', 'Ещё']];
+const setTab = () => { const k = location.hash.split('/')[1]; return SET_TABS.some(t => t[0] === k) ? k : 'me'; };
+A.setTab = k => { history.replaceState(null, '', '#settings/' + k); renderSettings(); };
 function renderSettings() {
-  const p = me(), st = DB.settings;
-  setView(`
-    <h1>Профиль</h1>
+  const p = me(), st = DB.settings, tab = setTab(), sub = i => `${(view.sub || {})[i] ? 'open' : ''} ontoggle="(view.sub=view.sub||{})[${i}]=this.open"`;
+  const body = {
+    me: () => `
     <a class="streak" href="#progress"><span class="grow"><small>Серия</small><b>${streak(p)} <em>${plural(streak(p), 'день', 'дня', 'дней')}</em></b><i>Прогресс, баллы и ваш парный зачёт</i></span><span class="wk">${Array.from({ length: 7 }, (_, i) => `<i class="${dayOk(p, todayKey(new Date(Date.now() - (6 - i) * DAY))) ? 'on' : ''}"></i>`).join('')}</span><span>›</span></a>
-    <div class="card"><b>${p.avatar} Профиль</b>
+    <div class="card">
       <label>Имя</label><input type="text" value="${esc(p.name)}" onchange="A.setP('name',this.value)">
-      <label>Мои языки и уровни</label>${langRows(p)}
-      <label>Интересы (уроки и темы подстроятся)</label><input type="text" value="${esc(p.interests)}" placeholder="футбол, психология, IT, кулинария…" onchange="A.setP('interests',this.value)">
       <label>Дневная цель</label><select onchange="A.setP('goal',+this.value)">${[[30, 'Легко · 30'], [50, 'Нормально · 50'], [80, 'Серьёзно · 80'], [120, 'Интенсив · 120']].map(([v, t]) => `<option value="${v}" ${p.goal === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
-      <label>Стиль</label><div class="seg">${[['ink', '🎨 Афиша'], ['classic', '🦊 Классика'], ['sweet', '🌸 Розовый']].map(([k, t]) => `<button class="${(p.style || 'classic') === k ? 'on' : ''}" onclick="A.setStyle('${k}')">${t}</button>`).join('')}</div>
+      <label>Интересы (уроки и темы подстроятся)</label><input type="text" value="${esc(p.interests)}" placeholder="футбол, психология, IT, кулинария…" onchange="A.setP('interests',this.value)">
+    </div>`,
+    langs: () => `
+    <div class="card"><b>Мои языки и уровни</b>${langRows(p)}</div>`,
+    look: () => `
+    <div class="card">
+      <label>Стиль</label><div class="seg">${[['ink', 'Афиша'], ['classic', 'Классика'], ['sweet', 'Розовый']].map(([k, t]) => `<button class="${(p.style || 'classic') === k ? 'on' : ''}" onclick="A.setStyle('${k}')">${t}</button>`).join('')}</div>
       <label>Тема</label><div class="seg">${[['light', '☀️ Светлая'], ['dark', '🌙 Тёмная'], ['auto', '📱 Авто']].map(([k, t]) => `<button class="${st.theme === k ? 'on' : ''}" onclick="A.setTheme('${k}')">${t}</button>`).join('')}</div>
-      <label class="row" style="justify-content:space-between">Звуки в уроках <input type="checkbox" ${st.mute ? '' : 'checked'} onchange="A.setMute(!this.checked)" style="width:24px;height:24px"></label>
+      <label class="row" style="justify-content:space-between">Звуки в уроках <input type="checkbox" ${st.mute ? '' : 'checked'} onchange="A.setMute(!this.checked)" class="sw"></label>
+    </div>`,
+    voice: () => `
+    <div class="card">
       <label>Скорость озвучки</label><input type="range" min="0.6" max="1.2" step="0.05" value="${st.rate}" style="width:100%" onchange="A.setRate(this.value)">
       <button class="btn ghost block" style="margin-top:12px" onclick="A.say(${attr(langInfo().hello)})">🔊 Проверить голос</button>
     </div>
@@ -28,24 +39,26 @@ function renderSettings() {
       ${ttsOn() ? `<p class="small muted" style="margin-top:10px">Бесплатный лимит Google на живые голоса небольшой. Всё, что уже прозвучало, сохраняется в телефоне и больше лимит не тратит. Если лимит закончится, на время включится голос iPhone.</p>` : `<details class="small muted" style="margin-top:10px"><summary>Хочешь голоса ещё красивее?</summary>
         <p>На iPhone можно бесплатно скачать улучшенные голоса: Настройки → Универсальный доступ → Read &amp; Speak (Устный контент) → Голоса. Но Safari показывает приложениям не все голоса, поэтому лучше включить «✨ Живые голоса» выше.</p></details>`}
     </div>
+`,
+    more: () => `
     ${syncOn() ? tgCard() : ''}
     ${st.admin !== false ? `<details class="card admin" ${view.adminOpen ? 'open' : ''} ontoggle="view.adminOpen=this.open"><summary>🔧 Администратор</summary>
     <p class="small muted">Технические настройки. Вероника их не увидит, если настроить её телефон по ссылке ниже.</p>
-    <div class="card"><b>🔗 Настроить телефон Вероники</b>
+    <details class="sub" ${sub(0)}><summary>🔗 Настроить телефон Вероники</summary>
       <p class="small muted">Создай ссылку и отправь её Веронике в личные сообщения. Она откроет ссылку в Safari, и приложение само настроится: ключ ИИ, её профиль, уровни и розовый стиль. Ссылка содержит ключ, поэтому не публикуй её.</p>
       <select id="setupWho">${PRESETS.map((x, i) => `<option value="${i}" ${x.name === 'Вероника' ? 'selected' : ''}>${x.avatar} ${esc(x.name)} · ${Object.entries(x.levels).map(([k, l]) => LANGS[k].short + ' ' + l).join(' · ')}</option>`).join('')}</select>
       <label>Отдельный ключ Gemini для неё (по желанию)</label><input type="password" id="setupKey" value="${esc(st.setupKey || '')}" placeholder="если пусто, будет твой ключ" autocomplete="off" onchange="DB.settings.setupKey=this.value.trim();save()">
       <p class="small muted">Ключ из другого проекта Google даёт ей свой бесплатный лимит, и вы не будете тратить общий.</p>
-      <button class="btn block" style="margin-top:10px" onclick="A.setupLink()">Создать ссылку</button></div>
-    <div class="card"><b>🛰 Сервер Lingvo на хабе</b>
+      <button class="btn block" style="margin-top:10px" onclick="A.setupLink()">Создать ссылку</button></details>
+    <details class="sub" ${sub(1)}><summary>🛰 Сервер Lingvo на хабе</summary>
       <p class="small muted">Синхронизация, копия прогресса, парный стрик и Telegram-бот. Адрес вида https://имя.duckdns.org/lingvo, работает внутри VPN.</p>
       <label>Адрес сервера</label><input type="text" id="srvUrl" value="${esc(syncCfg().url || '')}" placeholder="https://<имя>.duckdns.org/lingvo" autocomplete="off">
       <label>Мой токен (${esc(p.name)})</label><input type="password" id="srvTok" value="${esc(syncCfg().token || '')}" autocomplete="off">
       <label>Токен Вероники (попадёт в ссылку настройки)</label><input type="password" id="srvTok2" value="${esc(syncCfg().partnerToken || '')}" autocomplete="off">
       <button class="btn block" style="margin-top:10px" onclick="A.srvSave()">Сохранить и проверить</button>
       <p id="srvres" class="small">${DB.syncInfo?.at ? 'Последняя синхронизация: ' + new Date(DB.syncInfo.at).toLocaleString('ru') : ''}${DB.syncInfo?.err ? '<br>⚠️ ' + esc(DB.syncInfo.err) : ''}</p>
-      ${syncOn() ? `<button class="btn ghost block sm" onclick="A.srvRestore()">⬇️ Восстановить мой прогресс с сервера</button>` : ''}</div>
-    <div class="card"><b>🔑 Искусственный интеллект</b>
+      ${syncOn() ? `<button class="btn ghost block sm" onclick="A.srvRestore()">⬇️ Восстановить мой прогресс с сервера</button>` : ''}</details>
+    <details class="sub" ${sub(2)}><summary>🔑 Искусственный интеллект</summary>
       <div class="seg" style="margin-top:10px"><button class="${st.provider === 'gemini' ? 'on' : ''}" onclick="A.setProv('gemini')">Google Gemini</button><button class="${st.provider === 'openai' ? 'on' : ''}" onclick="A.setProv('openai')">Другой (OpenAI-совм.)</button></div>
       ${st.provider === 'gemini' ? `
         <label>Ключ Gemini API</label><input type="password" id="key" value="${esc(st.key)}" placeholder="AIza…" autocomplete="off">
@@ -59,24 +72,26 @@ function renderSettings() {
       <button class="btn block" style="margin-top:12px" onclick="A.saveKey()">Сохранить и проверить</button>
       <p id="keyres" class="small"></p>
       ${st.provider === 'gemini' && st.key ? `<button class="btn ghost block sm" onclick="A.diag()">🩺 Диагностика связи с Google</button><pre id="diag" class="small" style="white-space:pre-wrap;margin:8px 0 0"></pre>` : ''}
-    </div>
-    <div class="card"><b>👥 Профили на этом телефоне</b>
+    </details>
+    <details class="sub" ${sub(3)}><summary>👥 Профили на этом телефоне</summary>
       ${DB.profiles.map(x => `<div class="list-item"><span>${x.avatar} ${esc(x.name)} ${x.id === p.id ? '<span class="pill">сейчас</span>' : ''}</span>${x.id !== p.id ? `<button class="btn sm ghost" onclick="A.switchProfile('${x.id}')">Переключиться</button>` : ''}</div>`).join('')}
-      <button class="btn ghost block" style="margin-top:8px" onclick="A.addProfile()">＋ Добавить профиль</button></div>
-    <div class="card"><b>💾 Резервная копия</b><p class="small muted">Все данные хранятся только на этом устройстве. Иногда сохраняй копию — например, перед сменой телефона.</p>
-      <div class="row"><button class="btn ghost grow" onclick="A.backup()">Скачать</button><label class="btn ghost grow" style="margin:0">Восстановить<input type="file" accept=".json" style="display:none" onchange="A.restore(this)"></label></div></div>
+      <button class="btn ghost block" style="margin-top:8px" onclick="A.addProfile()">＋ Добавить профиль</button></details>
+    <details class="sub" ${sub(4)}><summary>💾 Резервная копия</summary><p class="small muted">Все данные хранятся только на этом устройстве. Иногда сохраняй копию — например, перед сменой телефона.</p>
+      <div class="row"><button class="btn ghost grow" onclick="A.backup()">Скачать</button><label class="btn ghost grow" style="margin:0">Восстановить<input type="file" accept=".json" style="display:none" onchange="A.restore(this)"></label></div></details>
     <button class="btn ghost block sm" onclick="A.hideAdmin()">Скрыть панель администратора на этом телефоне</button>
     </details>` : ''}
     ${syncOn() ? `<button class="btn ghost block" onclick="A.bug()">🐞 Сообщить о баге</button>` : ''}
     <p class="center small muted" onclick="A.tapVer()" style="padding:12px">Lingvo · личная версия</p>
-  `);
-  fillVoiceList();
+`,
+  };
+  setView(`<h1>Профиль</h1><div class="seg stabs">${SET_TABS.map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" onclick="A.setTab('${k}')">${t}</button>`).join('')}</div>${body[tab]()}`);
+  if (tab === 'voice') fillVoiceList();
 }
 function plural(n, a, b, c) { n = Math.abs(n) % 100; const d = n % 10; return n > 10 && n < 20 ? c : d === 1 ? a : d > 1 && d < 5 ? b : c; }
 /* Карточка Telegram-напоминаний (видна всем, если подключён сервер) */
 function tgCard() {
   const h = view.hello;
-  if (!h) { syncApi('/api/hello').then(j => { view.hello = j; if (j.partner) { takePartner(j.partner, j.pairStreak); syncMute = true; save(); syncMute = false; } if (location.hash === '#settings') renderSettings(); }).catch(e => { view.hello = { err: e instanceof TypeError || e.name === 'TimeoutError' ? 'Нет связи с сервером. Проверь, что VPN включён. Если браузер спрашивал про доступ к устройствам в локальной сети, нужно разрешить.' : e.message }; if (location.hash === '#settings') renderSettings(); }); }
+  if (!h) { syncApi('/api/hello').then(j => { view.hello = j; if (j.partner) { takePartner(j.partner, j.pairStreak); syncMute = true; save(); syncMute = false; } if (here('settings')) renderSettings(); }).catch(e => { view.hello = { err: e instanceof TypeError || e.name === 'TimeoutError' ? 'Нет связи с сервером. Проверь, что VPN включён. Если браузер спрашивал про доступ к устройствам в локальной сети, нужно разрешить.' : e.message }; if (here('settings')) renderSettings(); }); }
   const bot = h?.bot, sw = sweet();
   const times = ['08:00', '12:00', '17:00', '18:00', '19:00', '20:00', '21:00', '22:00'];
   if (h?.remindAt && !times.includes(h.remindAt)) times.push(h.remindAt);
@@ -85,7 +100,7 @@ function tgCard() {
     ${!h ? '<div class="spinner" style="width:22px;height:22px"></div>' : h.err ? `<p class="small">⚠️ ${esc(h.err)}</p><button class="btn ghost sm" onclick="view.hello=null;renderSettings()">Повторить</button>` : !bot ? '<p class="small muted">Бот на сервере пока не настроен.</p>' : `
       ${bot.linked ? `<p>✅ Подключено к <b>@${esc(bot.username)}</b></p><button class="btn sm ghost" onclick="A.tgRelink(${attr(bot.link)})">Привязать другой Telegram</button>` : `<a class="btn block" href="${esc(bot.link)}" target="_blank" rel="noopener" onclick="setTimeout(()=>{view.hello=null},3000)">${sw ? '🌸' : '✈️'} Подключить Telegram</a><p class="small muted">Откроется бот. Нажми в нём «Start» (или «Запустить»), и всё готово.</p>`}
       <label>Во сколько напоминать</label><select onchange="A.tgTime(this.value)">${times.sort().map(t => `<option ${t === h.remindAt ? 'selected' : ''}>${t}</option>`).join('')}</select>
-      <label class="row" style="justify-content:space-between">Напоминания включены <input type="checkbox" ${h.muted ? '' : 'checked'} onchange="A.tgMute(!this.checked)" style="width:24px;height:24px"></label>`}
+      <label class="row" style="justify-content:space-between">Напоминания включены <input type="checkbox" ${h.muted ? '' : 'checked'} onchange="A.tgMute(!this.checked)" class="sw"></label>`}
     ${h && !h.err && h.pushKey ? pushBlock() : ''}
   </div>`;
 }
@@ -96,7 +111,7 @@ const standalone = () => matchMedia('(display-mode: standalone)').matches || nav
 function pushBlock() {
   const on = DB.settings.pushOn && typeof Notification !== 'undefined' && Notification.permission === 'granted';
   if (!pushSupported()) return `<p class="small muted" style="margin-top:10px">📲 ${isIOS() && !standalone() ? 'Пуш-уведомления на iPhone работают, если открыть Lingvo с экрана «Домой» (Поделиться → На экран «Домой»).' : 'Этот браузер не умеет пуш-уведомления, используй Telegram.'}</p>`;
-  return `<label class="row" style="justify-content:space-between;margin-top:6px">📲 Пуш на этот телефон <input type="checkbox" ${on ? 'checked' : ''} onchange="A.pushToggle(this.checked)" style="width:24px;height:24px"></label>
+  return `<label class="row" style="justify-content:space-between;margin-top:6px">📲 Пуш на этот телефон <input type="checkbox" ${on ? 'checked' : ''} onchange="A.pushToggle(this.checked)" class="sw"></label>
     <p class="small muted">Те же напоминания придут и обычным уведомлением${typeof Notification !== 'undefined' && Notification.permission === 'denied' ? '. ⚠️ Уведомления запрещены в настройках телефона для этого приложения' : ''}.</p>`;
 }
 const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
@@ -137,7 +152,7 @@ A.setLvl = (l, v) => { me().langs[l].level = v; save(); toast('Уровень: '
 function langRows(p) {
   const on = myLangs(p);
   return `<div class="lang-rows">${Object.entries(LANGS).map(([k, v]) => { const act = on.includes(k), s = p.langs[k];
-    return `<div class="row lang-row"><label class="row grow" style="gap:8px;margin:0;cursor:pointer"><input type="checkbox" ${act ? 'checked' : ''} ${act && on.length === 1 ? 'disabled' : ''} onchange="A.langOn('${k}',this.checked)" style="width:22px;height:22px;flex:0 0 auto">${langInfo(k).flag} ${v.name}</label>
+    return `<div class="row lang-row"><label class="row grow" style="gap:8px;margin:0;cursor:pointer"><input type="checkbox" ${act ? 'checked' : ''} ${act && on.length === 1 ? 'disabled' : ''} onchange="A.langOn('${k}',this.checked)">${langInfo(k).flag} ${v.name}</label>
       ${act ? `<select style="width:auto" onchange="A.setLvl('${k}',this.value)">${LEVELS.map(l => `<option ${s.level === l ? 'selected' : ''}>${l}</option>`).join('')}</select>` : ''}</div>
       ${act && k === 'pt' ? `<div class="seg" style="margin:4px 0 8px">${[['eu', '🇵🇹 Португалия'], ['br', '🇧🇷 Бразилия']].map(([x, t]) => `<button class="${(p.ptVariant || 'eu') === x ? 'on' : ''}" onclick="A.ptVariant('${x}')">${t}</button>`).join('')}</div>` : ''}`; }).join('')}
     <p class="small muted">Отметь язык, чтобы начать его учить. Если снять галочку, язык спрячется, а прогресс сохранится.</p></div>`;

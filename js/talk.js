@@ -67,7 +67,7 @@ A.mic = async () => {
   const b = $('#micb');
   if (canRecord()) {
     try {
-      if (!rec) { await recStart(30000); b.textContent = '⏹'; b.classList.add('bad'); $('#say').placeholder = 'Говори… нажми ⏹, когда закончишь'; return; }
+      if (!rec) { await recStart(30000); b.textContent = '⏹'; b.classList.add('bad'); $('#say').placeholder = 'Говори… нажми квадрат, когда закончишь'; return; }
       b.textContent = '…'; b.classList.remove('bad'); const blob = await recStop(); const wav = await toWav16(blob);
       $('#say').placeholder = 'Распознаю…';
       const t = await transcribe(wav);
