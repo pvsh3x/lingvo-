@@ -127,7 +127,7 @@ function buildVerbRound(t) {
       strict: plain !== alts[0] && all.includes(plain), // habló без ударения = hablo, это уже другая форма
       explain_ru: verbRow(v, t.id) };
   });
-  return { title_ru: 'Глаголы: ' + t.n, topic: 'verbs', words: [], exercises: ex.map(e => prepEx(e)).filter(Boolean) };
+  return { title_ru: 'Глаголы: ' + t.n, topic: 'verbs', _lang: lkey(), words: [], exercises: ex.map(e => prepEx(e)).filter(Boolean) };
 }
 function verbTrack(ex, ok) { const f = verbState().f, k = ex.inf + '|' + ex.tid, x = f[k] || [0, 0]; if (ok) { x[0]++; x[1] = Math.max(0, x[1] - 1); } else { x[1] = Math.min(5, x[1] + 2); } f[k] = x; }
 /* Проверка написанной формы: забытое ударение прощаем с подсказкой, если без него это не другая форма */

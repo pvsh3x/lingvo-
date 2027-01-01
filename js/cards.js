@@ -61,7 +61,7 @@ function renderReview() {
   if (!card) {
     view.name = '';
     setView(`<div class="card center"><div style="font-size:56px">✨</div><h1>Готово!</h1><p class="muted">Повторено: ${d.done}. Следующие карточки появятся, когда подойдёт их время.</p>
-      ${d.back ? `<a class="btn block" href="${d.back}">Вернуться к теме</a><div style="height:8px"></div>` : ''}<a class="btn ${d.back ? 'ghost ' : ''}block" href="#home">На главную</a></div>`);
+      ${d.back ? `<a class="btn block" href="${d.back}">${d.back === '#cards' ? 'К моим словам' : 'Вернуться к теме'}</a><div style="height:8px"></div>` : ''}<a class="btn ${d.back ? 'ghost ' : ''}block" href="#home">На главную</a></div>`);
     if (d.done) { confetti(); if (!dayPlan().steps.find(x => x.id === 'words')?.fresh && !dueCards().length) planDone('words'); } return;
   }
   const reverse = card.type === 'word' && card.reps >= 2 && card.reps % 2 === 0; // вспомни слово по переводу

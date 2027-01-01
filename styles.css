@@ -496,3 +496,4 @@ body.ink input[type=checkbox]{accent-color:var(--good)}
 body.ink .tl-i,body.ink .task .ico,body.ink .wb-ico{color:#231d2b}
 .seg.wrap button{flex:1 1 auto;font-size:15px;padding:9px 8px}
 .row>.btn.grow{min-width:0;padding-left:8px;padding-right:8px}
+@media (max-width:380px){.tl b{font-size:16px}body.ink .tl b{font-size:17px}.tl{padding:12px}body.ink .tl{padding:14px 12px}.vt td,.vt th{padding:6px 4px;font-size:13.5px}}

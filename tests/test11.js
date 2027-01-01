@@ -20,7 +20,7 @@ const lesson = {title_ru:"Утро",topic:"morning",text:"Anna wakes up.",text_r
  await p.click('.opt >> nth=0'); await p.click('#check'); await p.click('text=Продолжить'); await p.waitForTimeout(200);
  const before=await p.evaluate(()=>view.data.i);
  await p.goto('http://app.test/index.html#home'); await p.waitForTimeout(600);
- const resume=await p.$('text=Продолжить урок'); console.log('resume card', !!resume, 'i before', before);
+ const resume=await p.$('.pcard:has-text("продолжить · задание")'); console.log('resume card', !!resume, 'i before', before);
  await p.screenshot({path:OUT+'11-resume.png'});
  await resume.click(); await p.waitForTimeout(500); console.log('resumed i', await p.evaluate(()=>[view.data.i, location.hash]));
  // finish lesson
