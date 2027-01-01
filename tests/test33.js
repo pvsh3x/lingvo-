@@ -20,7 +20,7 @@ const srv=https.createServer({key:fs.readFileSync(D+'k.pem'),cert:fs.readFileSyn
  oldSw=false; p=await open(); console.log('upgraded', await until(()=>p.evaluate(async()=>{const k=await caches.keys(); return k.includes('lingvo-app')&&!k.includes('lingvo-v9')&&k.includes('lingvo-tts');})), 'files', await cached(p)>20, 'cards', await p.evaluate(()=>L().cards.length)); await p.close();
  // сеть зависла, пропала, или отвечает чужая страница входа
  for(const m of ['hang','portal']){ mode=m; p=await open(); console.log(m, p.ms<3000, await rel(p), await p.evaluate(()=>L().cards.length)); await p.close(); srv.closeAllConnections(); } mode='ok';
- await ctx.setOffline(true); p=await open(); console.log('offline', await rel(p)); await p.close(); await ctx.setOffline(false);
+ await ctx.setOffline(true); p=await open(); console.log('offline', await rel(p), 'library', await p.evaluate(()=>Object.keys(LANGS).map(l=>l+libAll(l).length+(WORD_SETS.every(x=>x[l])?'+':'-')).join())); await p.close(); await ctx.setOffline(false);
  // новая версия с недокачанным файлом не включается
  ver=1; broken='js/verbs.js'; p=await open(); await p.waitForTimeout(700); console.log('partial', await rel(p)); await p.reload(); await p.waitForSelector('#app h1'); console.log('still', await rel(p)); await p.close(); broken='';
  // новая версия скачалась: на нетронутой главной включается сама
