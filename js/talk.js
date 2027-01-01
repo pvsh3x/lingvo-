@@ -152,7 +152,7 @@ function renderWrite() {
   if (d.result) {
     const r = d.result;
     setView(`
-      <div class="row"><a href="#home" class="icon-btn">←</a><b class="grow">Разбор текста</b></div>
+      <div class="row"><a href="#learn" class="icon-btn">←</a><b class="grow">Разбор текста</b></div>
       <div class="card center">${r.exam_score ? `<p class="small muted">${esc(d.exam ? d.exam[1] : '')}</p><b style="font-size:34px">${esc(r.exam_score)}</b>${d.timer ? `<p class="small muted">${(() => { const m = Math.round(((d.timer.end || Date.now()) - d.timer.start) / 60e3); return m <= d.timer.min ? `⏱ ${sweet() ? "Уложилась" : "Уложился"} за ${m} из ${d.timer.min} мин` : `⏱ ${m} мин, это на ${m - d.timer.min} больше лимита`; })()}</p>` : ''}` : `<b style="font-size:40px">${esc(r.score)}</b><span class="muted">/100</span>`}<p>Уровень текста: <span class="pill ${me().lang}">${esc(r.cefr)}</span></p><p>${esc(r.comment_ru)}</p></div>
       ${(r.criteria || []).length ? `<div class="card">${r.criteria.map(c => `<div class="list-item"><div class="grow"><b>${esc(c.name)}</b><div class="small muted">${esc(c.comment_ru)}</div></div><b>${esc(c.score)}</b></div>`).join('')}</div>` : ''}
       ${(r.mistakes || []).length ? `<div class="card"><b>Ошибки (${r.mistakes.length})</b>${r.mistakes.map(m => `<div class="list-item"><div><s class="muted">${esc(m.wrong)}</s> → <b>${esc(m.right)}</b><div class="small muted">${esc(m.explain_ru)}</div></div></div>`).join('')}</div>` : ''}
@@ -164,7 +164,7 @@ function renderWrite() {
   }
   if (!d.task) return;
   setView(`
-    <div class="row"><a href="#home" class="icon-btn">←</a><b class="grow">✍️ Письмо</b><button class="btn sm ghost" onclick="A.newWrite()">🎲 Другая тема</button></div>
+    <div class="row"><a href="#learn" class="icon-btn">←</a><b class="grow">✍️ Письмо</b><button class="btn sm ghost" onclick="A.newWrite()">🎲 Другая тема</button></div>
     <div class="card"><p><b>${esc(d.task.task_ru)}</b></p><p class="small muted">${esc(d.task.task)}</p>
       ${(d.task.useful || []).length ? `<p class="small">Можно использовать: ${d.task.useful.map(esc).join(', ')}</p>` : ''}</div>
     <textarea id="txt" style="min-height:220px" placeholder="Пиши здесь… (${esc(d.task.min_words || 50)}+ слов)" oninput="A.wc(this)">${esc(d.draft || '')}</textarea>

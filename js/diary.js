@@ -13,7 +13,7 @@ function diaryStreak() { const days = new Set(diary().map(e => e.d)); let n = 0;
 function renderDiary() {
   view.name = 'diary';
   const list = diary(), today = list.find(e => e.d === todayKey()), st = diaryStreak();
-  setView(`<div class="row"><a href="#home" class="icon-btn">←</a></div>
+  setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div>
     <h1>📔 Дневник</h1>${langSwitch()}
     <div class="greet">${mascot('talk', 54)}<div class="bubble">${today ? withPet('Сегодня запись уже есть. Можно написать ещё одну', 0.5) : esc(diaryQ())}</div></div>
     <div class="card"><p class="small muted">2–5 предложений на ${langInfo().prep}. Пиши как получается: я исправлю, покажу, как сказал бы носитель, и добавлю ошибки в повторение.${st ? ` 🔥 Дневник ${st} ${plural(st, 'день', 'дня', 'дней')} подряд` : ''}</p>
@@ -49,4 +49,4 @@ JSON: {"corrected":"the text with only necessary corrections","better":"how a na
     sfx('done');
   } catch (e) { if ($('#dres')) $('#dres').innerHTML = errorCard(e, 'A.diarySend()'); else toast(e.message || String(e)); }
 };
-ROUTES.diary = [renderDiary, 'home'];
+ROUTES.diary = [renderDiary, 'learn'];

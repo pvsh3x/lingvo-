@@ -3,23 +3,43 @@
 
 /* ---------- Карточки ---------- */
 function renderCards() {
-  const s = L(), due = dueCards().length;
-  const q = view.data.cq || '';
+  const s = L(), due = dueCards().length, all = s.cards.length, q = view.data.cq || '', sort = view.cardSort || 'new', lvl = wbLvlNow();
   const list = s.cards.filter(c => !q || norm(c.front + ' ' + c.back).includes(norm(q))).slice().reverse();
+  if (sort === 'weak') list.sort((a, b) => strength(a) - strength(b) || (a.fS || 0) - (b.fS || 0)); else if (sort === 'abc') list.sort((a, b) => wordKey(a).localeCompare(wordKey(b)));
+  const hero = due ? [`${due} ${plural(due, 'слово ждёт', 'слова ждут', 'слов ждут')}`, 'Пора повторить, пока не забылось.', `<a class="btn" href="#review" onclick="view.name=''">Повторить · ${Math.min(40, due)}</a>`]
+    : all ? ['На сегодня всё', 'Ещё немного? Вот самые слабые слова.', `<button class="btn" onclick="A.weak()">Повторить · ${Math.min(10, all)}</button>`]
+      : ['Первые слова', 'Выбери коллекцию ниже и нажми «Учить».', `<a class="btn" href="#words/${lvl}/0">Начать</a>`];
   view.name = 'cards';
   setView(`
-    <h1>Карточки</h1>${langSwitch()}
-    <a class="card task wb-entry" href="#words"><div class="ico">📚</div><div class="grow"><b>База слов</b><div class="small muted">Сотни слов по уровням и темам, примеры с озвучкой, заучивание</div></div><span>›</span></a>
-    <div class="card center"><b style="font-size:32px">${due}</b><p class="muted">к повторению сейчас · всего ${s.cards.length}</p>
-      <a class="btn block ${due ? '' : 'ghost'}" href="#review">${due ? 'Повторить' : 'Повторить заранее'}</a></div>
+    <h1>Слова</h1>${langSwitch()}
+    <div class="thero"><small>Сегодня</small><h2>${hero[0]}</h2><p>${hero[1]}</p>${hero[2]}</div>${strengthBar(s.cards)}
+    <div class="sec"><h2>Коллекции</h2><a href="#words">Все темы</a></div>
+    <div class="shelf">${WORD_TOPICS[wbBand(lvl)].map((t, i) => `<a class="tl pat${i % 4}" href="#words/${lvl}/${i}"><b>${esc(t[1])}</b><span class="small" id="col${i}">${lvl}</span><span class="tl-i">${t[0]}</span><span class="bar" id="colb${i}"></span></a>`).join('')}</div>
     <div class="card"><b>Добавить слово</b>
       <div class="row" style="margin-top:8px"><input type="text" id="nw" placeholder="Слово или фраза на ${langInfo().prep} или по-русски" onkeydown="if(event.key==='Enter')A.addWord()">
       <button class="btn" onclick="A.addWord()">＋</button></div>
       <p class="small muted">ИИ сам добавит перевод и пример.</p></div>
+    <div class="sec"><h2>Мои слова</h2><span class="muted small">${all}</span></div>
     <input type="text" placeholder="🔎 Поиск" value="${esc(q)}" oninput="A.cq(this.value)" id="cq">
+    <div class="chips" style="margin-top:12px">${[['new', 'Самые новые'], ['weak', 'Самые слабые'], ['abc', 'По алфавиту']].map(([k, t]) => `<button class="${sort === k ? 'on' : ''}" onclick="view.cardSort='${k}';renderCards()">${t}</button>`).join('')}</div>
     <div class="card" id="clist">${list.slice(0, 200).map(c => `<div class="list-item"><div class="grow"><b>${c.type === 'fix' ? '🛠 ' : ''}${esc(c.front)}</b><div class="small muted">${esc(c.back)}</div></div>
-      <div class="row"><button class="icon-btn" onclick="A.say(${attr(c.type === 'fix' ? c.back : c.front)})">🔊</button><button class="icon-btn" onclick="A.delCard('${c.id}')">🗑</button></div></div>`).join('') || '<p class="muted">Пока пусто. Карточки появятся после уроков, разговоров и письма.</p>'}</div>
+      <div class="row">${pips(c)}<button class="icon-btn" onclick="A.say(${attr(c.type === 'fix' ? c.back : c.front)})">🔊</button><button class="icon-btn" onclick="A.delCard('${c.id}')">🗑</button></div></div>`).join('') || '<p class="muted">Пока пусто. Карточки появятся после уроков, разговоров и письма.</p>'}</div>
   `);
+  WORD_TOPICS[wbBand(lvl)].forEach(async (t, i) => { const st = wbStats(await wbGet(wbKey(lvl, i))), el = $('#col' + i); if (el && st.total) { const k = st.learned + st.learning; el.textContent = `${k} из ${st.total}`; $('#colb' + i).innerHTML = `<i style="width:${k / st.total * 100}%"></i>`; } });
+}
+// по алфавиту без артикля: el abogado стоит на «a»
+const wordKey = c => norm(c.front).replace(/^(el|la|los|las|the|a|an|to|le|les|un|una|une|o|os|as) /, '');
+const wbLvlNow = () => view.wbLvl && LEVELS.includes(view.wbLvl) ? view.wbLvl : (L().level === 'C2' ? 'C1' : L().level === 'A0' ? 'A1' : L().level);
+A.weak = () => {
+  const q = L().cards.slice().sort((a, b) => strength(a) - strength(b) || (a.fS || 0) - (b.fS || 0)).slice(0, 10).map(c => c.id);
+  window.__reviewQueue = q; window.__reviewBack = '#cards'; view.name = ''; location.hash = '#review';
+};
+/* Насколько крепко слово в памяти: по интервалу повторения */
+const strength = c => c.interval >= 21 ? 5 : c.interval >= 8 ? 4 : c.interval >= 3 ? 3 : c.reps ? 2 : 1;
+const pips = c => { const n = strength(c); return `<span class="pips p${n}" aria-label="Прочность ${n} из 5">${'<i></i>'.repeat(5)}</span>`; };
+function strengthBar(cards) {
+  if (!cards.length) return ''; const g = [0, 0, 0]; cards.forEach(c => { const n = strength(c); g[n < 3 ? 0 : n < 5 ? 1 : 2]++; });
+  return `<div class="card stbar"><div class="sb">${g.map((n, i) => n ? `<i class="s${i}" style="flex:${n}"></i>` : '').join('')}</div><div class="row wrap small">${['Слабые', 'Крепнут', 'Крепкие'].map((t, i) => `<span><u class="s${i}"></u>${t} <b>${g[i]}</b></span>`).join('')}</div></div>`;
 }
 A.cq = v => { view.data.cq = v; renderCards(); const i = $('#cq'); i.focus(); i.setSelectionRange(v.length, v.length); };
 A.delCard = id => { if (!confirm('Удалить карточку?')) return; const s = L(); s.cards = s.cards.filter(c => c.id !== id); save(); renderCards(); };
@@ -29,7 +49,8 @@ A.addWord = async () => {
   $('#nw').value = '…'; $('#nw').disabled = true;
   try {
     const r = await ai(teacher(), `The learner wants to add "${v}" to flashcards. If it is Russian, translate it into the target language. JSON: {"word":"in target language (with article/gender for nouns if relevant)","translation":"Russian","example":"natural example sentence in target language at learner level"}`, { temperature: 0.3, fast: true });
-    toast(addCard({ front: r.word, back: r.translation, example: r.example }) ? `Добавлено: ${r.word}` : 'Такая карточка уже есть'); save();
+    const ok = addCard({ front: r.word, back: r.translation, example: r.example }); if (ok) questTick('words');
+    toast(ok ? `Добавлено: ${r.word}` : 'Такая карточка уже есть'); save();
   } catch (e) { toast(e.message); }
   renderCards();
 };
@@ -40,8 +61,8 @@ function renderReview() {
   if (!card) {
     view.name = '';
     setView(`<div class="card center"><div style="font-size:56px">✨</div><h1>Готово!</h1><p class="muted">Повторено: ${d.done}. Следующие карточки появятся, когда подойдёт их время.</p>
-      ${d.back ? `<a class="btn block" href="${d.back}">Вернуться к теме</a><div style="height:8px"></div>` : ''}<a class="btn ${d.back ? 'ghost ' : ''}block" href="#home">На главную</a></div>`);
-    if (d.done) confetti(); return;
+      ${d.back ? `<a class="btn block" href="${d.back}">${d.back === '#cards' ? 'К моим словам' : 'Вернуться к теме'}</a><div style="height:8px"></div>` : ''}<a class="btn ${d.back ? 'ghost ' : ''}block" href="#home">На главную</a></div>`);
+    if (d.done) { confetti(); if (!dayPlan().steps.find(x => x.id === 'words')?.fresh && !dueCards().length) planDone('words'); } return;
   }
   const reverse = card.type === 'word' && card.reps >= 2 && card.reps % 2 === 0; // вспомни слово по переводу
   const front = card.type === 'fix' ? `<div class="small muted">Как правильно?</div><div class="front" style="font-size:22px">${esc(card.front)}</div>` : `<div class="front">${esc(reverse ? card.back : card.front)}</div>${reverse ? '<div class="small muted">вспомни на ' + langInfo().prep + '</div>' : ''}`;
@@ -135,7 +156,7 @@ function wbStats(list) { let learning = 0, learned = 0; (list || []).forEach(w =
 async function renderWords() {
   const parts = location.hash.split('/');
   if (parts[2] !== undefined) return renderWordTopic(parts[1], +parts[2]);
-  const lvl = view.wbLvl && LEVELS.includes(view.wbLvl) ? view.wbLvl : (L().level === 'C2' ? 'C1' : L().level === 'A0' ? 'A1' : L().level);
+  const lvl = wbLvlNow();
   const topics = WORD_TOPICS[wbBand(lvl)];
   const packs = await Promise.all(topics.map((_, i) => wbGet(wbKey(lvl, i))));
   const tot = packs.reduce((a, p) => { const s = wbStats(p); a.learned += s.learned; a.learning += s.learning; a.total += s.total; return a; }, { learned: 0, learning: 0, total: 0 });

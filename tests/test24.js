@@ -23,7 +23,7 @@ function reply(t){ const k=s=>{calls[s]=(calls[s]||0)+1;};
  const p=await ctx.newPage(); p.on('pageerror',e=>errs.push(e.message)); p.on('dialog',d=>d.accept());
  await p.goto('http://localhost:4173/'); await p.click('text=Павел'); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(500);
  await p.evaluate(()=>{DB.settings.tts={mode:'system'}; save(); location.hash='#home';}); await p.waitForTimeout(400);
- await p.locator('.tools').screenshot({path:OUT+'24-tools.png'});
+ await p.evaluate(()=>location.hash='#learn'); await p.waitForTimeout(300); await p.screenshot({path:OUT+'24-tools.png',fullPage:true});
  // progress cando
  await p.evaluate(()=>location.hash='#progress'); await p.waitForTimeout(400); await p.locator('.card:has-text("Я умею")').screenshot({path:OUT+'24-cando.png'});
  await p.locator('.card:has-text("Я умею") input').nth(0).check(); console.log('cando', await p.evaluate(()=>JSON.stringify(L().cando)));

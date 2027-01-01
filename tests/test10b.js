@@ -17,8 +17,8 @@ const pack=(n0)=>({words:Array.from({length:15},(_,i)=>({w:NM[(n0?15:0)+i],tr:`�
  await ctx.route('http://app.test/**', r=>{const f=new URL(r.request().url()).pathname.slice(1)||'index.html'; r.fulfill({path:ROOT+f});});
  const p=await ctx.newPage(); p.on('pageerror',e=>errs.push(e.message));
  await p.goto('http://app.test/'); await p.click('text=Павел'); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(600);
- if(style==='sweet'){ await p.goto('http://app.test/#settings'); await p.click('text=Нежный розовый'); await p.waitForTimeout(800); }
- await p.goto('http://app.test/#cards'); await p.waitForTimeout(300); await p.click('.wb-entry'); await p.waitForTimeout(500);
+ if(style==='sweet'){ await p.goto('http://app.test/#settings'); await p.click('text=Розовый'); await p.waitForTimeout(800); }
+ await p.goto('http://app.test/#cards'); await p.waitForTimeout(300); await p.click('text=Все темы'); await p.waitForTimeout(500);
  await p.screenshot({path:`${OUT}10-bank-${scheme}-${style}.png`});
  await p.click('.wb-topic >> nth=2'); await p.waitForSelector('text=apple',{timeout:60000}); await p.waitForTimeout(300);
  await p.screenshot({path:`${OUT}10-topic-${scheme}-${style}.png`});

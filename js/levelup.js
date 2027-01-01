@@ -32,8 +32,8 @@ function renderLevelExam() {
   const next = nextLevel();
   if (view.name !== 'levelexam' || !view.data.qs) {
     view.name = 'levelexam'; view.data = {};
-    if (!next) return setView(`<div class="row"><a href="#progress" class="icon-btn">←</a></div><div class="card center">${mascot('wow', 90)}<h2>Это уже C2</h2><p>Выше уровня нет. Ты молодец!</p></div>`);
-    return setView(`<div class="row"><a href="#progress" class="icon-btn">←</a></div>
+    if (!next) return setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div><div class="card center">${mascot('wow', 90)}<h2>Это уже C2</h2><p>Выше уровня нет. Ты молодец!</p></div>`);
+    return setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div>
       <h1>🎓 Экзамен перехода</h1>${langSwitch()}
       <div class="card"><p>Проверим, что уровень <b>${L().level}</b> освоен и можно идти на <b>${next}</b>.</p>
       <p class="small">12 вопросов (грамматика, слова, чтение, аудирование) и короткое письмо. Минут 10–15.</p>
@@ -120,4 +120,4 @@ function lvlDone() {
     <div class="footer"><div class="inner">${d.pass && !d.used ? `<button class="btn block" onclick="A.lvlUp()">Перейти на ${d.next}</button>` : '<a class="btn block" href="#home">На главную</a>'}</div></div>`);
 }
 A.lvlUp = () => { if (!view.data.pass || view.data.used) return; view.data.used = true; view.name = ''; view.data = {}; A.levelUp(); location.hash = '#home'; };
-ROUTES.levelexam = [renderLevelExam, 'progress', true];
+ROUTES.levelexam = [renderLevelExam, 'learn', true];

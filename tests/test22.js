@@ -34,9 +34,9 @@ let calls={lesson:0,ext:0,judge:0};
  await p.fill('#ans','I am from Kyiv'); await p.evaluate(()=>A.typed('x')); await p.screenshot({path:OUT+'22-reply.png'}); await p.click('#check'); await p.waitForTimeout(500); console.log('reply', await p.textContent('#foot h3'), 'judge', calls.judge);
  // replay: due tomorrow -> force due
  await p.evaluate(()=>{ location.hash='#home'; }); await p.waitForTimeout(300);
- await p.evaluate(()=>{ L().arc[L().level+':0'].next=Date.now()-1; save(); renderHome(); }); await p.waitForTimeout(300);
- console.log('home replay card', await p.isVisible('text=Повтори урок'), 'fixes card', await p.isVisible('text=Работа над ошибками'));
- await p.locator('.card:has-text("Работа над ошибками")').screenshot({path:OUT+'22-home.png'}).catch(()=>{});
+ await p.evaluate(()=>{ L().arc[L().level+':0'].next=Date.now()-1; save(); location.hash='#learn'; }); await p.waitForTimeout(300);
+ console.log('home replay card', await p.isVisible('text=Повтори урок'), 'fixes card', await p.isVisible('.tl:has-text("Работа над ошибками")'));
+ await p.locator('.tl:has-text("Работа над ошибками")').screenshot({path:OUT+'22-home.png'}).catch(()=>{});
  const before=calls.lesson; await p.click('text=Повтори урок'); await p.waitForSelector('text=Поехали',{timeout:5000}); console.log('replay instant, new AI lesson calls', calls.lesson-before);
  await p.click('text=Поехали');
  for(let k=0;k<30;k++){ const st=await p.evaluate(()=>view.data.step); if(st!=='ex') break; await p.evaluate(()=>{const d=view.data, ex=d.lesson.exercises[d.i]; result(true, String(ex.answer), '', null); A.nextEx();}); await p.waitForTimeout(50);}

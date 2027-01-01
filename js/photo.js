@@ -5,8 +5,8 @@ function renderPhoto() {
   view.name = 'photo';
   if (view.photo && view.photo.lang !== me().lang) view.photo = null; // другой язык — старые слова не подходят
   const d = view.photo || {};
-  if (DB.settings.provider !== 'gemini') return setView(`<div class="row"><a href="#home" class="icon-btn">←</a></div><h1>📸 Фото → слова</h1><div class="card">Фото умеет разбирать только Gemini. Включи его в настройках.</div>`);
-  setView(`<div class="row"><a href="#home" class="icon-btn">←</a></div>
+  if (DB.settings.provider !== 'gemini') return setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div><h1>📸 Фото → слова</h1><div class="card">Фото умеет разбирать только Gemini. Включи его в настройках.</div>`);
+  setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div>
     <h1>📸 Фото → слова</h1>${langSwitch()}
     <div class="card"><p class="small">Сфотографируй что угодно: меню, вывеску, полку в магазине, свою комнату. Я найду полезные слова на ${langInfo().prep} и сделаю из них карточки.</p>
       <label class="btn block" style="cursor:pointer">📷 Сфотографировать или выбрать<input type="file" accept="image/*" style="display:none" onchange="A.photoPick(this.files[0])"></label></div>
@@ -59,4 +59,4 @@ A.photoAdd = () => {
   toast(n ? `Добавлено карточек: ${n} 🎉` : 'Эти слова уже есть в карточках');
   view.photo = null; renderPhoto();
 };
-ROUTES.photo = [renderPhoto, 'home'];
+ROUTES.photo = [renderPhoto, 'learn'];

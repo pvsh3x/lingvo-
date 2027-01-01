@@ -108,7 +108,7 @@ async function syncNow(full = true) {
 
 function newProfile(pr) {
   const langs = {}; for (const [k, l] of Object.entries(pr.levels || { en: 'A1', es: 'A0' })) if (LANGS[k]) langs[k] = newLangState(l);
-  return { id: uid(), name: pr.name, avatar: pr.avatar || '🙂', style: pr.style || 'classic', lang: 'en' in langs ? 'en' : Object.keys(langs)[0], goal: 50, interests: '', langs };
+  return { id: uid(), name: pr.name, avatar: pr.avatar || '🙂', style: pr.style || 'ink', lang: 'en' in langs ? 'en' : Object.keys(langs)[0], goal: 50, interests: '', langs };
 }
 /* Профиль мог прийти из старой копии или с выключенным языком: текущий язык всегда один из включённых */
 function fixProfile(p) { if (!p || !p.langs) return; if (!myLangs(p).length) p.langsOff = []; if (!myLangs(p).includes(p.lang)) p.lang = myLangs(p)[0]; }
@@ -178,21 +178,8 @@ function awardFreeze(p) {
     if ((p.freezes || 0) < 2) { p.freezes = (p.freezes || 0) + 1; setTimeout(() => toast(`🧊 ${st} дней подряд! Ты получаешь заморозку серии`), 1200); }
   }
 }
-/* Цель дня: три коротких задания */
-const QUEST_3 = [['talk', 'Поговори: 3 реплики', 3], ['words', 'Возьми 5 новых слов из базы', 5], ['talk', 'Поговори: 3 реплики', 3], ['words', 'Возьми 5 новых слов из базы', 5]];
-function quests(p) {
-  const k = todayKey();
-  if (!p.daily || p.daily.k !== k) p.daily = { k, cards: 0, lessons: 0, talk: 0, words: 0, bonus: false };
-  const third = QUEST_3[new Date().getDate() % QUEST_3.length];
-  return [['cards', 'Повтори 5 карточек', 5], ['lessons', 'Пройди урок или тренировку', 1], third].map(([key, t, need]) => ({ key, t, need, have: Math.min(need, p.daily[key] || 0) }));
-}
-function questTick(key, n = 1) {
-  const p = me(); if (!p) return;
-  const qs = quests(p); p.daily[key] = (p.daily[key] || 0) + n;
-  const done = quests(p).every(q => q.have >= q.need);
-  if (done && !p.daily.bonus) { p.daily.bonus = true; addXP(10); setTimeout(() => { confetti(); sfx('done'); toast(sweet() ? withPet('Все задания дня выполнены! +10 очков 💖', 0.6) : '🏅 Все задания дня выполнены! +10 очков'); }, 600); }
-  save();
-}
+/* Счётчики занятий за день двигают план на сегодня (js/today.js) */
+function questTick(key, n = 1) { if (me()) { planTick(key, n); save(); } }
 
 /* ---------- Интервальное повторение (SM-2) ---------- */
 function addCard(c) {

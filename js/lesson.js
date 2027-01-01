@@ -29,16 +29,20 @@ A.openNode = idx => {
   view.name = ''; location.hash = '#lesson';
 };
 A.replay = idx => { A.openNode(idx); };
-A.fixes = () => { if ((L().wrong || []).length < 3) return toast('Пока мало ошибок для отдельной тренировки'); view.node = null; view.fixes = true; view.name = ''; location.hash = '#lesson'; };
+A.fixes = () => { if (!(L().wrong || []).length) return toast('Ошибок для разбора пока нет'); view.node = null; view.fixes = true; view.name = ''; location.hash = '#lesson'; };
 function completeNode() {
   const n = view.node; if (!n) return;
-  setProg(n.idx + 1); view.node = null;
+  setProg(n.idx + 1); view.node = null; planDone('lesson');
 }
 
 /* ---------- Урок ---------- */
+const lessonCtx = () => me().id + ':' + lkey(); // чей это урок и на каком языке
 function renderLesson() {
+  // урок открыт на другом языке (сменили язык и вернулись кнопкой «назад») — не показываем его здесь
+  if (view.data?.ctx && view.data.ctx !== lessonCtx() && view.name === 'lesson') { view.name = ''; view.node = null; view.resuming = false; }
   if (view.resuming && view.data.lesson) { view.resuming = false; view.name = 'lesson'; }
   else if (view.name !== 'lesson' || !view.data.lesson) { view.name = 'lesson'; view.data = {}; loadLesson(); return; }
+  view.data.ctx = lessonCtx();
   sessionSave();
   const d = view.data;
   if (d.step === 'intro') return renderIntro();
@@ -65,7 +69,7 @@ function prefetchLesson(idx) {
   pending[k] = fetchLesson(n).then(ls => { const st = prefStore(); st[k] = ls; lsSet(PREF_KEY, JSON.stringify(st)); return ls; }).finally(() => setTimeout(() => delete pending[k], 0));
   pending[k].catch(() => { });
 }
-function takePrefetched(idx) { const st = prefStore(), k = prefKey(idx), ls = st[k]; if (ls) { delete st[k]; lsSet(PREF_KEY, JSON.stringify(st)); } return ls; }
+function takePrefetched(k) { const st = prefStore(), ls = st[k]; if (ls) { delete st[k]; lsSet(PREF_KEY, JSON.stringify(st)); } return ls && langOk(ls) ? ls : null; }
 const SESS_KEY = 'lingvo-session';
 function sessionSave() {
   const d = view.data; if (!d || !d.lesson || d.step === 'done') return;
@@ -74,15 +78,17 @@ function sessionSave() {
 }
 function sessionClear() { try { localStorage.removeItem(SESS_KEY); } catch { } }
 function sessionGet() {
-  try { const o = JSON.parse(localStorage.getItem(SESS_KEY) || 'null'); if (o && o.pid === me().id && o.lang === me().lang && o.lvl === L().level && Date.now() - o.t < 3 * DAY) return { o, title: o.data.lesson.title_ru || o.data.lesson.topic || 'Урок', i: o.data.i || 0, n: o.data.lesson.exercises.length }; } catch { }
+  try { const o = JSON.parse(localStorage.getItem(SESS_KEY) || 'null'); if (o && o.pid === me().id && o.lang === me().lang && o.lvl === L().level && Date.now() - o.t < 3 * DAY && langOk(o.data.lesson)) return { o, title: o.data.lesson.title_ru || o.data.lesson.topic || 'Урок', i: o.data.i || 0, n: o.data.lesson.exercises.length }; } catch { }
   return null;
 }
 A.resumeLesson = () => { const s = sessionGet(); if (!s) return route(); view.node = s.o.node; view.data = s.o.data; view.name = 'lesson'; view.resuming = true; location.hash = '#lesson'; if (location.hash === '#lesson') renderLesson(); };
 async function loadLesson() {
   const sv = sessionGet();
+  if (view.ready) { view.data = view.ready; view.ready = null; return renderLesson(); } // готовый набор заданий без ИИ (js/verbs.js)
   if (view.fixes) { view.fixes = false; const beginner = /A0|A1/.test(L().level);
-    const ex = shuffle(L().wrong || []).slice(0, 10).map(w => prepEx(Object.assign(JSON.parse(JSON.stringify(w.ex)), { _wid: w.id }), beginner)).filter(Boolean);
-    view.data = { lesson: { title_ru: 'Работа над ошибками', topic: 'fixes', words: [], exercises: ex }, step: 'ex', i: 0, correct: 0, combo: 0, best: 0, mistakes: [], boss: false, practice: true, fixSession: true, t0: Date.now() }; return renderLesson(); }
+    const ex = shuffle(wrongDue().length ? wrongDue() : L().wrong || []).slice(0, 10).map(w => prepEx(Object.assign(JSON.parse(JSON.stringify(w.ex)), { _wid: w.id }), beginner)).filter(Boolean);
+    if (!ex.length) { L().wrong = []; save(); toast('Ошибок для разбора пока нет'); return (location.hash = '#home'); }
+    view.data = { lesson: { title_ru: 'Работа над ошибками', topic: 'fixes', _lang: lkey(), words: [], exercises: ex }, step: 'ex', i: 0, correct: 0, combo: 0, best: 0, mistakes: [], boss: false, practice: true, fixSession: true, t0: Date.now() }; return renderLesson(); }
   if (view.custom) { const ls = view.custom, beginner = /A0|A1/.test(L().level); view.custom = null; // урок по своему тексту (js/mytext.js)
     ls.exercises = (ls.exercises || []).map(e => prepEx(e, beginner)).filter(Boolean);
     if (!ls.exercises.length) return setView(errorCard(new Error('В этом уроке не получились задания. Сделай урок по тексту ещё раз'), 'history.back()'));
@@ -99,13 +105,19 @@ async function loadLesson() {
     n.kind = 'lesson'; n.part = 5; // мало слов — вместо тренировки обычный урок с практикой
   }
   const boss = n.kind === 'boss', beginner = /A0|A1/.test(L().level);
-  const u = units()[n.ui], k = prefKey(n.idx);
+  const u = units()[n.ui], k = prefKey(n.idx), slot = view.data;
+  // пока урок готовился, сменили язык, ушли с экрана или открыли другой урок
+  const left = () => prefKey(n.idx) !== k || view.data !== slot || !location.hash.startsWith('#lesson');
   try {
-    let ls = takePrefetched(n.idx);
+    let ls = takePrefetched(k);
     if (!ls) {
       setView(`<div class="center" style="margin-top:60px">${mascot('talk', 110, 'bounce')}<p class="muted"><b>${boss ? 'Готовлю испытание юнита…' : 'Готовлю урок…'}</b><br>${esc(u[0])}</p><div class="spinner"></div><p class="small muted">Обычно 10–30 секунд. Следующие уроки я буду готовить заранее.</p></div>`);
-      ls = pending[k] ? await pending[k].then(() => takePrefetched(n.idx)) : null;
-      if (!ls) ls = await fetchLesson(n);
+      ls = pending[k] ? await pending[k].then(() => takePrefetched(k)) : null;
+      if (!ls && !left()) ls = await fetchLesson(n);
+    }
+    if (left()) { // не рисуем поверх другой страницы, а откладываем для своего языка
+      if (ls?.exercises?.length) { const st = prefStore(); st[k] = ls; lsSet(PREF_KEY, JSON.stringify(st)); }
+      return;
     }
     if (!ls.exercises?.length) throw new Error('Пустой урок, попробуй ещё раз');
     arcPut(n.idx, ls);
@@ -113,7 +125,7 @@ async function loadLesson() {
     view.data = { lesson: ls, step: boss ? 'ex' : 'intro', i: 0, correct: 0, combo: 0, best: 0, mistakes: [], boss, t0: Date.now() };
     renderLesson();
     prefetchLesson(n.idx + 1); setTimeout(() => prefetchLesson(n.idx + 2), 20000); setTimeout(() => srvQueueAhead(n.idx + 1), 3000);
-  } catch (e) { setView(errorCard(e, 'A.retryLesson()')); }
+  } catch (e) { if (!left()) setView(errorCard(e, 'A.retryLesson()')); }
 }
 function lessonSchema(boss) {
   return `JSON schema:
@@ -138,7 +150,7 @@ function lessonPrompt(n) {
   const focus = boss ? `This is the UNIT CHALLENGE: review everything from the unit (theme + grammar) plus the learner's recent mistakes; make it a bit harder, 12 exercises, no intro text needed but still give words and grammar summary.`
     : PARTS[Math.max(0, Math.min(PARTS.length - 1, (n.part || 1) - 1))];
   const beginner = s.level === 'A0' || s.level === 'A1';
-  const prompt = `Create a lesson for the course unit "${u[1]}" (grammar: ${gram(u, lang)}). ${focus}
+  const prompt = `Language of the lesson: ${langInfo(lang).target}. Create a lesson for the course unit "${u[1]}" (grammar: ${gram(u, lang)}). ${focus}
 Recent learner mistakes — weave in practice for them: ${recentMistakes()}.
 Known words to recycle sometimes: ${s.cards.filter(c => c.type === 'word').slice(-25).map(c => c.front).join(', ') || 'none'}.
 The text must be about ${lenByLevel} words, lively and memorable (mini-story, dialogue, surprising facts), at the learner's level with a little stretch.${beginner ? ' Learner is a beginner: very short simple sentences, most frequent words, explanations very simple.' : ''}${/C1|C2/.test(s.level) ? ' Use idioms, collocations, nuanced grammar and register.' : ''}
@@ -149,9 +161,10 @@ ${lessonSchema(boss)}`;
 const lessonKey = n => `${prefKey(n.idx)}:${n.kind}:${n.part || 0}:v1`;
 const srvLessons = () => syncOn() && !(DB.syncInfo?.noLessonsUntil > Date.now());
 async function srvLesson(n, wait) {
+  const k = lkey();
   try {
     const j = await syncApi('/api/lesson', { method: 'POST', timeout: wait ? 125000 : 10000, body: JSON.stringify({ key: lessonKey(n), system: teacher(), prompt: lessonPrompt(n), wait }) });
-    return j.lesson && !lessonHasRussianInTarget(j.lesson) ? j.lesson : null;
+    return j.lesson && !lessonHasRussianInTarget(j.lesson) && !wrongLang(j.lesson, k) ? Object.assign(j.lesson, { _lang: k }) : null;
   } catch (e) { if (/503/.test(e.message)) { DB.syncInfo = Object.assign(DB.syncInfo || {}, { noLessonsUntil: Date.now() + 3600e3 }); } logErr('srvlesson', e.message); return null; }
 }
 function srvQueueAhead(idx) { // сервер заранее готовит ещё 3 урока, даже если телефон потом закроют
@@ -159,15 +172,30 @@ function srvQueueAhead(idx) { // сервер заранее готовит ещ
   for (let i = idx; i < idx + 3 && i < units().length * NODES.length; i++) { const n = nodeInfo(i); if (n.kind === 'lesson' || n.kind === 'boss' || (n.kind === 'practice' && !practiceReady())) srvLesson(Object.assign(n, n.kind === 'practice' ? { kind: 'lesson', part: 5 } : {}), false); }
 }
 async function fetchLesson(n) {
+  // язык, промпт и учителя берём до первого await: во время ожидания язык могут сменить
+  const k = lkey(), sys = teacher(), prompt = lessonPrompt(n), mark = ls => Object.assign(ls, { _lang: k });
   if (srvLessons()) { const ls = await srvLesson(n, true); if (ls) return ls; }
-  const prompt = lessonPrompt(n);
   // fast: лёгкая модель с минимальным «обдумыванием» — урок готов в 2–4 раза быстрее; при сбое ai() сам переключится на другие модели
-  const ls = await ai(teacher(), prompt, { temperature: 0.9, timeout: 90000, fast: true });
-  if (!lessonHasRussianInTarget(ls)) return ls;
-  // лёгкая модель вставила русские слова в текст на изучаемом языке — переделываем умной моделью
-  const ls2 = await ai(teacher(), prompt, { temperature: 0.7, timeout: 120000 });
-  return lessonHasRussianInTarget(ls2) ? fixRussianInTarget(ls2) : ls2;
+  const ls = await ai(sys, prompt, { temperature: 0.9, timeout: 90000, fast: true });
+  if (!lessonHasRussianInTarget(ls) && !wrongLang(ls, k)) return mark(ls);
+  // лёгкая модель вставила русские слова или написала не на том языке — переделываем умной моделью
+  const ls2 = await ai(sys, prompt, { temperature: 0.7, timeout: 120000 });
+  return mark(lessonHasRussianInTarget(ls2) ? fixRussianInTarget(ls2) : ls2);
 }
+/* Язык урока по служебным словам. Сомневаемся — считаем, что язык верный */
+const LANG_WORDS = {
+  en: 'the and is are to of in it you with was she he they have', es: 'el los las y pero con del está hay muy una por quiero yo mi',
+  fr: 'le les des et est je une dans pour avec elle il très du sur mais nous vous', pt: 'o os uma e não muito com do da em é ela eu você um são',
+};
+function wrongLang(ls, k) {
+  const t = [ls?.text, ...(ls?.words || []).map(w => w.example), ...(ls?.grammar?.examples || []).map(e => e.t), ...(ls?.exercises || []).map(e => e.answer)].filter(x => typeof x === 'string').join(' ').toLowerCase();
+  const own = k.slice(0, 2); if (own === 'ja') return t.length > 20 && !JA_RE.test(t);
+  if (JA_RE.test(t)) return true;
+  const ws = t.split(/[^\p{L}]+/u), n = {}; for (const l in LANG_WORDS) { const set = new Set(LANG_WORDS[l].split(' ')); n[l] = ws.filter(w => set.has(w)).length; }
+  return Object.keys(n).some(l => l !== own && n[l] >= 3 && n[l] > n[own] * 2);
+}
+// новые уроки помечены языком; старые, без метки, могли сохраниться не под тем языком — проверяем по словам
+const langOk = ls => !!ls && (ls._lang ? ls._lang === lkey() : !wrongLang(ls, lkey()));
 const LESSON_RULE = `\nSTRICT: every target-language field ("text", "word", "example", "t", "answer", "q", "pieces", "extra", "options" of target-language questions, first element of match pairs) must be 100% in the target language, never a single Russian word inside. Russian goes only into *_ru fields, "translation", "ru" and the second element of match pairs.`;
 const CYR = /[А-Яа-яЁё]/;
 function lessonHasRussianInTarget(ls) {
@@ -207,8 +235,9 @@ function prepEx(e, beginner) {
   if (e.type === 'match') { if (!Array.isArray(e.pairs) || e.pairs.length < 2) return null; e.pairs = e.pairs.slice(0, 5); e.left = shuffle(e.pairs.map((p, i) => ({ t: p[0], i }))); e.right = shuffle(e.pairs.map((p, i) => ({ t: p[1], i }))); }
   if (e.type === 'dialog') { if (!e.audio || !Array.isArray(e.options) || !e.options[e.answer]) return null; const r = e.options[e.answer]; e.options = shuffle(e.options); e.answer = e.options.indexOf(r); }
   if (e.type === 'fix') { if (!e.q || !e.answer || !e.wrong) return null; e.toks = JA_RE.test(e.q) ? pieces(e.q, true) : String(e.q).split(/\s+/).filter(Boolean); const w = deaccent(norm(e.wrong)).split(' ')[0]; e.wi = e.toks.findIndex(t => deaccent(norm(t)) === w); if (e.wi < 0) return null; }
+  if (e.type === 'form') { if (!e.answer || !e.inf) return null; e.opts = e.options && e.options.length > 1 ? shuffle([...new Set([e.answer, ...e.options])]) : null; }
   if (e.type === 'reply' && !e.q) return null;
-  if (!['match', 'choice', 'build', 'listen', 'gap', 'translate', 'speak', 'fix', 'reply', 'dialog'].includes(e.type)) return null;
+  if (!['match', 'choice', 'build', 'listen', 'gap', 'translate', 'speak', 'fix', 'reply', 'dialog', 'form'].includes(e.type)) return null;
   e._p = 1;
   return e;
 }
@@ -284,6 +313,11 @@ function renderExercise() {
       <div class="big-audio"><button onclick="A.say(${attr(ex.audio)})">🔊</button><button class="slow" onclick="A.slow(${attr(ex.audio)})">🐢</button></div>
       <details class="small muted" style="margin-bottom:10px"><summary>Показать текст</summary><p style="white-space:pre-wrap">${esc(ex.audio)}</p></details>
       <div class="q-title" style="font-size:18px">${esc(ex.q_ru || ex.q || '')}</div>` + ex.options.map((o, j) => `<button class="opt" data-j="${j}" onclick="A.sel(${j})">${esc(o)}</button>`).join('');
+  } else if (ex.type === 'form') {
+    body = `<div class="q-title">${ex.opts ? 'Выбери форму' : 'Напиши форму'}</div>
+      <div class="formq"><small>${esc(ex.tense)} · ${esc(ex.tense_ru)}</small><div><span>${esc(ex.who)}</span> <b id="gapw">…</b></div><p>${esc(ex.inf)} <i>${esc(ex.ru)}</i></p></div>
+      ${ex.opts ? ex.opts.map((o, j) => `<button class="opt" data-j="${j}" onclick="A.sel(${j})">${esc(o)}</button>`).join('')
+    : `<input type="text" id="ans" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="${esc(ex.who)} …" oninput="A.typed(this.value)" onkeydown="if(event.key==='Enter'&&this.value.trim())A.check()">${me().lang === 'es' ? `<div class="akeys">${['á', 'é', 'í', 'ó', 'ú', 'ñ'].map(c => `<button onclick="A.formKey('${c}')">${c}</button>`).join('')}</div>` : ''}`}`;
   } else if (ex.type === 'match') {
     body = `<div class="q-title">Найди пары</div><div class="match">
       <div>${ex.left.map(x => `<button class="tile" data-side="L" data-i="${x.i}" onclick="A.match('L',${x.i},this)">${esc(x.t)}</button>`).join('<div style="height:10px"></div>')}</div>
@@ -297,7 +331,7 @@ function renderExercise() {
     <div class="footer" id="foot"><div class="inner row">${skip}<button class="btn grow" id="check" onclick="A.check()" ${canCheck ? '' : 'disabled'}>Проверить</button></div></div>`);
   if (ex.type === 'listen') setTimeout(() => speak(ex.answer), 300);
   if (ex.type === 'dialog') setTimeout(() => speak(ex.audio), 300);
-  const nx = d.lesson.exercises[d.i + 1], ans = e => e && (e.type === 'choice' ? (e.options || [])[e.answer] : e.type === 'dialog' || e.type === 'reply' ? null : e.answer);
+  const nx = d.lesson.exercises[d.i + 1], ans = e => e && (e.type === 'choice' ? (e.options || [])[e.answer] : e.type === 'dialog' || e.type === 'reply' || e.type === 'form' ? null : e.answer);
   ttsWarm([ans(ex), nx && nx.type === 'listen' ? nx.answer : nx && nx.type === 'dialog' ? nx.audio : null]);
   if (d.i === 4 && !d.practice && !d.extReq) { d.extReq = true; extPrefetch(d.lesson); }
   if (ex.type === 'match') $('#check').style.display = 'none';
@@ -308,6 +342,7 @@ A.sel = j => {
   d.sel = j; sfx('tap');
   document.querySelectorAll('.opt').forEach(b => b.classList.toggle('sel', +b.dataset.j === j));
   if (ex.type === 'gap') $('#gapw').textContent = ex.options[j];
+  if (ex.type === 'form') $('#gapw').textContent = ex.opts[j];
   $('#check').disabled = false;
 };
 A.tile = j => {
@@ -369,6 +404,14 @@ A.check = async () => {
     document.querySelectorAll('#bank .tile').forEach(b => { const k = +b.dataset.j; if (k === ex.wi) b.classList.add('right'); else if (k === d.sel) b.classList.add('wrong'); });
     return result(ok, ex.answer, ex.explain_ru, ok ? null : { front: ex.q, back: ex.answer, example: ex.explain_ru || '' });
   }
+  if (ex.type === 'form') {
+    const val = ex.opts ? ex.opts[d.sel] : ($('#ans').value || '').trim(); if (!val) return;
+    const r = ex.opts ? { ok: val === ex.answer } : formCheck(ex, val);
+    if (ex.opts) document.querySelectorAll('.opt').forEach(b => { const o = ex.opts[+b.dataset.j]; b.classList.remove('sel'); if (o === ex.answer) b.classList.add('right'); else if (o === val) b.classList.add('wrong'); });
+    else { $('#ans').disabled = true; $('#ans').blur(); }
+    $('#gapw').textContent = ex.answer; if (d.verbs) verbTrack(ex, r.ok);
+    return result(r.ok, ex.alts.join(' / '), (r.acc ? (r.ok ? 'Только не забудь ударение. ' : 'Без ударения это уже другая форма. ') : '') + ex.explain_ru, r.ok ? null : { front: `${ex.who} · ${ex.inf} (${ex.tense})`, back: ex.answer, example: ex.explain_ru });
+  }
   if (ex.type === 'reply') {
     const val = ($('#ans').value || '').trim(); if (!val) return;
     d.answered = true; $('#check').disabled = true; $('#check').textContent = 'Проверяю…';
@@ -411,7 +454,10 @@ function result(ok, right, explain, mistake, neutral) {
   const d = view.data; d.answered = true;
   if (ok === null) { d.combo = 0; }
   else if (ok) { d.correct++; d.combo++; d.best = Math.max(d.best, d.combo); }
-  else { const cur = d.lesson.exercises[d.i]; d.combo = 0; if (mistake && !cur.retry) d.mistakes.push(mistake); if (!cur.retry) { d.lesson.exercises.push(Object.assign({}, cur, { retry: true })); if (!neutral && !d.fixSession) wrongAdd(cur); } }
+  else { const cur = d.lesson.exercises[d.i]; d.combo = 0; if (mistake && !cur.retry) d.mistakes.push(mistake);
+    // ошибка возвращается через три задания, пока ещё помнишь правило (не больше двух раз за урок), и ещё раз завтра
+    if ((cur.retry || 0) < (neutral || cur.type === 'speak' ? 1 : 2)) d.lesson.exercises.splice(Math.min(d.i + 4, d.lesson.exercises.length), 0, Object.assign({}, cur, { retry: (+cur.retry || 0) + 1 }));
+    if (!neutral && !d.fixSession) wrongAdd(cur); else if (!neutral && cur._wid) wrongLater(cur._wid); }
   if (ok && d.fixSession) { const cur = d.lesson.exercises[d.i]; if (!cur.retry && cur._wid) wrongDel(cur._wid); }
   if (ok) sfx(d.combo > 0 && d.combo % 5 === 0 ? 'combo' : 'ok'); else if (ok === false && !neutral) sfx('no');
   const cls = ok === null ? '' : ok || neutral ? 'ok' : 'no';
@@ -423,7 +469,7 @@ function result(ok, right, explain, mistake, neutral) {
     ${right && (ok === false || explain) ? `<div class="ans">${ok === false ? 'Правильно: ' : ''}${esc(right)} <button class="icon-btn" onclick="A.sayById(0)">🔊</button></div>` : ''}
     ${explain ? `<div class="exp">${esc(explain)}</div>` : ''}
     <button class="btn block ${ok === false && !neutral ? 'bad' : ok ? 'good' : ''}" onclick="A.nextEx()">Продолжить</button></div>`;
-  if (ok && right && view.data.lesson.exercises[d.i].type !== 'match') speak(right);
+  if (right && d.lesson.exercises[d.i].type === 'form') A.verbSay(d.lesson.exercises[d.i].answer); else if (ok && right && view.data.lesson.exercises[d.i].type !== 'match') speak(right);
 }
 A.nextEx = () => {
   const d = view.data; d.i++; d.speech = null; d.mErr = 0; sessionSave();
@@ -433,7 +479,7 @@ A.nextEx = () => {
 function finishLesson() {
   const d = view.data, s = L(); let added = 0;
   (d.lesson.words || []).forEach(w => { if (addCard({ front: w.word, back: w.translation, example: w.example || '' })) added++; });
-  d.mistakes.forEach(m => { if (addCard({ type: 'fix', front: m.front, back: m.back, example: m.example })) added++; });
+  if (!d.verbs) d.mistakes.forEach(m => { if (addCard({ type: 'fix', front: m.front, back: m.back, example: m.example })) added++; });
   const firstTry = d.lesson.exercises.filter(e => !e.retry).length;
   const firstOk = Math.max(0, firstTry - d.mistakes.length - (d.skipped || 0));
   d.acc = Math.round(firstOk / Math.max(1, firstTry) * 100);
@@ -441,7 +487,8 @@ function finishLesson() {
   d.mins = Math.max(1, Math.round((Date.now() - d.t0) / 60000));
   if (!d.practice && view.node) arcSchedule(view.node.idx, d);
   if (!d.practice && !d.replay) { s.lessons++; s.lastLesson = todayKey(); s.topics.push(d.lesson.topic || d.lesson.title_ru); s.topics = s.topics.slice(-30); }
-  d.added = added; d.step = 'done'; sessionClear(); questTick('lessons');
+  d.added = added; d.step = 'done'; sessionClear(); if (d.fixSession) planDone('fix');
+  if (d.verbs) { verbState().r++; planDone('verbs'); }
   completeNode(); addXP(d.xp); save();
   sfx('done'); confetti();
   renderLesson();
@@ -457,14 +504,15 @@ function renderDone() {
   const d = view.data;
   setView(`
     <div class="center" style="margin-top:30px">${mascot('wow', 130, 'bounce')}</div>
-    <h1 class="center" style="color:var(--gold-d)">${d.fixSession ? 'Ошибки проработаны! 🩹' : d.ext ? 'Дополнительные задания пройдены! ➕' : d.replay ? 'Урок повторён! 🔁' : d.boss ? 'Юнит покорён! 👑' : d.practice ? 'Тренировка завершена! ⚡' : 'Урок пройден!'}</h1>
+    <h1 class="center" style="color:var(--gold-d)">${d.verbs ? 'Глаголы отработаны!' : d.fixSession ? 'Ошибки проработаны! 🩹' : d.ext ? 'Дополнительные задания пройдены! ➕' : d.replay ? 'Урок повторён! 🔁' : d.boss ? 'Юнит покорён! 👑' : d.practice ? 'Тренировка завершена! ⚡' : 'Урок пройден!'}</h1>
     <p class="center">${esc(doneLine(d.acc))}</p>
     <div class="result-stats">
       <div style="border-color:var(--gold)"><small style="background:var(--gold)">Очки</small><b>⚡ ${d.xp}</b></div>
       <div style="border-color:var(--good)"><small style="background:var(--good)">Точность</small><b>🎯 ${d.acc}%</b></div>
       <div style="border-color:var(--lang)"><small style="background:var(--lang)">Время</small><b>⏱ ${d.mins} м</b></div>
     </div>
-    <p class="center muted">${d.added} новых карточек в повторении${d.best >= 3 ? ` · лучшая серия 🔥 ${d.best}` : ''}</p>
+    ${d.verbs ? `<button class="btn ghost block" onclick="A.verbs('${d.verbs}')">Ещё раунд</button>` : ''}
+    <p class="center muted">${d.verbs ? 'Формы с ошибками спрошу ещё раз завтра' : `${d.added} новых карточек в повторении`}${d.best >= 3 ? ` · лучшая серия 🔥 ${d.best}` : ''}</p>
     ${d.nextRep ? `<p class="center small muted">📚 Повторим этот урок ${esc(d.nextRep)}</p>` : ''}
     ${!d.practice && !d.ext && aiReady() ? `<div class="card task" onclick="A.more()" style="cursor:pointer"><div class="ico">➕</div><div class="grow"><b>Ещё 5 заданий по этому уроку</b><div class="small muted">Найди ошибку, ответь своими словами, диалог на слух</div></div></div>` : ''}
     ${d.mistakes.length ? `<div class="card"><b>Работа над ошибками</b>${d.mistakes.map(m => `<div class="list-item"><div><span class="muted">${esc(m.front)}</span><br><b style="color:var(--good-d)">${esc(m.back)}</b><div class="small muted">${esc(m.example)}</div></div></div>`).join('')}</div>` : ''}
@@ -473,7 +521,7 @@ function renderDone() {
 /* ---------- Архив уроков, повторение через 1/3/7/21 день, работа над ошибками, доп. задания ---------- */
 const ARC = 'lingvo-arc:';
 function arcKey(idx) { return ARC + prefKey(idx); }
-function arcGet(idx) { try { return JSON.parse(localStorage.getItem(arcKey(idx)) || 'null'); } catch { return null; } }
+function arcGet(idx) { try { const ls = JSON.parse(localStorage.getItem(arcKey(idx)) || 'null'); return langOk(ls) ? ls : null; } catch { return null; } }
 function arcPut(idx, ls) {
   const v = JSON.stringify(ls);
   for (let i = 0; i < 3; i++) {
@@ -499,11 +547,14 @@ function wrongAdd(ex) {
   if (['speak', 'match'].includes(ex.type)) return;
   const s = L(); s.wrong = s.wrong || [];
   const sig = ex.type + '|' + (ex.q || ex.ru || '') + '|' + (ex.answer ?? '');
-  if (s.wrong.some(w => w.sig === sig)) return;
+  const old = s.wrong.find(w => w.sig === sig); if (old) { old.due = tomorrow(); return; }
   const { retry, _wid, ...clean } = ex;
-  s.wrong.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), sig, t: Date.now(), ex: JSON.parse(JSON.stringify(clean)) });
+  s.wrong.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), sig, t: Date.now(), due: tomorrow(), ex: JSON.parse(JSON.stringify(clean)) });
   s.wrong = s.wrong.slice(-40); save();
 }
+const tomorrow = () => { const d = new Date(); d.setHours(24, 0, 0, 0); return d.getTime(); };
+const wrongDue = () => (L().wrong || []).filter(w => (w.due || w.t || 0) <= Date.now());
+function wrongLater(id) { const w = (L().wrong || []).find(x => x.id === id); if (w) { w.due = tomorrow(); save(); } } // снова не вышло: вернём завтра
 function wrongDel(id) { const s = L(); s.wrong = (s.wrong || []).filter(w => w.id !== id); save(); }
 let extJob = null;
 function extPrompt(ls) {
@@ -526,15 +577,16 @@ function extPrefetch(ls) {
   return p;
 }
 A.more = async () => {
-  const d = view.data, ls = d.lesson;
+  const d = view.data, ls = d.lesson, ctx = lessonCtx();
   setView(`<div class="center" style="margin-top:60px">${mascot('talk', 110, 'bounce')}<p class="muted"><b>Готовлю ещё 5 заданий…</b></p><div class="spinner"></div></div>`);
   try {
     const raw = await extPrefetch(ls), beginner = /A0|A1/.test(L().level);
+    if (lessonCtx() !== ctx) return;
     const ex = raw.map(e => prepEx(e, beginner)).filter(Boolean);
     if (!ex.length) throw new Error('Задания не получились, попробуй ещё раз');
     extJob = null;
     view.node = null;
     view.data = { lesson: { title_ru: ls.title_ru, topic: ls.topic, words: [], exercises: ex }, step: 'ex', i: 0, correct: 0, combo: 0, best: 0, mistakes: [], boss: false, practice: true, ext: true, t0: Date.now() };
     renderLesson();
-  } catch (e) { setView(errorCard(e, 'A.more()')); }
+  } catch (e) { if (lessonCtx() === ctx) setView(errorCard(e, 'A.more()')); }
 };

@@ -11,7 +11,7 @@ function renderExplain() {
   if (!d || d.topic == null) {
     view.name = 'explain'; view.data = {};
     const hist = L().explains || {};
-    return setView(`<div class="row"><a href="#home" class="icon-btn">←</a></div>
+    return setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div>
       <h1>🎓 Объясни ${mascotName()}</h1>${langSwitch()}
       <div class="greet">${mascot('talk', 54)}<div class="bubble">${esc(withPet(`Я запуталс${sweet() ? 'ь' : 'я'} в правилах! Объяснишь мне одно? Своими словами, по-русски, и дай пример`, 0.6))}</div></div>
       <p class="small muted">Объяснить правило другому — лучший способ понять его самому. ${mascotName()} задаст уточняющий вопрос и скажет, что упущено.</p>
@@ -52,4 +52,4 @@ JSON: {"score":0-100 (overall understanding after both answers),"verdict_ru":"wa
     if (here('explain') && view.data === d) renderExplain();
   } catch (e) { btn.disabled = false; btn.textContent = 'Ещё раз'; toast(e.message || String(e)); }
 };
-ROUTES.explain = [renderExplain, 'home'];
+ROUTES.explain = [renderExplain, 'learn'];

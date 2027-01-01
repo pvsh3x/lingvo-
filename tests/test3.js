@@ -39,7 +39,7 @@ function reply(body){
   await p.fill('#key','AIzaTEST'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(1500); await shot('02b');
   console.log('model', await p.evaluate(()=>JSON.parse(localStorage['lingvo-v1']).settings.model));
   await shot('02b'); await p.goto('http://app.test/#cards'); await p.fill('#nw','яблоко'); await p.click('button:has-text("＋")'); await p.waitForTimeout(500); await shot('09-cards');
-  await p.click('text=Повторить'); await p.click('text=Показать ответ'); await shot('10-review'); await p.click('text=Хорошо');
+  await p.click('.thero .btn'); await p.click('text=Показать ответ'); await shot('10-review'); await p.click('text=Хорошо');
   await p.goto('http://app.test/#chat'); await shot('11-chatlist'); await p.click('text=В кафе'); await p.waitForSelector('text=What would you like');
   await p.fill('#say','I wants coffee'); await p.click('button:has-text("➤")'); await p.waitForSelector('.fix'); await shot('12-talk');
   await p.click('text=Завершить'); await shot('13-talkend');
