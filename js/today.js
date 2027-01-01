@@ -17,6 +17,9 @@ function dayPlan() {
   }
   const pl = s.plan; // нечего повторять или исправлять — шаг закрыт сам
   if (pl.steps.some(x => x.id === 'fix') && !wrongDue().length) pl.done.fix = 1;
+  // новые слова дня уже разобраны на другом языке: повторять здесь нечего (карточки «Снова» вернутся через минуту, их ждём)
+  const w = pl.steps.find(x => x.id === 'words'), left = freshLeft(), soon = Date.now() + 10 * 60e3;
+  if (w && !w.fresh && !pl.done.words && !s.cards.some(c => isFresh(c) ? left : c.due <= soon)) pl.done.words = 1;
   return pl;
 }
 function planDone(id) {

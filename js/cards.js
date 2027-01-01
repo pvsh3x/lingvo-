@@ -3,16 +3,17 @@
 
 /* ---------- Карточки ---------- */
 function renderCards() {
-  const s = L(), due = dueCards().length, all = s.cards.length, q = view.data.cq || '', sort = view.cardSort || 'new', lvl = wbLvlNow();
+  const s = L(), due = dueCards().length, wait = freshWaiting(), all = s.cards.length, seen = all - s.cards.filter(isFresh).length, q = view.data.cq || '', sort = view.cardSort || 'new', lvl = wbLvlNow();
   const list = s.cards.filter(c => !q || norm(c.front + ' ' + c.back).includes(norm(q))).slice().reverse();
   if (sort === 'weak') list.sort((a, b) => strength(a) - strength(b) || (a.fS || 0) - (b.fS || 0)); else if (sort === 'abc') list.sort((a, b) => wordKey(a).localeCompare(wordKey(b)));
   const hero = due ? [`${due} ${plural(due, 'слово ждёт', 'слова ждут', 'слов ждут')}`, 'Пора повторить, пока не забылось.', `<a class="btn" href="#review" onclick="view.name=''">Повторить · ${Math.min(40, due)}</a>`]
-    : all ? ['На сегодня всё', 'Ещё немного? Вот самые слабые слова.', `<button class="btn" onclick="A.weak()">Повторить · ${Math.min(10, all)}</button>`]
+    : all && !seen ? ['На сегодня всё', 'Новые слова на сегодня уже взяты, продолжим завтра.', '']
+    : all ? ['На сегодня всё', 'Ещё немного? Вот самые слабые слова.', `<button class="btn" onclick="A.weak()">Повторить · ${Math.min(10, seen)}</button>`]
       : ['Первые слова', 'Выбери коллекцию ниже и нажми «Учить».', `<a class="btn" href="#words/${lvl}/0">Начать</a>`];
   view.name = 'cards';
   setView(`
     <h1>Слова</h1>${langSwitch()}
-    <div class="thero"><small>Сегодня</small><h2>${hero[0]}</h2><p>${hero[1]}</p>${hero[2]}</div>${strengthBar(s.cards)}
+    <div class="thero"><small>Сегодня</small><h2>${hero[0]}</h2><p>${hero[1]}</p>${hero[2]}</div>${wait ? `<div class="card soft-note small">Ждут очереди: <b>${wait}</b>. Новых слов беру не больше ${NEW_MAX} в день на все языки, так они лучше запоминаются.${due ? '' : ' <button class="btn sm ghost block" style="margin-top:8px" onclick="A.moreNew()">Взять ещё 5 сегодня</button>'}</div>` : ''}${strengthBar(s.cards)}
     <div class="sec"><h2>Коллекции</h2><a href="#words">Все темы</a></div>
     <div class="shelf">${WORD_TOPICS[wbBand(lvl)].map((t, i) => `<a class="tl pat${i % 4}" href="#words/${lvl}/${i}"><b>${esc(t[1])}</b><span class="small" id="col${i}">${lvl}</span><span class="tl-i">${t[0]}</span><span class="bar" id="colb${i}"></span></a>`).join('')}</div>
     <div class="sec"><h2>Ситуации</h2><span class="small muted">готовые наборы</span></div>
@@ -34,9 +35,10 @@ const wordKey = c => norm(c.front).replace(/^(el|la|los|las|the|a|an|to|le|les|u
 // готовые наборы: сначала ближайшие к своему уровню
 const setsSorted = () => { const my = LEVELS.indexOf(L().level), d = t => Math.abs(LEVELS.indexOf(t.lvl) - my); return WORD_SETS.map((t, i) => [t, i]).sort((a, b) => d(a[0]) - d(b[0]) || a[1] - b[1]); };
 const wbLvlNow = () => view.wbLvl && LEVELS.includes(view.wbLvl) ? view.wbLvl : (L().level === 'C2' ? 'C1' : L().level === 'A0' ? 'A1' : L().level);
+A.moreNew = () => { freshMore(5); view.name = ''; location.hash = '#review'; };
 A.weak = () => {
-  const q = L().cards.slice().sort((a, b) => strength(a) - strength(b) || (a.fS || 0) - (b.fS || 0)).slice(0, 10).map(c => c.id);
-  window.__reviewQueue = q; window.__reviewBack = '#cards'; view.name = ''; location.hash = '#review';
+  const q = L().cards.filter(c => !isFresh(c)).sort((a, b) => strength(a) - strength(b) || (a.fS || 0) - (b.fS || 0)).slice(0, 10).map(c => c.id);
+  if (!q.length) return; window.__reviewQueue = q; window.__reviewBack = '#cards'; view.name = ''; location.hash = '#review';
 };
 /* Насколько крепко слово в памяти: по интервалу повторения */
 const strength = c => c.interval >= 21 ? 5 : c.interval >= 8 ? 4 : c.interval >= 3 ? 3 : c.reps ? 2 : 1;
@@ -59,7 +61,7 @@ A.addWord = async () => {
   renderCards();
 };
 function renderReview() {
-  if (view.name !== 'review') { view.name = 'review'; const due = dueCards(); view.data = { queue: window.__reviewQueue || (due.length ? due : L().cards.slice().sort((a, b) => a.due - b.due).slice(0, 15)).slice(0, 40).map(c => c.id), shown: false, done: 0, back: window.__reviewQueue ? window.__reviewBack : '' }; window.__reviewQueue = null; }
+  if (view.name !== 'review') { view.name = 'review'; const due = dueCards(); view.data = { queue: window.__reviewQueue || (due.length ? due : L().cards.filter(c => !isFresh(c)).sort((a, b) => a.due - b.due).slice(0, 15)).slice(0, 40).map(c => c.id), shown: false, done: 0, back: window.__reviewQueue ? window.__reviewBack : '' }; window.__reviewQueue = null; }
   const d = view.data, s = L();
   const card = s.cards.find(c => c.id === d.queue[0]);
   if (!card) {
@@ -90,7 +92,7 @@ A.flip = () => {
 };
 A.grade = g => {
   const d = view.data, id = d.queue.shift(), card = L().cards.find(c => c.id === id); if (!card) return renderReview();
-  grade(card, g); if (g === 0) d.queue.push(card.id); else questTick('cards');
+  if (isFresh(card)) freshTick(); grade(card, g); if (g === 0) d.queue.push(card.id); else questTick('cards');
   d.done++; d.shown = false; addXP(2); save(); renderReview();
 };
 
@@ -219,7 +221,9 @@ A.wbAddAll = () => { let n = 0; window.__wb.list.forEach(w => { if (wbToCard(w))
 A.wbLearn = () => {
   const { list } = window.__wb; list.forEach(wbToCard); save();
   const now = Date.now(), ids = list.map(wbCard).filter(c => c && !wbLearned(c));
-  const q = ids.filter(c => c.due <= now).concat(ids.filter(c => c.due > now)).slice(0, 20).map(c => c.id);
+  if (ids.length && ids.every(isFresh) && !freshLeft()) { if (!confirm(`Сегодня уже ${freshDay().n} новых слов. Больше за день запоминается хуже. Взять ещё 5?`)) return; freshMore(5); }
+  const old = ids.filter(c => !isFresh(c)), neu = ids.filter(isFresh).slice(0, freshLeft());
+  const q = old.filter(c => c.due <= now).concat(neu, old.filter(c => c.due > now)).slice(0, 20).map(c => c.id);
   if (!q.length) return toast('Все слова темы уже выучены! Возьми ещё слов 👇');
   window.__reviewQueue = q; window.__reviewBack = location.hash; view.name = ''; location.hash = '#review';
 };

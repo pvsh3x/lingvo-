@@ -366,7 +366,7 @@ A.lessonStart = () => { view.data.step = 'ex'; renderLesson(); };
 
 function renderExercise() {
   const d = view.data, ex = d.lesson.exercises[d.i], n = d.lesson.exercises.length;
-  d.sel = null; d.built = []; d.answered = false; d.matched = new Set(); d.mSel = null;
+  d.sel = null; d.built = []; d.undo = null; d.answered = false; d.matched = new Set(); d.mSel = null;
   window.__say = [ex.answer || ''];
   let body = '', canCheck = false;
   if (ex.type === 'choice') {
@@ -539,12 +539,14 @@ JSON: {"correct":true|false,"corrected":"learner's sentence with minimal fixes",
   }
 };
 function result(ok, right, explain, mistake, neutral) {
-  const d = view.data; d.answered = true;
+  const d = view.data, combo = d.combo; d.answered = true; d.undo = null;
   if (ok === null) { d.combo = 0; }
   else if (ok) { d.correct++; d.combo++; d.best = Math.max(d.best, d.combo); }
   else { const cur = d.lesson.exercises[d.i]; d.combo = 0; if (mistake && !cur.retry) d.mistakes.push(mistake);
     // ошибка возвращается через три задания, пока ещё помнишь правило (не больше двух раз за урок), и ещё раз завтра
-    if ((cur.retry || 0) < (neutral || cur.type === 'speak' ? 1 : 2)) d.lesson.exercises.splice(Math.min(d.i + 4, d.lesson.exercises.length), 0, Object.assign({}, cur, { retry: (+cur.retry || 0) + 1 }));
+    const again = (cur.retry || 0) < (neutral || cur.type === 'speak' ? 1 : 2) ? Object.assign({}, cur, { retry: (+cur.retry || 0) + 1 }) : null;
+    if (again) d.lesson.exercises.splice(Math.min(d.i + 4, d.lesson.exercises.length), 0, again);
+    if (!neutral && APPEAL.includes(cur.type)) d.undo = { val: givenAnswer(d, cur), mistake, again, combo };
     if (!neutral && !d.fixSession) wrongAdd(cur); else if (!neutral && cur._wid) wrongLater(cur._wid); }
   if (ok && d.fixSession) { const cur = d.lesson.exercises[d.i]; if (!cur.retry && cur._wid) wrongDel(cur._wid); }
   if (ok) sfx(d.combo > 0 && d.combo % 5 === 0 ? 'combo' : 'ok'); else if (ok === false && !neutral) sfx('no');
@@ -556,8 +558,42 @@ function result(ok, right, explain, mistake, neutral) {
   $('#foot').innerHTML = `<div class="inner"><div class="row" style="align-items:center;gap:10px;margin-bottom:6px">${mascot(sweet() && ok === false ? 'happy' : mood, 46)}<h3 style="margin:0">${esc(head)}</h3></div>
     ${right && (ok === false || explain) ? `<div class="ans">${ok === false ? 'Правильно: ' : ''}${esc(right)} <button class="icon-btn" onclick="A.sayById(0)">🔊</button></div>` : ''}
     ${explain ? `<div class="exp">${esc(explain)}</div>` : ''}
+    ${d.undo?.val ? '<button class="btn ghost sm block" id="appeal" style="margin-bottom:8px" onclick="A.appeal()">Мой ответ тоже верный</button>' : ''}
     <button class="btn block ${ok === false && !neutral ? 'bad' : ok ? 'good' : ''}" onclick="A.nextEx()">Продолжить</button></div>`;
   if (right && d.lesson.exercises[d.i].type === 'form') A.verbSay(d.lesson.exercises[d.i].answer); else if (ok && right && view.data.lesson.exercises[d.i].type !== 'match') speak(right);
+}
+/* «Мой ответ тоже верный»: ИИ перепроверяет ответ. Согласен (или проверить нельзя) — ошибка полностью снимается */
+const APPEAL = ['build', 'translate', 'reply', 'gap', 'choice'];
+function givenAnswer(d, ex) {
+  if (ex.type === 'build') return jaJoin(d.built.map(k => ex.pieces[k]).join(' '));
+  if (ex.type === 'gap' || ex.type === 'choice') return String(ex.options[d.sel] ?? '');
+  return ($('#ans')?.value || '').trim();
+}
+A.appeal = async () => {
+  const d = view.data, i = d.i, ex = d.lesson.exercises[i], u = d.undo, b = $('#appeal'); if (!u || b.disabled) return;
+  b.disabled = true; b.textContent = 'Проверяю…';
+  let r = { ok: true, explain_ru: '' };
+  if (aiReady()) try {
+    r = await ai(teacher(), `A learner says their answer was marked wrong by mistake. Judge it strictly but fairly: accept it only if it is fully correct and natural ${langInfo().target} (any valid word order, synonym or variant counts) and really fits the task.
+Task type: ${ex.type}. Task: "${ex.type === 'build' || ex.type === 'translate' ? 'Translate: ' + ex.ru : ex.q}"${ex.hint_ru ? ` (meaning: ${ex.hint_ru})` : ''}.${ex.options ? ` Options: ${ex.options.join(' | ')}.` : ''}
+Expected answer: "${typeof ex.answer === 'number' ? ex.options[ex.answer] : ex.answer || ''}". Learner's answer: "${u.val}".${ex.type === 'build' ? ' The learner could only tap given word tiles, so ignore capital letters and punctuation.' : ''}
+JSON: {"ok":true|false,"text":"the learner's answer, same words in the same order, only with proper capital letters and punctuation","explain_ru":"one short friendly sentence in Russian: why it is also correct, or what exactly is wrong"}`, { temperature: 0.1, timeout: 30000 });
+  } catch (e) { logErr('appeal', e.message); r.trust = 1; r.explain_ru = 'Перепроверить сейчас не получилось, засчитываю на доверии.'; }
+  if (view.data !== d || d.i !== i || d.undo !== u || !$('#appeal')) return; // уже ушли дальше
+  if (r.ok !== true) { b.remove(); let x = $('#foot .exp'); if (!x) { x = document.createElement('div'); x.className = 'exp'; $('#foot .btn.block').before(x); } x.textContent = r.explain_ru || 'Здесь всё-таки ошибка.'; return; }
+  const un = (list, x) => { const k = list.indexOf(x); if (k >= 0) list.splice(k, 1); };
+  un(d.lesson.exercises, u.again); un(d.mistakes, u.mistake);
+  if (ex._wid) wrongDel(ex._wid); else { const w = (L().wrong || []).find(x => x.sig === wrongSig(ex)); if (w) wrongDel(w.id); }
+  d.undo = null; d.combo = u.combo;
+  if (ex.type === 'build') { ex.alt = [...(Array.isArray(ex.alt) ? ex.alt : []), u.val]; if (aiReady() && !r.trust) altKeep(ex, u.val); } // непроверенное в архив не пишем
+  const same = typeof r.text === 'string' && deaccent(norm(r.text)).replace(/ /g, '') === deaccent(norm(u.val)).replace(/ /g, '');
+  result(true, same ? r.text : u.val, r.explain_ru || 'Так тоже можно.');
+};
+// запоминаем ещё один верный вариант в архиве урока, чтобы при повторении он засчитался сразу
+function altKeep(ex, val) {
+  const idx = view.node?.idx; if (idx == null) return; const a = arcGet(idx); if (!a) return;
+  const e = (a.exercises || []).find(x => jaJoin(x.answer || '') === ex.answer && ['build', 'order', 'translate'].includes(x.type)); if (!e) return;
+  e.alt = [...(Array.isArray(e.alt) ? e.alt : []), val]; arcPut(idx, a);
 }
 A.nextEx = () => {
   const d = view.data; d.i++; d.speech = null; d.mErr = 0; sessionSave();
@@ -631,10 +667,11 @@ function dueReplays() {
   return Object.entries(s.arc || {}).filter(([k, m]) => k.startsWith(pre) && m.next && m.next <= now).map(([k, m]) => ({ idx: +k.slice(pre.length), ...m }))
     .filter(r => r.idx < prog() && arcGet(r.idx)).sort((a, b) => a.next - b.next);
 }
+const wrongSig = ex => ex.type + '|' + (ex.q || ex.ru || '') + '|' + (ex.answer ?? '');
 function wrongAdd(ex) {
   if (['speak', 'match'].includes(ex.type)) return;
   const s = L(); s.wrong = s.wrong || [];
-  const sig = ex.type + '|' + (ex.q || ex.ru || '') + '|' + (ex.answer ?? '');
+  const sig = wrongSig(ex);
   const old = s.wrong.find(w => w.sig === sig); if (old) { old.due = tomorrow(); return; }
   const { retry, _wid, ...clean } = ex;
   s.wrong.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), sig, t: Date.now(), due: tomorrow(), ex: JSON.parse(JSON.stringify(clean)) });
