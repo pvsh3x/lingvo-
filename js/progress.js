@@ -65,19 +65,19 @@ function renderProgress() {
   const partners = [...others, ...Object.values(DB.partners).filter(x => !others.some(o => o.n === x.n))];
   setView(`
     <div class="row"><a href="#settings" class="icon-btn">←</a></div><h1>Прогресс</h1>
-    <div class="card"><div class="row"><div class="stat"><b>🔥 ${streak(p)}</b><span class="small muted">дней подряд</span></div>
+    <div class="card"><div class="row"><div class="stat"><b>🔥 ${streak(p)}</b><span class="small muted">${plural(streak(p), 'день', 'дня', 'дней')} подряд</span></div>
       <div class="stat"><b>${Object.values(p.langs).reduce((a, s) => a + s.xp, 0)}</b><span class="small muted">всего очков</span></div></div>
       <div class="row" style="align-items:flex-end;height:110px;margin-top:14px;gap:4px">${days.map(x => `<div style="flex:1;text-align:center"><div style="height:${Math.max(3, x.xp / max * 90)}px;background:${x.xp >= p.goal ? 'var(--good)' : 'var(--accent)'};border-radius:4px;opacity:${x.xp ? 1 : .25}"></div><div class="small muted" style="font-size:10px">${x.d.getDate()}</div></div>`).join('')}</div>
       <p class="small muted center">Последние 14 дней · зелёный = цель выполнена</p></div>
     ${myLangs(p).map(k => { const v = langInfo(k), s = p.langs[k]; const learned = s.cards.filter(c => c.reps >= 3).length; const li = LEVELS.indexOf(s.level);
     return `<div class="card"><div class="row"><b class="grow">${v.flag} ${v.name}</b><span class="pill ${k}">${s.level}</span></div>
-      <div class="row small muted" style="margin:6px 0"><span>${s.xp} очков · ${s.cards.length} карточек · ${learned} выучено · ${s.lessons} уроков · ${s.chats} разговоров · ${s.writings} текстов</span></div>
+      <div class="row small muted" style="margin:6px 0"><span>${num(s.xp, 'очко|очка|очков')} · ${num(s.cards.length, 'карточка|карточки|карточек')} · ${learned} выучено · ${num(s.lessons, 'урок|урока|уроков')} · ${num(s.chats, 'разговор|разговора|разговоров')} · ${num(s.writings, 'текст|текста|текстов')}</span></div>
       <div class="row small"><span>A0</span><div class="bar grow"><i style="width:${li / 6 * 100}%"></i></div><span>C2</span></div></div>`; }).join('')}
     ${candoCard()}
     <h2>💞 Вместе</h2>
     ${syncOn() && DB.syncInfo?.pair ? `<div class="card soft-note center">💞 Занимаетесь вместе <b>${DB.syncInfo.pair}</b> ${plural(DB.syncInfo.pair, 'день', 'дня', 'дней')} подряд</div>` : ''}
-    ${partners.map(o => `<div class="card"><b>${esc(o.a || '🙂')} ${esc(o.n)}</b> <span class="small muted">🔥 ${o.st} дн.${o.srv && o.t && todayKey(new Date(o.t)) === todayKey() ? ` · сегодня ${o.today || 0} очков` : ''}</span>
-      ${Object.entries(o.w).filter(([k]) => LANGS[k]).map(([k, w]) => `<div class="small">${LANGS[k].flag} ${w.l} · ${w.wk} очков за неделю · ${w.m} слов выучено</div>`).join('')}
+    ${partners.map(o => `<div class="card"><b>${esc(o.a || '🙂')} ${esc(o.n)}</b> <span class="small muted">🔥 ${num(o.st, 'день|дня|дней')}${o.srv && o.t && todayKey(new Date(o.t)) === todayKey() ? ` · сегодня ${num(o.today || 0, 'очко|очка|очков')}` : ''}</span>
+      ${Object.entries(o.w).filter(([k]) => LANGS[k]).map(([k, w]) => `<div class="small">${LANGS[k].flag} ${w.l} · ${num(w.wk, 'очко|очка|очков')} за неделю · ${num(w.m, 'слово|слова|слов')} выучено</div>`).join('')}
       ${o.t ? `<div class="small muted">обновлено ${new Date(o.t).toLocaleDateString('ru')}</div>` : ''}</div>`).join('') || '<p class="muted">Пока никого. Обменяйтесь кодами прогресса, чтобы видеть друг друга.</p>'}
     ${syncOn() ? `<p class="small muted center">Прогресс обновляется сам через сервер${DB.syncInfo?.at ? ', последний раз ' + new Date(DB.syncInfo.at).toLocaleString('ru', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }) : ''}.</p>` : ''}
     <${syncOn() ? 'details' : 'div'} class="card"><${syncOn() ? 'summary' : 'b'}>Обмен прогрессом${syncOn() ? ' кодом' : ''}</${syncOn() ? 'summary' : 'b'}><p class="small muted">У каждого своё приложение на своём телефоне. Отправь свой код партнёру в мессенджере, а его код вставь сюда.</p>

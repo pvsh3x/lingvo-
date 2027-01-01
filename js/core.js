@@ -96,7 +96,7 @@ async function syncNow(full = true) {
       restoreAsking = true;
       setTimeout(async () => {
         try {
-          if (!confirm(`На сервере есть твой прежний прогресс (${j.backupXp} очков). Вернуть его на этот телефон?`)) { DB.syncInfo.askedRestore = true; DB.syncInfo.force = true; save(); syncNow(); return; }
+          if (!confirm(`На сервере есть твой прежний прогресс (${num(j.backupXp, 'очко|очка|очков')}). Вернуть его на этот телефон?`)) { DB.syncInfo.askedRestore = true; DB.syncInfo.force = true; save(); syncNow(); return; }
           const b = await syncApi('/api/backup'); Object.assign(me(), b.profile, { id: me().id }); DB.syncInfo.askedRestore = true; save(); toast('Прогресс вернулся 🎉'); route();
         } catch (e) { toast('Не получилось вернуть прогресс, спрошу ещё раз позже: ' + e.message); }
         finally { restoreAsking = false; }
@@ -239,10 +239,13 @@ function grade(card, g) { // 0 снова, 1 трудно, 2 хорошо, 3 л�
   if (G === 2 && card.interval > 1 && card.reps <= 1) card.interval = 1;
   card.due = now + card.interval * DAY;
 }
+/* Слово после числа: plural(3, 'день', 'дня', 'дней') → дня; num(3, 'день|дня|дней') → «3 дня». После «от», «из», «до» формы другие: 'слова|слов|слов' */
+function plural(n, a, b, c) { n = Math.abs(n) % 100; const d = n % 10; return n > 10 && n < 20 ? c : d === 1 ? a : d > 1 && d < 5 ? b : c; }
+const num = (n, forms) => `${n} ${plural(n, ...forms.split('|'))}`;
 function intervalLabel(card, g) {
   const c = Object.assign({}, card); grade(c, g);
   const d = (c.due - Date.now()) / DAY;
-  return d < 0.01 ? '1 мин' : d < 1 ? '<1 дн' : `${Math.round(d)} дн`;
+  return d < 0.01 ? '1 мин' : d < 1 ? 'до 1 дня' : num(Math.round(d), 'день|дня|дней');
 }
 
 /* ---------- Озвучка и микрофон ---------- */

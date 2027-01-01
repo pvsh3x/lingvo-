@@ -251,6 +251,10 @@ async function notify(id, text, extra) { await say(id, text, extra); await push(
 const esc = s => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const sweet = id => id === 'vero' || S.users[id].summary?.style === 'sweet';
+// Слово после числа: num(3, DAYS) → «3 дня»; b — число жирным
+const DAYS = 'день|дня|дней', XP = 'очко|очка|очков';
+const plural = (n, f) => { const w = f.split('|'), h = Math.abs(n) % 100, d = h % 10; return h > 10 && h < 20 ? w[2] : d === 1 ? w[0] : d > 1 && d < 5 ? w[1] : w[2]; };
+const num = (n, f, b) => `${b ? `<b>${n}</b>` : n} ${plural(n, f)}`;
 const g = (id, m, f) => USERS[id].g === 'f' ? f : m;
 const PET = ['солнышко', 'зайка', 'умничка'];
 const petMaybe = id => sweet(id) && Math.random() < 0.4 ? `, ${pick(PET)}` : '';
@@ -267,8 +271,8 @@ const who = id => sweet(id) ? 'Моти 🐰' : 'Лео 🦊';
 function statsText(id) {
   const s = S.users[id].summary;
   if (!s) return `Я пока не ${sweet(id) ? 'видела' : 'видел'} прогресса. Открой приложение, и оно само пришлёт данные.`;
-  const langs = Object.entries(s.langs || {}).map(([k, v]) => `${k === 'pt' && s.pv === 'br' ? '🇧🇷' : FLAGS[k] || k} ${v.level} · ${v.wk} очков за неделю · ${v.learned} слов выучено`).join('\n');
-  return `🔥 Серия: <b>${streakOf(id)}</b> дн.${s.freezes ? ` · 🧊 ${s.freezes}` : ''}\nСегодня: <b>${todayXP(id)}</b> из ${s.goal || 50} очков\n${langs}\n💞 Вместе подряд: <b>${pairStreak()}</b> дн.`;
+  const langs = Object.entries(s.langs || {}).map(([k, v]) => `${k === 'pt' && s.pv === 'br' ? '🇧🇷' : FLAGS[k] || k} ${v.level} · ${num(v.wk, XP)} за неделю · ${num(v.learned, 'слово|слова|слов')} выучено`).join('\n');
+  return `🔥 Серия: ${num(streakOf(id), DAYS, 1)}${s.freezes ? ` · 🧊 ${s.freezes}` : ''}\nСегодня: <b>${todayXP(id)}</b> из ${num(s.goal || 50, 'очка|очков|очков')}\n${langs}\n💞 Вместе подряд: ${num(pairStreak(), DAYS, 1)}`;
 }
 
 async function onStudied(id) {
@@ -277,7 +281,7 @@ async function onStudied(id) {
   P.sent.partner = today(); saveState();
   const name = USERS[id].name;
   if (studiedToday(p)) {
-    await notify(p, `💞 ${esc(name)} тоже ${g(id, 'позанимался', 'позанималась')}. Сегодня вы оба молодцы! Вместе подряд: <b>${pairStreak()}</b> дн.`);
+    await notify(p, `💞 ${esc(name)} тоже ${g(id, 'позанимался', 'позанималась')}. Сегодня вы оба молодцы! Вместе подряд: ${num(pairStreak(), DAYS, 1)}.`);
   } else {
     await notify(p, `${sweet(p) ? '🌸' : '💪'} ${esc(name)} уже ${g(id, 'позанимался', 'позанималась')} сегодня. Твоя очередь${petMaybe(p)}! Хватит и 5 минут.`, openBtn());
   }
@@ -297,7 +301,7 @@ async function reminderTick() {
         const head = sweet(id)
           ? pick([`Привет${petMaybe(id)} 🌸 Я соскучилась! Пару минут ${LANG_GEN[lang(id)] || 'практики'}?`, `Это ${who(id)}. Давай чуть-чуть позанимаемся вместе? 💕`, `Небольшой урок перед отдыхом${petMaybe(id)}? Я рядом 🐰`])
           : pick(['🦊 Пора на короткий урок. 5 минут, и день засчитан.', '🦊 Лео на связи: сегодня ещё не было практики. Начнём?', '🦊 Маленький шаг сегодня = большой результат к экзамену.']);
-        const sTxt = st > 0 ? `\n🔥 Серия: ${st} дн. Не дадим ей прерваться.` : '';
+        const sTxt = st > 0 ? `\n🔥 Серия: ${num(st, DAYS)}. Не дадим ей прерваться.` : '';
         await notify(id, `${head}${sTxt}\n\n${phraseBlock(id)}\n\n<i>Если ты уже ${g(id, 'занимался', 'занималась')}, просто открой приложение, чтобы я увидел${sweet(id) ? 'а' : ''}.</i>`, openBtn(sweet(id) ? '🌸 Открыть урок' : '▶️ Открыть урок'));
       }
     }
@@ -310,8 +314,8 @@ async function reminderTick() {
       if (!studiedToday(id) && st > 0) {
         const fr = U.summary?.freezes ? ` Есть 🧊 заморозка, она спасёт день, но лучше сохранить её на крайний случай.` : '';
         await notify(id, sweet(id)
-          ? `🐰 Серия ${st} дн. ждёт тебя${petMaybe(id)}. Одна быстрая практика, и всё сохранится 💕${fr}`
-          : `🔥 Серия ${st} дн. под угрозой. Быстрая практика спасёт день.${fr}`, openBtn('⚡ Быстрая практика'));
+          ? `🐰 Серия в ${num(st, DAYS)} ждёт тебя${petMaybe(id)}. Одна быстрая практика, и всё сохранится 💕${fr}`
+          : `🔥 Серия в ${num(st, DAYS)} под угрозой. Быстрая практика спасёт день.${fr}`, openBtn('⚡ Быстрая практика'));
       }
     }
     // 3) Недельный отчёт: воскресенье 20:00
@@ -319,7 +323,7 @@ async function reminderTick() {
       U.sent.weekly = date; saveState();
       const p = USERS[id].partner;
       const wk = x => Object.values(S.users[x].summary?.langs || {}).reduce((a, l) => a + (l.wk || 0), 0);
-      await notify(id, `📊 <b>Итоги недели</b>\n${esc(USERS[id].name)}: ${wk(id)} очков, серия ${streakOf(id)} дн.\n${esc(USERS[p].name)}: ${wk(p)} очков, серия ${streakOf(p)} дн.\n💞 Вместе подряд: ${pairStreak()} дн.\n\n${sweet(id) ? 'Ты большая умница 🌸 Новая неделя, новые слова!' : 'Отличная работа. Новая неделя, новые цели 💪'}`);
+      await notify(id, `📊 <b>Итоги недели</b>\n${esc(USERS[id].name)}: ${num(wk(id), XP)}, серия ${num(streakOf(id), DAYS)}\n${esc(USERS[p].name)}: ${num(wk(p), XP)}, серия ${num(streakOf(p), DAYS)}\n💞 Вместе подряд: ${num(pairStreak(), DAYS)}\n\n${sweet(id) ? 'Ты большая умница 🌸 Новая неделя, новые слова!' : 'Отличная работа. Новая неделя, новые цели 💪'}`);
     }
   }
 }

@@ -103,17 +103,17 @@ function homeBanners(p) {
   const c = curNodeInfo(); // начатый урок из плана показан в самом плане, здесь остальное
   if (sess && !(sess.o.node && c && sess.o.node.idx === c.i)) h += `<a class="card task resume" onclick="A.resumeLesson()"><div class="ico">▶️</div><div class="grow"><b>Продолжить урок</b><div class="small muted">${esc(sess.title)} · задание ${sess.i + 1} из ${sess.n}</div></div></a>`;
   if (p.freezeNote) { h += `<div class="card soft-note">🧊 Вчера ты пропустила день, но заморозка сохранила серию. Осталось заморозок: ${p.freezes || 0}</div>`.replace('пропустила', sweet() ? 'пропустила' : 'пропустил'); delete p.freezeNote; save(); }
-  else if (p.lostStreak && dayXP(p, todayKey()) < 10) h += `<div class="card soft-note">${sweet() ? withPet(`С возвращением! Серия в ${p.lostStreak} дн. прервалась, но это совсем не страшно. Начнём с коротких 2 минут? 🌸`, 0.7) : `С возвращением! Серия в ${p.lostStreak} дн. прервалась, ничего страшного. Начнём заново с коротких 2 минут.`}</div>`;
+  else if (p.lostStreak && dayXP(p, todayKey()) < 10) h += `<div class="card soft-note">${sweet() ? withPet(`С возвращением! Серия в ${num(p.lostStreak, 'день|дня|дней')} прервалась, но это совсем не страшно. Начнём с коротких 2 минут? 🌸`, 0.7) : `С возвращением! Серия в ${num(p.lostStreak, 'день|дня|дней')} прервалась, ничего страшного. Начнём заново с коротких 2 минут.`}</div>`;
   const ep = examPlan(p); if (ep) h += `<a class="card task" href="#exam"><div class="ico">🎓</div><div class="grow"><b>${ep.name} через ${ep.days} ${plural(ep.days, 'день', 'дня', 'дней')}</b><div class="small muted">На этой неделе: письмо ${ep.wk.write}/${ep.need.write}, устная часть ${ep.wk.speak}/${ep.need.speak}</div></div><span>›</span></a>`;
   const st = streak(p), hr = new Date().getHours();
-  if (st > 0 && dayXP(p, todayKey()) < 10 && hr >= 17) h += `<a class="card task rescue" onclick="A.rescue()"><div class="ico">🔥</div><div class="grow"><b>Серия ${st} дн. ждёт тебя сегодня</b><div class="small muted">Спаси её за 2 минуты: короткая тренировка без ИИ</div></div><span>›</span></a>`;
+  if (st > 0 && dayXP(p, todayKey()) < 10 && hr >= 17) h += `<a class="card task rescue" onclick="A.rescue()"><div class="ico">🔥</div><div class="grow"><b>Серия в ${num(st, 'день|дня|дней')} ждёт тебя сегодня</b><div class="small muted">Спаси её за 2 минуты: короткая тренировка без ИИ</div></div><span>›</span></a>`;
   return h;
 }
 function homeGreeting() {
   const p = me(), h = new Date().getHours(), xp = dayXP(p, todayKey()), st = streak(p);
   if (!sweet()) return xp >= p.goal ? 'Цель на сегодня выполнена. Можно ещё чуть-чуть 😉' : st > 1 ? `${st} ${plural(st, 'день', 'дня', 'дней')} подряд! Не прерывай серию` : 'Начнём? Один урок — 7 минут';
   if (xp >= p.goal) return withPet('Ты сегодня всё сделала, я тобой очень горжусь 💖', 0.6);
-  if (st > 1) return withPet(`Уже ${st} дня подряд! Ты такая молодец`, 0.5);
+  if (st > 1) return withPet(`Уже ${num(st, 'день|дня|дней')} подряд! Ты такая молодец`, 0.5);
   if (h < 12) return withPet('Доброе утро! Небольшой урок за чашкой кофе? ☕', 0.5);
   if (h >= 21) return withPet('Привет! Совсем чуть-чуть перед сном, и можно отдыхать 🌙', 0.5);
   return withPet('Привет! Я так рада тебя видеть. Позанимаемся вместе? 🌸', 0.5);

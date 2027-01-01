@@ -87,7 +87,6 @@ function renderSettings() {
   setView(`<h1>Профиль</h1><div class="seg stabs">${SET_TABS.map(([k, t]) => `<button class="${tab === k ? 'on' : ''}" onclick="A.setTab('${k}')">${t}</button>`).join('')}</div>${body[tab]()}`);
   if (tab === 'voice') fillVoiceList();
 }
-function plural(n, a, b, c) { n = Math.abs(n) % 100; const d = n % 10; return n > 10 && n < 20 ? c : d === 1 ? a : d > 1 && d < 5 ? b : c; }
 /* Карточка Telegram-напоминаний (видна всем, если подключён сервер) */
 function tgCard() {
   const h = view.hello;

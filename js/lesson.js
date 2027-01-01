@@ -636,7 +636,7 @@ function renderDone() {
       <div style="border-color:var(--lang)"><small style="background:var(--lang)">Время</small><b>⏱ ${d.mins} м</b></div>
     </div>
     ${d.verbs ? `<button class="btn ghost block" onclick="A.verbs('${d.verbs}')">Ещё раунд</button>` : ''}
-    <p class="center muted">${d.verbs ? 'Формы с ошибками спрошу ещё раз завтра' : `${d.added} новых карточек в повторении`}${d.best >= 3 ? ` · лучшая серия 🔥 ${d.best}` : ''}</p>
+    <p class="center muted">${d.verbs ? 'Формы с ошибками спрошу ещё раз завтра' : `${num(d.added, 'новая карточка|новые карточки|новых карточек')} в повторении`}${d.best >= 3 ? ` · лучшая серия 🔥 ${d.best}` : ''}</p>
     ${d.nextRep ? `<p class="center small muted">📚 Повторим этот урок ${esc(d.nextRep)}</p>` : ''}
     ${!d.practice && !d.ext && aiReady() ? `<div class="card task" onclick="A.more()" style="cursor:pointer"><div class="ico">➕</div><div class="grow"><b>Ещё 5 заданий по этому уроку</b><div class="small muted">Найди ошибку, ответь своими словами, диалог на слух</div></div></div>` : ''}
     ${d.mistakes.length ? `<div class="card"><b>Работа над ошибками</b>${d.mistakes.map(m => `<div class="list-item"><div><span class="muted">${esc(m.front)}</span><br><b style="color:var(--good-d)">${esc(m.back)}</b><div class="small muted">${esc(m.example)}</div></div></div>`).join('')}</div>` : ''}
@@ -660,7 +660,7 @@ function arcSchedule(idx, d) {
   m.title = d.lesson.title_ru || d.lesson.topic; m.acc = d.acc;
   if (d.replay && d.acc >= 70) m.n++;
   const gap = REP_GAPS[m.n]; m.next = gap ? Date.now() + gap * DAY * (d.acc < 70 ? 0.5 : 1) : 0;
-  s.arc[k] = m; d.nextRep = gap ? (gap === 1 && d.acc >= 70 ? 'завтра' : `через ${Math.max(1, Math.round(gap * (d.acc < 70 ? 0.5 : 1)))} дн.`) : '';
+  s.arc[k] = m; d.nextRep = gap ? (gap === 1 && d.acc >= 70 ? 'завтра' : 'через ' + num(Math.max(1, Math.round(gap * (d.acc < 70 ? 0.5 : 1))), 'день|дня|дней')) : '';
 }
 function dueReplays() {
   const s = L(), pre = s.level + ':', now = Date.now();

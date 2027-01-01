@@ -321,7 +321,7 @@ function renderExam() {
     <p class="muted">Задания в формате настоящего экзамена с оценкой по официальным критериям. Цель — уровень B2–C1.</p>
     ${examPlanCard(me())}
     <h2>✍️ Письмо</h2>
-    ${ex.writing.map(w => `<a class="card task" onclick="A.examWrite('${w[0]}')"><div class="ico">📝</div><div class="grow"><b>${esc(w[1])}</b><div class="small muted">от ${w[3]} ${lang === 'ja' ? 'знаков' : 'слов'} · оценка как на экзамене</div></div></a>`).join('')}
+    ${ex.writing.map(w => `<a class="card task" onclick="A.examWrite('${w[0]}')"><div class="ico">📝</div><div class="grow"><b>${esc(w[1])}</b><div class="small muted">от ${num(w[3], lang === 'ja' ? 'знака|знаков|знаков' : 'слова|слов|слов')} · оценка как на экзамене</div></div></a>`).join('')}
     <h2>🗣 Устная часть</h2>
     <a class="card task" href="#talk/exam"><div class="ico">🎙</div><div class="grow"><b>Разговор с экзаменатором</b><div class="small muted">Все части устного экзамена по очереди и итоговая оценка</div></div></a>`);
 }

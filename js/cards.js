@@ -179,7 +179,7 @@ async function renderWords() {
     <div class="row"><a href="#cards" class="icon-btn">←</a><h1 class="grow" style="margin:0">📚 База слов</h1></div>${langSwitch()}
     <p class="muted">Слова, которые носители реально используют, с примерами и озвучкой. Открой тему, послушай слова и нажми «Учить», чтобы они попали в карточки.</p>
     <div class="seg wb-lvls">${LEVELS.filter(l => l !== 'A0').map(l => `<button class="${l === lvl ? 'on' : ''}" onclick="A.wbLvl('${l}')">${l}</button>`).join('')}</div>
-    <div class="card wb-sum"><div><b style="font-size:26px">${tot.learned}</b><div class="small muted">выучено</div></div><div><b style="font-size:26px">${tot.learning}</b><div class="small muted">учу сейчас</div></div><div><b style="font-size:26px">${tot.total}</b><div class="small muted">слов открыто</div></div></div>
+    <div class="card wb-sum"><div><b style="font-size:26px">${tot.learned}</b><div class="small muted">выучено</div></div><div><b style="font-size:26px">${tot.learning}</b><div class="small muted">учу сейчас</div></div><div><b style="font-size:26px">${tot.total}</b><div class="small muted">${plural(tot.total, 'слово открыто', 'слова открыто', 'слов открыто')}</div></div></div>
     <div class="wb-grid">${topics.map((t, i) => { const s = wbStats(packs[i]); const pct = s.total ? Math.round(100 * s.learned / s.total) : 0;
       return `<a class="card wb-topic" href="#words/${lvl}/${i}"><div class="wb-ico">${t[0]}</div><b>${t[1]}</b>
         <div class="small muted">${s.total ? `${s.learned} из ${s.total} выучено` : 'ещё не открыта'}</div><div class="bar"><i style="width:${pct}%"></i></div></a>`; }).join('')}</div>`);
@@ -212,7 +212,7 @@ async function renderWordTopic(lvl, ti) {
       ${wbLearned(c) ? '<span class="wb-badge ok">✓ выучено</span>' : c ? '<span class="wb-badge">учу</span>' : `<button class="btn sm soft" onclick="A.wbAdd(${i})">＋</button>`}</div>
       ${w.note_ru ? `<div class="small muted" style="margin-top:6px">💡 ${esc(w.note_ru)}</div>` : ''}
       <div class="wb-ex">${(w.ex || []).map(e => `<button class="wb-exb" onclick="${sp(e.t)}"><span>🔊</span><span><b>${rubyHtml(e.t, e.r)}</b><br><span class="small muted">${esc(e.ru)}</span></span></button>`).join('')}</div></div>`; }).join('')}
-    <button class="btn ghost block" id="wbMore" onclick="A.wbMore()">➕ Ещё ${WB_SIZE} слов по теме</button>`;
+    <button class="btn ghost block" id="wbMore" onclick="A.wbMore()">➕ Ещё ${num(WB_SIZE, 'слово|слова|слов')} по теме</button>`;
   window.__say = say; setView(html);
 }
 function wbToCard(w) { const ok = addCard({ front: w.w, back: w.tr, example: (w.ex || []).map(e => e.t).slice(0, 1).join(''), exs: w.ex || [] }); if (ok) questTick('words'); return ok; }
@@ -221,7 +221,7 @@ A.wbAddAll = () => { let n = 0; window.__wb.list.forEach(w => { if (wbToCard(w))
 A.wbLearn = () => {
   const { list } = window.__wb; list.forEach(wbToCard); save();
   const now = Date.now(), ids = list.map(wbCard).filter(c => c && !wbLearned(c));
-  if (ids.length && ids.every(isFresh) && !freshLeft()) { if (!confirm(`Сегодня уже ${freshDay().n} новых слов. Больше за день запоминается хуже. Взять ещё 5?`)) return; freshMore(5); }
+  if (ids.length && ids.every(isFresh) && !freshLeft()) { if (!confirm(`Сегодня уже ${num(freshDay().n, 'новое слово|новых слова|новых слов')}. Больше за день запоминается хуже. Взять ещё 5?`)) return; freshMore(5); }
   const old = ids.filter(c => !isFresh(c)), neu = ids.filter(isFresh).slice(0, freshLeft());
   const q = old.filter(c => c.due <= now).concat(neu, old.filter(c => c.due > now)).slice(0, 20).map(c => c.id);
   if (!q.length) return toast('Все слова темы уже выучены! Возьми ещё слов 👇');
@@ -230,5 +230,5 @@ A.wbLearn = () => {
 A.wbMore = async () => {
   const b = $('#wbMore'); b.disabled = true; b.textContent = 'Подбираю новые слова…';
   const { lvl, ti } = window.__wb;
-  try { await wbLoad(lvl, ti, true); renderWordTopic(lvl, ti); } catch (e) { toast(e.message); b.disabled = false; b.textContent = `➕ Ещё ${WB_SIZE} слов по теме`; }
+  try { await wbLoad(lvl, ti, true); renderWordTopic(lvl, ti); } catch (e) { toast(e.message); b.disabled = false; b.textContent = `➕ Ещё ${num(WB_SIZE, 'слово|слова|слов')} по теме`; }
 };

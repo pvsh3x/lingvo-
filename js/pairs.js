@@ -64,7 +64,7 @@ function renderPairs() {
         <div class="row"><button class="btn grow" onclick="A.pairsGo('listen')">🎧 На слух</button>${canRecord() || canListen() ? '<button class="btn grow soft" onclick="A.pairsGo(\'say\')">🎤 Голосом</button>' : ''}</div></div>
       <h2>Звуки</h2>
       ${pairsSet().map((g, gi) => { const x = st[g.c]; const pct = x ? Math.round(x[0] / x[1] * 100) : null;
-        return `<a class="card task" onclick="A.pairsGo('listen',${gi})"><div class="ico" style="font-size:15px;width:auto;padding:0 8px">${esc(g.c)}</div><div class="grow"><b>${g.p.slice(0, 3).map(p => p.join(' / ')).join(', ')}</b><div class="small muted">${pct == null ? 'ещё не тренировали' : `на слух ${pct}% · ${x[1]} попыток`}</div></div></a>`; }).join('')}`);
+        return `<a class="card task" onclick="A.pairsGo('listen',${gi})"><div class="ico" style="font-size:15px;width:auto;padding:0 8px">${esc(g.c)}</div><div class="grow"><b>${g.p.slice(0, 3).map(p => p.join(' / ')).join(', ')}</b><div class="small muted">${pct == null ? 'ещё не тренировали' : `на слух ${pct}% · ${num(x[1], 'попытка|попытки|попыток')}`}</div></div></a>`; }).join('')}`);
   }
   const d = view.data;
   if (d.i >= d.rounds.length) return pairsDone();

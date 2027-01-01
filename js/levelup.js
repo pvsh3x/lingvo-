@@ -94,7 +94,7 @@ A.lvlAns = j => {
 function lvlWrite() {
   const d = view.data, w = d.writing;
   setView(`<div class="row"><a href="#progress" class="icon-btn">✕</a><div class="bar grow"><i style="width:${d.qs.length / (d.qs.length + 1) * 100}%"></i></div></div>
-    <p class="small muted">${SKILL_RU.writing}</p><div class="card"><p>${esc(w.task_ru)}</p><p class="small muted">Примерно ${w.words} слов</p></div>
+    <p class="small muted">${SKILL_RU.writing}</p><div class="card"><p>${esc(w.task_ru)}</p><p class="small muted">Примерно ${num(w.words, 'слово|слова|слов')}</p></div>
     <textarea id="lvlw" style="min-height:200px" autocapitalize="sentences" autocorrect="off" spellcheck="false" oninput="$('#lvlwc').textContent=wordCount(this.value)"></textarea>
     <p class="small muted">Слов: <span id="lvlwc">0</span></p>
     <button class="btn block" onclick="A.lvlSubmit()">Сдать экзамен</button>`);

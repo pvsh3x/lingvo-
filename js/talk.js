@@ -52,7 +52,7 @@ function drawTalk() {
     <div class="chat">${msgs}${d.busy ? '<div class="msg ai"><div class="spinner" style="margin:0;width:20px;height:20px"></div></div>' : ''}</div>
     ${!d.busy && last?.sugg?.length ? `<div class="row wrap">${last.sugg.map(s => `<button class="btn sm ghost" onclick="A.useSugg(${attr(s)})">💡 ${esc(s)}</button>`).join('')}</div>` : ''}
     ${d.error ? errorCard(d.error, 'A.retryTalk()') : ''}
-    ${d.over && !d.busy ? `<div class="card center soft-note"><b>🎉 Разговор по теме завершён</b><p class="small muted">${talkLimit(d)} реплик, отличная практика! Посмотри итоги: исправления и новые слова уже в карточках.</p><button class="btn block" onclick="A.endTalk()">Подвести итог</button></div>` : `
+    ${d.over && !d.busy ? `<div class="card center soft-note"><b>🎉 Разговор по теме завершён</b><p class="small muted">${num(talkLimit(d), 'реплика|реплики|реплик')}, отличная практика! Посмотри итоги: исправления и новые слова уже в карточках.</p><button class="btn block" onclick="A.endTalk()">Подвести итог</button></div>` : `
     <div class="composer">
       ${canMic() ? `<button class="btn ghost" onclick="A.mic()" id="micb">🎤</button>` : ''}
       <textarea id="say" placeholder="Ответь на ${langInfo().prep}…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();A.send()}"></textarea>
@@ -131,7 +131,7 @@ JSON: {"overall":"overall band/score as a short string","criteria":[{"name":"","
   d.words.forEach(w => { if (addCard({ front: w.word, back: w.translation })) added++; });
   if (userTurns) { s.chats++; addXP(5); }
   let nodeMsg = '';
-  if (d.goal) { if (userTurns >= d.goal) { completeNode(); addXP(10); nodeMsg = '<p><b style="color:var(--good-d)">⭐ Шаг пути пройден!</b></p>'; } else nodeMsg = `<p class="muted">Чтобы засчитать шаг пути, нужно ${d.goal} реплик. Не хватило ${d.goal - userTurns}.</p>`; }
+  if (d.goal) { if (userTurns >= d.goal) { completeNode(); addXP(10); nodeMsg = '<p><b style="color:var(--good-d)">⭐ Шаг пути пройден!</b></p>'; } else nodeMsg = `<p class="muted">Чтобы засчитать шаг пути, скажи ${num(d.goal, 'реплику|реплики|реплик')}. Осталось ещё ${d.goal - userTurns}.</p>`; }
   save(); view.name = '';
   const er = d.examResult;
   setView(`${er ? `<div class="card center"><h2>🎓 ${esc(d.sc.exam)}: ${esc(er.overall)}</h2><p>${esc(er.summary_ru)}</p></div>
@@ -139,7 +139,7 @@ JSON: {"overall":"overall band/score as a short string","criteria":[{"name":"","
     ${(er.tips_ru || []).length ? `<div class="card"><b>Как поднять оценку</b>${er.tips_ru.map(t => `<p class="small">• ${esc(t)}</p>`).join('')}</div>` : ''}` : ''}
     <div class="card center">${mascot(userTurns >= 3 ? 'wow' : 'happy', 100)}<h1>Хороший разговор!</h1>${nodeMsg}
     <p>Твоих реплик: <b>${userTurns}</b> · исправлений: <b>${d.fixes.length}</b></p>
-    <p class="muted">${added} карточек добавлено в повторение</p></div>
+    <p class="muted">${num(added, 'карточка добавлена|карточки добавлены|карточек добавлено')} в повторение</p></div>
     ${d.fixes.length ? `<div class="card"><b>Разбор ошибок</b>${d.fixes.map(f => `<div class="list-item"><div><s class="muted">${esc(f.wrong)}</s> → <b>${esc(f.right)}</b><div class="small muted">${esc(f.explain_ru)}</div></div></div>`).join('')}</div>` : ''}
     <a class="btn block" href="#home">На главную</a><a class="btn ghost block" style="margin-top:12px" href="#chat">Ещё разговор</a>`);
   if (userTurns >= 5) { confetti(); sfx('done'); }
@@ -167,7 +167,7 @@ function renderWrite() {
     <div class="row"><a href="#learn" class="icon-btn">←</a><b class="grow">✍️ Письмо</b><button class="btn sm ghost" onclick="A.newWrite()">🎲 Другая тема</button></div>
     <div class="card"><p><b>${esc(d.task.task_ru)}</b></p><p class="small muted">${esc(d.task.task)}</p>
       ${(d.task.useful || []).length ? `<p class="small">Можно использовать: ${d.task.useful.map(esc).join(', ')}</p>` : ''}</div>
-    <textarea id="txt" style="min-height:220px" placeholder="Пиши здесь… (${esc(d.task.min_words || 50)}+ слов)" oninput="A.wc(this)">${esc(d.draft || '')}</textarea>
+    <textarea id="txt" style="min-height:220px" placeholder="Пиши здесь… (от ${num(+d.task.min_words || 50, 'слова|слов|слов')})" oninput="A.wc(this)">${esc(d.draft || '')}</textarea>
     <div class="row"><p class="small muted grow" id="wc">0 слов</p>${d.exam ? (d.timer ? `<b id="wtimer" class="pill"></b>` : `<button class="btn sm soft" onclick="A.examTimer()">⏱ Как на экзамене: ${examMin(d.exam)} мин</button>`) : ''}</div>
     <button class="btn block" onclick="A.checkWrite()">Проверить</button>`);
   if (d.timer) tickTimer();
@@ -186,7 +186,7 @@ function tickTimer() {
   upd(); wTimerInt = setInterval(upd, 1000);
 }
 A.examTimer = () => { const d = view.data; d.timer = { start: Date.now(), min: examMin(d.exam) }; d.draft = $('#txt')?.value || d.draft; renderWrite(); toast('Время пошло. Удачи! 🍀'); };
-A.wc = t => { view.data.draft = t.value; $('#wc').textContent = wordCount(t.value) + ' слов' + (JA_RE.test(t.value) ? ' · ' + t.value.replace(/\s/g, '').length + ' знаков' : ''); };
+A.wc = t => { view.data.draft = t.value; $('#wc').textContent = num(wordCount(t.value), 'слово|слова|слов') + (JA_RE.test(t.value) ? ' · ' + num(t.value.replace(/\s/g, '').length, 'знак|знака|знаков') : ''); };
 A.newWrite = () => { view.data = { exam: view.data.exam }; newWriteTask(); };
 async function newWriteTask() {
   setView(spinner('Придумываю тему…'));
