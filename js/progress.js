@@ -21,7 +21,7 @@ function renderPlacement() {
 A.startTest = async () => {
   setView(spinner('Составляю тест…'));
   try {
-    const r = await ai(`You are an expert ${langInfo().target} examiner. Answer with JSON only.`, `Create a placement test: exactly 18 multiple-choice questions, 3 for each CEFR level A1, A2, B1, B2, C1, C2, in that order of difficulty. Mix grammar, vocabulary, collocations and short reading comprehension. Questions in the target language (for A1 you may add a Russian instruction). Exactly one correct option each, plausible distractors. JSON: {"questions":[{"level":"A1","q":"","options":["4 options"],"answer":index}]}`, { temperature: 0.7 });
+    const r = await ai(`You are an expert ${langInfo().target} examiner. Answer with JSON only.`, `Create a placement test: exactly 18 multiple-choice questions, 3 for each CEFR level A1, A2, B1, B2, C1, C2, in that order of difficulty. Mix grammar, vocabulary, collocations and short reading comprehension. Questions in the target language (for A1 you may add a Russian instruction). Exactly ONE correct option each, plausible distractors: put each wrong option into the sentence and make sure a native would reject it (no synonyms, no other possible tense). Short reading texts go inside "q". Natural modern language, no trick questions. JSON: {"questions":[{"level":"A1","q":"","options":["4 options"],"answer":index}]}`, { temperature: 0.7 });
     const qs = (r.questions || []).map(q => { const right = q.options[q.answer]; const o = shuffle(q.options); return { ...q, options: o, answer: o.indexOf(right) }; });
     if (qs.length < 12) throw new Error('Тест получился неполным, попробуй ещё раз');
     view.data = { qs, i: 0, res: [] }; renderPlacement();

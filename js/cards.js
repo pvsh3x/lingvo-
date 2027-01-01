@@ -105,7 +105,7 @@ const WORD_TOPICS = {
   adv: [['📊', 'Бизнес и переговоры', 'business, negotiation, presentations'], ['⚖️', 'Политика и право', 'politics, law, rights'], ['🔬', 'Наука и исследования', 'science, research, data'],
     ['🌍', 'Экология и климат', 'environment, sustainability, climate change'], ['🧠', 'Психология', 'psychology, mental health, behaviour'], ['🎭', 'Культура и искусство', 'culture, art, literature'], ['📰', 'Медиа и журналистика', 'media, journalism, fake news'],
     ['💹', 'Экономика', 'economy, finance, markets'], ['🏙', 'Город и общество', 'urban life, inequality, social issues'], ['🎓', 'Образование', 'education systems, learning'], ['🧩', 'Идиомы', 'idioms natives really use today'],
-    ['🔗', 'Связки для эссе', 'advanced linking devices for exam essays'], ['🗣', 'Сленг и живая речь', 'current slang and very informal spoken language (not offensive)'], ['🎯', 'Точные глаголы', 'precise verbs instead of basic ones (get, make, do)'],
+    ['🔗', 'Связки для эссе', 'advanced linking devices for exam essays'], ['🗣', 'Сленг и живая речь', 'current slang and very informal spoken language (not offensive)'], ['🎯', 'Точные глаголы', 'precise, expressive verbs that replace the most basic all-purpose verbs of the language (like get, make, do in English)'],
     ['🪞', 'Нюансы и оттенки', 'nuanced adjectives and adverbs to sound natural'], ['⚠️', 'Ложные друзья', 'false friends for Russian speakers and confusing word pairs'], ['🤝', 'Дипломатичная речь', 'hedging, softening, polite disagreement'], ['💡', 'Абстрактные понятия', 'abstract nouns for discussions and essays']],
 };
 const wbBand = lvl => ['A0', 'A1'].includes(lvl) ? 'basic' : ['A2', 'B1'].includes(lvl) ? 'mid' : 'adv';

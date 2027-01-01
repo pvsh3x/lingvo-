@@ -58,6 +58,11 @@ function nodeInfo(idx) {
 }
 /* Уроки готовятся заранее, пока ты на главной: открываются мгновенно */
 const PREF_KEY = 'lingvo-prefetch2'; localStorage.removeItem('lingvo-prefetch');
+// 01.2027: грамматика португальского стала европейской, а заготовки и теория писались по бразильской программе — один раз готовим заново
+if (!localStorage.getItem('lingvo-ptpt')) {
+  for (const k of ['lingvo-prefetch2', 'lingvo-theory']) try { const o = JSON.parse(localStorage.getItem(k) || '{}'); for (const x in o) if (/(^|:)pt:/.test(x)) delete o[x]; lsSet(k, JSON.stringify(o)); } catch { }
+  lsSet('lingvo-ptpt', '1');
+}
 const pending = {};
 function prefKey(idx) { return `${me().id}:${lkey()}:${L().level}:${idx}`; }
 function prefStore() { try { return JSON.parse(localStorage.getItem(PREF_KEY) || '{}'); } catch { return {}; } }
@@ -138,7 +143,7 @@ function lessonSchema(boss) {
 "exercises":[${boss ? 12 : 10} items in this order: ${boss ? 'match, choice, build, listen, gap, translate, speak, build, choice, listen, translate, gap' : 'match, choice, build, listen, gap, translate, speak, build, choice, listen'}.
   match: {"type":"match","pairs":[["target word","Russian"]] (5 pairs)}
   choice: {"type":"choice","q":"question (may be Russian or target)","options":["4 options"],"answer":index,"explain_ru":""}
-  build: {"type":"build","ru":"Russian sentence","answer":"its translation in the target language, 3-9 words","extra":["3 distractor words in target language"],"explain_ru":""}
+  build: {"type":"build","ru":"Russian sentence","answer":"its translation in the target language, 3-9 words","extra":["3 distractor words in target language"],"alt":["other fully correct word orders made ONLY from the words of answer; [] if none"],"explain_ru":""}
   listen: {"type":"listen","answer":"a target-language sentence, 3-8 words","ru":"Russian translation","extra":["3 distractor words"]}
   gap: {"type":"gap","q":"target sentence with ___ for one missing word","answer":"missing word","options":["the answer + 3 plausible wrong words"],"hint_ru":"Russian translation of the sentence","explain_ru":""}
   translate: {"type":"translate","ru":"Russian sentence","answer":"best target-language translation","explain_ru":""}
@@ -155,10 +160,10 @@ Recent learner mistakes — weave in practice for them: ${recentMistakes()}.
 Known words to recycle sometimes: ${s.cards.filter(c => c.type === 'word').slice(-25).map(c => c.front).join(', ') || 'none'}.
 The text must be about ${lenByLevel} words, lively and memorable (mini-story, dialogue, surprising facts), at the learner's level with a little stretch.${beginner ? ' Learner is a beginner: very short simple sentences, most frequent words, explanations very simple.' : ''}${/C1|C2/.test(s.level) ? ' Use idioms, collocations, nuanced grammar and register.' : ''}
 ${lessonSchema(boss)}`;
-  return prompt + LESSON_RULE;
+  return prompt + LESSON_RULE + LESSON_QA;
 }
 /* Готовые уроки с сервера на хабе: он генерирует, проверяет и хранит их. Если сервер недоступен — урок пишет телефон */
-const lessonKey = n => `${prefKey(n.idx)}:${n.kind}:${n.part || 0}:v1`;
+const lessonKey = n => `${prefKey(n.idx)}:${n.kind}:${n.part || 0}:v2`;
 const srvLessons = () => syncOn() && !(DB.syncInfo?.noLessonsUntil > Date.now());
 async function srvLesson(n, wait) {
   const k = lkey();
@@ -197,6 +202,15 @@ function wrongLang(ls, k) {
 // новые уроки помечены языком; старые, без метки, могли сохраниться не под тем языком — проверяем по словам
 const langOk = ls => !!ls && (ls._lang ? ls._lang === lkey() : !wrongLang(ls, lkey()));
 const LESSON_RULE = `\nSTRICT: every target-language field ("text", "word", "example", "t", "answer", "q", "pieces", "extra", "options" of target-language questions, first element of match pairs) must be 100% in the target language, never a single Russian word inside. Russian goes only into *_ru fields, "translation", "ru" and the second element of match pairs.`;
+// чек-лист редактора: его же проверяет человек-носитель, когда вычитывает урок
+const LESSON_QA = `\nBefore answering, silently proofread the whole lesson twice: first as a strict native editor, then as the learner.
+- Every target-language sentence is something a native would really say; spelling, accents, gender, agreement and prepositions are correct. If unsure about a phrase, choose a simpler one you are sure of.
+- One language variant in the whole lesson, the one named above.
+- Russian is natural, living Russian, not word-for-word; it keeps the same meaning, tense, person and politeness (ты/вы) as the target sentence, so the learner can get the answer from it.
+- choice and gap: exactly ONE option is correct. Put each wrong option into the sentence and check it is really wrong there; synonyms or another possible tense must not be distractors.
+- match: five pairs with clearly different translations. build/listen: the distractors cannot make a second correct sentence.
+- Grammar explanation: only true rules, with the real exceptions a learner of this level meets; its examples show exactly this rule. real_life "book" phrases are correct too, just more formal.
+- Easy to learn: exercises use words from this lesson or words already known; go from easy to harder; one new thing at a time; "explain_ru" says in one short simple sentence WHY the answer is right.`;
 const CYR = /[А-Яа-яЁё]/;
 function lessonHasRussianInTarget(ls) {
   if (!ls) return false;
@@ -229,8 +243,8 @@ function speechMatch(want, got) {
 function prepEx(e, beginner) {
   if (e.type === 'order') e.type = 'build';
   if (e.type === 'translate' && beginner) e.type = 'build';
-  if (e.type === 'choice') { if (!Array.isArray(e.options) || !e.options[e.answer]) return null; const r = e.options[e.answer]; e.options = shuffle(e.options); e.answer = e.options.indexOf(r); }
-  if (e.type === 'gap') { const w = e._p && typeof e.answer === 'number' ? String(e.options[e.answer]) : String(e.answer); let o = [...new Set([w, ...(e.options || []).map(String)])].slice(0, 4); e.options = shuffle(o); e.answer = e.options.indexOf(w); }
+  if (e.type === 'choice') { if (!Array.isArray(e.options) || !e.options[e.answer]) return null; const r = e.options[e.answer]; e.options = shuffle([...new Set(e.options)]); if (e.options.length < 2) return null; e.answer = e.options.indexOf(r); }
+  if (e.type === 'gap') { if (e.answer == null || e.answer === '' || !/_{2,}/.test(e.q || '')) return null; e.q = e.q.replace(/_{2,}/, '___'); const w = e._p && typeof e.answer === 'number' ? String(e.options[e.answer]) : String(e.answer); let o = [...new Set([w, ...(e.options || []).map(String)])].slice(0, 4); e.options = shuffle(o); e.answer = e.options.indexOf(w); }
   if (e.type === 'build' || e.type === 'listen') { if (!e.answer) return null; e.pieces = shuffle([...pieces(e.answer), ...(e.extra || []).slice(0, 3).flatMap(pieces)]); e.answer = jaJoin(e.answer); }
   if (e.type === 'match') { if (!Array.isArray(e.pairs) || e.pairs.length < 2) return null; e.pairs = e.pairs.slice(0, 5); e.left = shuffle(e.pairs.map((p, i) => ({ t: p[0], i }))); e.right = shuffle(e.pairs.map((p, i) => ({ t: p[1], i }))); }
   if (e.type === 'dialog') { if (!e.audio || !Array.isArray(e.options) || !e.options[e.answer]) return null; const r = e.options[e.answer]; e.options = shuffle(e.options); e.answer = e.options.indexOf(r); }
@@ -431,7 +445,7 @@ JSON: {"correct":true|false,"corrected":"learner's answer with minimal fixes, as
   }
   if (ex.type === 'build' || ex.type === 'listen') {
     const got = d.built.map(k => ex.pieces[k]).join(' '), flat = x => deaccent(norm(x)).replace(/ /g, '');
-    const ok = flat(got) === flat(ex.answer); // без пробелов: в японском кусочки пишутся слитно
+    const ok = [ex.answer, ...(ex.type === 'build' && Array.isArray(ex.alt) ? ex.alt : [])].some(a => flat(got) === flat(a)); // alt: другой верный порядок слов; без пробелов: в японском кусочки пишутся слитно
     return result(ok, ex.answer, ex.type === 'listen' ? ex.ru : ex.explain_ru, ok ? null : { front: ex.type === 'listen' ? '🎧 ' + ex.answer : ex.ru, back: ex.answer, example: ex.type === 'listen' ? ex.ru : (ex.explain_ru || '') });
   }
   if (ex.type === 'speak') {
@@ -565,7 +579,7 @@ JSON: {"exercises":[5 items in this order: fix, dialog, reply, gap, translate]}
   dialog: {"type":"dialog","audio":"a short natural dialogue in the target language, 3-4 lines, each line starting with —, using lesson words","q_ru":"comprehension question in Russian","options":["4 short options in Russian"],"answer":index,"explain_ru":"short explanation in Russian"}
   reply: {"type":"reply","q":"an open personal question in the target language about the lesson topic","q_ru":"Russian translation","answer":"a sample natural answer, 1-2 sentences"}
   gap: {"type":"gap","q":"target sentence with ___ for one missing word","answer":"missing word","options":["the answer + 3 plausible wrong words"],"hint_ru":"Russian translation","explain_ru":""}
-  translate: {"type":"translate","ru":"Russian sentence","answer":"best target-language translation","explain_ru":""}` + LESSON_RULE + ' "audio" is a target-language field too.';
+  translate: {"type":"translate","ru":"Russian sentence","answer":"best target-language translation","explain_ru":""}` + LESSON_RULE + ' "audio" is a target-language field too.' + LESSON_QA;
 }
 function extPrefetch(ls) {
   if (!aiReady()) return;

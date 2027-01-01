@@ -57,7 +57,7 @@ A.lvlStart = async () => {
   const lv = L().level, next = nextLevel();
   setView(spinner('Составляю экзамен…'));
   try {
-    const r = await ai(`You are an expert ${langInfo().target} examiner (CEFR). Answer with JSON only.`, `Create a level-exit exam: it checks that a learner has really mastered CEFR ${lv} and is ready to start ${next}. Questions must be at solid ${lv} level with 2-3 harder ones at ${next}. Use natural, modern, real-life language.
+    const r = await ai(`You are an expert ${langInfo().target} examiner (CEFR). Answer with JSON only.`, `Create a level-exit exam: it checks that a learner has really mastered CEFR ${lv} and is ready to start ${next}. Questions must be at solid ${lv} level with 2-3 harder ones at ${next}. Use natural, modern, real-life language. Exactly ONE option is correct in every question: put each wrong option into the sentence and make sure a native would reject it. The question never gives the answer away.
 Exactly 12 multiple-choice questions in this order: 4 grammar, 3 vocab, 3 reading, 2 listening.
 - reading: all 3 questions are about ONE short text (${{ A0: 60, A1: 70, A2: 110, B1: 160, B2: 200, C1: 240, C2: 260 }[lv]} words) given in "passage" of the first reading question only.
 - listening: "audio" holds what will be read aloud (2-4 sentences, a dialogue or announcement); the question checks understanding.

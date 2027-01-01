@@ -16,7 +16,7 @@ const LANGS = {
   pt: { name: 'Португальский', prep: 'португальском', po: 'по-португальски', short: 'PT', flag: '🇵🇹', target: 'European Portuguese (Portugal)', tts: 'pt-PT', exam: 'CAPLE', voice: 'Leda', hello: 'Olá! Tudo bem?',
     note: 'Use natural spoken European Portuguese (tu, estou a fazer, fixe, pá, pronto, giro). In the Russian explanations always point out how it is said in Brazil when it differs (🇧🇷: você, estou fazendo, ônibus, café da manhã, legal).',
     card: 'For nouns include the article (o/a). Use Portugal usage; if the word or form differs in Brazil, add it in note_ru as 🇧🇷 ….' },
-  ja: { name: 'Японский', prep: 'японском', po: 'по-японски', short: 'JA', flag: '🇯🇵', target: 'Japanese (standard Tokyo Japanese)', tts: 'ja-JP', exam: 'JLPT', voice: 'Leda', hello: 'こんにちは！げんきですか？', script: true,
+  ja: { name: 'Японский', prep: 'японском', po: 'по-японски', short: 'JA', flag: '🇯🇵', target: 'Japanese (standard Tokyo Japanese)', tts: 'ja-JP', exam: 'JLPT', voice: 'Leda', hello: 'こんにちは！おげんきですか？', script: true,
     note: 'Use natural modern Japanese: polite です/ます by default, and show the casual forms friends really use (だよね, じゃん, ちゃう) with a register note. WRITING: at A0-A1 write mostly in hiragana/katakana with only the most basic kanji; from A2 use normal kanji. Wherever a Japanese word appears next to Russian (words, translations, match pairs), add the kana reading and romaji in the Russian part, e.g. "студент (がくせい, gakusei)". In "build" and "listen" exercises split the answer and the distractors into short chunks separated by single spaces (e.g. "わたし は がくせい です"), never inside a word; everywhere else write Japanese normally without spaces.',
     card: 'If the word has kanji, put the kana reading and romaji in front of the Russian translation in "ru", e.g. "(がくせい, gakusei) студент".' },
 };
@@ -25,9 +25,9 @@ const PT_BR = { flag: '🇧🇷', target: 'Brazilian Portuguese', tts: 'pt-BR', 
   note: 'Use natural spoken Brazilian Portuguese (você, a gente, tá, pra, né?, beleza, legal). In the Russian explanations always point out how it is said in Portugal when it differs (🇵🇹: tu, estou a fazer, autocarro, pequeno-almoço, fixe).',
   card: 'For nouns include the article (o/a). Use Brazilian usage; if the word or form differs in Portugal, add it in note_ru as 🇵🇹 ….' };
 function langInfo(lang) { const p = me(), k = lang || (p && p.lang) || 'en'; return k === 'pt' && p && p.ptVariant === 'br' ? Object.assign({}, LANGS.pt, PT_BR) : LANGS[k]; }
-/* Грамматика юнита для языка: [2] EN, [3] ES, [6] FR, [7] PT, [8] JA (см. curriculum.js) */
+/* Грамматика юнита для языка: [2] EN, [3] ES, [6] FR, [7] PT (Португалия), [8] JA, [9] PT (Бразилия), см. curriculum.js */
 const GIDX = { en: 2, es: 3, fr: 6, pt: 7, ja: 8 };
-function gram(u, lang) { return u[GIDX[lang || me().lang]] || u[2]; }
+function gram(u, lang) { return (lkey(lang) === 'pt-br' && u[9]) || u[GIDX[lang || me().lang]] || u[2]; }
 /* Языки профиля: те, что подключены (есть прогресс) и не выключены. Новые языки подключаются в Профиле */
 /* Ключ кэшей языка: бразильский португальский хранит уроки, теорию и слова отдельно от европейского */
 function lkey(lang) { const p = me(), k = lang || p.lang; return k === 'pt' && p.ptVariant === 'br' ? 'pt-br' : k; }

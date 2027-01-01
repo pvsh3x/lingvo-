@@ -49,7 +49,7 @@ export function createLessons({ dataDir, key, models: envModels }) {
     for (const e of ls.exercises) {
       if (!e || !e.type) return 'bad exercise';
       if (['build', 'listen', 'translate', 'speak', 'gap'].includes(e.type)) { if (!e.answer) return `no answer in ${e.type}`; target.push(e.answer); }
-      if (e.type === 'gap') target.push(e.q);
+      if (e.type === 'gap') { target.push(e.q); if (!/_{2,}/.test(e.q || '') || (e.options || []).length < 2) return 'bad gap'; }
       if (e.type === 'match') { if (!(e.pairs || []).length) return 'empty match'; e.pairs.forEach(p => target.push(p[0])); }
       if (e.type === 'choice' && (!Array.isArray(e.options) || e.options.length < 2 || !(e.answer >= 0 && e.answer < e.options.length))) return 'bad choice';
     }
