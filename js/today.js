@@ -1,7 +1,7 @@
 /* Lingvo · Экран «Сегодня» (план на день) и вкладка «Обучение» (все разделы плитками) */
 'use strict';
 
-/* ---------- План на день: слова → ошибки → урок → глаголы → история или разговор ---------- */
+/* ---------- План на день: слова → ошибки → урок → глаголы → послушать, поговорить или почитать ---------- */
 /* Шаги фиксируются один раз в день для каждого языка, чтобы план не менялся на ходу. Состояние: L().plan */
 function dayPlan() {
   const s = L(), k = todayKey();
@@ -11,7 +11,8 @@ function dayPlan() {
     if (wrongDue().length) steps.push({ id: 'fix' });
     steps.push({ id: 'lesson' });
     if (hasVerbs()) steps.push({ id: 'verbs' });
-    steps.push(new Date().getDate() % 2 ? { id: 'listen' } : { id: 'talk', need: 3 });
+    // по очереди: послушать, поговорить, почитать
+    const last = [{ id: 'listen' }, { id: 'talk', need: 3 }, { id: 'read' }][Math.floor(new Date(k + 'T12:00').getTime() / DAY) % 3]; steps.push(last.id === 'read' && !hasLib() ? { id: 'listen' } : last);
     s.plan = { k, steps, done: {}, n: {} };
   }
   const pl = s.plan; // нечего повторять или исправлять — шаг закрыт сам
@@ -45,7 +46,9 @@ function planStep(x) {
     return c ? { k: 'Урок · ' + c.n.t, t: c.u[0], s: pl.done.lesson ? 'сегодня пройден, можно дальше' : res ? `продолжить · задание ${ss.i + 1} из ${ss.n}` : `${L().level} · юнит ${c.ui + 1} · ~7 мин`, m: 7, go: res ? 'A.resumeLesson()' : `A.openNode(${c.i})` }
       : { k: 'Урок', t: `Уровень ${L().level} пройден`, s: 'выбери следующий шаг', m: 5, go: "location.hash='#path'" }; }
   if (x.id === 'verbs') { const t = verbAuto(); return { k: me().lang === 'es' ? 'Спряжение' : 'Глаголы', t: t.n, s: `${t.ru} · 10 форм · ~2 мин`, m: 2, go: "view.verbT='';location.hash='#verbs'" }; }
-  if (x.id === 'listen') { const st = storyList().find(y => y.lang === me().lang && !y.done); return { k: 'Слушать', t: st ? st.title : 'Аудиоистория', s: `${st ? 'продолжить' : 'выбери тему'} · ~4 мин`, m: 4, go: st ? `location.hash='#story/${esc(st.id)}'` : "location.hash='#story'" }; }
+  if (x.id === 'listen') { const st = storyList().find(y => y.lang === me().lang && !y.done), t = !st && libNext('listen');
+    return { k: 'Слушать', t: st ? st.title : t ? t.title : 'Аудиоистория', s: st ? 'продолжить · ~4 мин' : t ? `${t.title_ru} · ~${libMin(t, 'listen')} мин` : 'выбери тему · ~4 мин', m: t ? libMin(t, 'listen') : 4, go: `location.hash='${st ? '#story/' + esc(st.id) : t ? libHref(t, 'listen') : '#story'}'` }; }
+  if (x.id === 'read') { const t = libNext('read'); return { k: 'Читать', t: t ? t.title : 'Перечитать любимое', s: t ? `${t.title_ru} · ~${libMin(t, 'read')} мин` : '~3 мин', m: t ? libMin(t, 'read') : 3, go: `location.hash='${t ? libHref(t, 'read') : '#read'}'` }; }
   return { k: 'Говорить', t: 'Короткий разговор', s: `${Math.min(x.need, pl.n.talk || 0)} из ${x.need} реплик · ~3 мин`, m: 3, go: "location.hash='#chat'" };
 }
 const dayWord = () => { const h = new Date().getHours(); return h < 5 ? 'Доброй ночи' : h < 12 ? 'Доброе утро' : h < 18 ? 'Добрый день' : 'Добрый вечер'; };
@@ -91,8 +94,8 @@ function learnGroups() {
     ['Учиться', [
       ['#path', '🧭', 'Курс', c ? `Юнит ${c.ui + 1}: ${c.u[0]}` : 'Уровень пройден', L().level],
       ['#grammar', '📐', 'Грамматика', c ? gram(c.u) : 'Все темы уровня', L().level],
-      ['#story', '🎧', 'Слушать', 'Истории, повтор за диктором, диктант'],
-      ['#mytext', '📰', 'Читать', 'Урок по твоему тексту'],
+      ['#read', '📖', 'Читать', hasLib() ? `Прочитано ${libCount('read')} из ${libAll().length}` : 'Урок по твоему тексту'],
+      ['#story', '🎧', 'Слушать', hasLib() ? 'Тексты вслух, повтор, диктант' : 'Истории, повтор за диктором, диктант'],
       ...(hasVerbs() ? [['#verbs', '🔤', es ? 'Спряжение' : 'Глаголы', `Сегодня: ${verbAuto().n}`]] : []),
       ['#pron', '🗣', 'Произношение', 'Правила и упражнения вслух'],
     ]],

@@ -16,7 +16,7 @@ const { chromium, devices } = require('playwright');
  // план: 6 слов на повторение, вчерашняя ошибка
  await p.evaluate(()=>{A.setLang('es'); delete L().plan; for(let i=0;i<6;i++) addCard({front:'palabra'+i,back:'слово'+i}); wrongAdd({type:'choice',q:'Yo ___',options:['soy','es'],answer:0}); L().wrong[0].due=1; save(); location.hash='#home'; route();});
  await p.waitForTimeout(200); const steps=()=>p.evaluate(()=>dayPlan().steps.map(x=>x.id+(dayPlan().done[x.id]?'+':'')).join());
- console.log('plan', (await steps()).replace(/listen|talk/,'last'));
+ console.log('plan', (await steps()).replace(/listen|talk|read/,'last'));
  await p.click('.pstep.now .pcard'); for(let i=0;i<6;i++){ await p.click('.flash'); await p.click('.grades .btn.good'); } await p.waitForSelector('text=Готово!');
  await go('#home'); console.log('after words', (await steps()).split(',')[0]);
  await p.click('.pstep.now .pcard'); await p.click('.opt:text-is("soy")'); await p.click('#check'); await p.click('text=Продолжить'); await p.waitForSelector('text=Ошибки проработаны');
@@ -34,11 +34,11 @@ const { chromium, devices } = require('playwright');
  console.log('accents', await p.evaluate(()=>{const mk=(a,s)=>({who:'él',answer:a,alts:[a],strict:s}); return [formCheck(mk('está',false),'esta'),formCheck(mk('habló',true),'hablo'),formCheck(mk('habló',true),'él habló'),formCheck({who:'I have',answer:'got',alts:['got','gotten']},'I have got'),formCheck({who:'I have',answer:'got',alts:['got','gotten']},'gotten')].map(r=>+r.ok).join('');}));
  console.log('forms', await p.evaluate(()=>[esConj('tener','pres').join(' '),esConj('dormir','indef')[5],esConj('empezar','subj')[3],esConj('ir','subjimp')[3],enForm(EN_VERBS.find(v=>v[0]==='study'),'s3'),enForm(EN_VERBS.find(v=>v[0]==='run'),'ing')].join('|')));
  // весь план закрыт → бонус один раз
- await p.evaluate(()=>{planDone('lesson'); planDone('listen'); planDone('talk'); planDone('talk');}); console.log('bonus', await p.evaluate(()=>me().daily.bonus), (await steps()).split(',').every(x=>x.endsWith('+')));
+ await p.evaluate(()=>{planDone('lesson'); planDone('listen'); planDone('read'); planDone('talk'); planDone('talk');}); console.log('bonus', await p.evaluate(()=>me().daily.bonus), (await steps()).split(',').every(x=>x.endsWith('+')));
  // все разделы открываются из «Обучения»
  await go('#learn'); const links=await p.$$eval('.tl[href]',a=>a.map(x=>x.getAttribute('href'))); let bad=[];
  for(const h of links){ await go(h); if((await p.textContent('#app')).trim().length<20) bad.push(h); } console.log('sections', links.length, 'bad', bad.join());
- await go('#cards'); await p.click('text=Самые слабые'); console.log('words', await p.isVisible('.stbar'), await p.$$eval('.shelf .tl',a=>a.length));
+ await go('#cards'); await p.click('text=Самые слабые'); console.log('words', await p.isVisible('.stbar'), await p.$$eval('.shelf',a=>a.map(x=>x.children.length).join('+')));
  await p.click('.thero .btn'); await p.waitForSelector('.flash'); console.log('weak ok');
  await p.evaluate(()=>{delete L().plan; me().daily=null; wrongAdd({type:'choice',q:'Ella ___',options:['es','soy'],answer:0}); L().wrong.forEach(w=>w.due=1); dayPlan().steps.forEach(x=>x.id!=='fix'&&planDone(x.id)); L().wrong=[]; planDone('fix');}); console.log('fix last bonus', await p.evaluate(()=>me().daily.bonus));
  // ни один стиль не раздвигает экран
