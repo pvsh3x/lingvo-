@@ -84,7 +84,7 @@ function frConj(v, t) {
 }
 /* allé(e): принимаем allé и allée, в «вы» ещё и множественное */
 const frAlts = f => { const m = f.match(/^(.*?)(\(e\))(\(s\)|s)?$/); return m ? [f, ...(m[3] === '(s)' ? ['', 's'] : [m[3] || '']).flatMap(s => [m[1] + s, m[1] + 'e' + s])] : f.split(' / '); };
-VERB_P.fr = { list: () => FR_VERBS, who: FR_WHO, conj: (v, t) => frConj(v, t), persons: () => [0, 1, 2, 3, 4, 5], alts: f => frAlts(f), show: ['parler', 'finir', 'attendre'], keys: 'éèêàùçîû' };
+VERB_P.fr = { list: () => FR_VERBS, who: FR_WHO, conj: (v, t) => frConj(v, t), persons: () => [0, 1, 2, 3, 4, 5], alts: f => frAlts(f), show: ['parler', 'finir', 'attendre'], keys: 'éèêçîû' };
 VERB_T.fr = [
   { id: 'pres', lv: 0, n: 'Présent', ru: 'настоящее', why: 'Что происходит сейчас или обычно. На слух je parle, tu parles и ils parlent одинаковы, разница только на письме.' },
   { id: 'pc', lv: 2, n: 'Passé composé', ru: 'прошедшее: что случилось', why: 'Главное прошедшее в речи: j\'ai mangé. Глаголы движения и перемены идут с être и согласуются: elle est allée, ils sont partis.' },
@@ -166,7 +166,7 @@ function ptConj(v, t) {
   if (i) return vfUnpack(v[i]).map(f => t === 'perf' && ptBr() ? f.split(' / ').reverse().join(' / ') : f);
   return (t === 'fut' ? ['ei', 'ás', 'á', 'emos', 'ão'] : ['ia', 'ias', 'ia', 'íamos', 'iam']).map(e => v[5] + e);
 }
-VERB_P.pt = { list: () => PT_VERBS, who: PT_WHO, conj: (v, t) => ptConj(v, t), persons: () => ptBr() ? [0, 2, 3, 4] : [0, 1, 2, 3, 4], show: ['falar', 'comer', 'abrir'], keys: 'ãõáéíóúâêôç' };
+VERB_P.pt = { list: () => PT_VERBS, who: PT_WHO, conj: (v, t) => ptConj(v, t), persons: () => ptBr() ? [0, 2, 3, 4] : [0, 1, 2, 3, 4], show: ['falar', 'comer', 'abrir'], keys: 'ãõáéíúêôç' };
 VERB_T.pt = [
   { id: 'pres', lv: 0, n: 'Presente', ru: 'настоящее', why: 'Что бывает обычно или прямо сейчас с «быть», «знать», «хотеть». «Делаю сейчас» в Португалии: estou a fazer, в Бразилии: estou fazendo.' },
   { id: 'perf', lv: 2, n: 'Pretérito perfeito', ru: 'прошедшее: что случилось', why: 'Случилось и закончилось: ontem comi sardinhas. В Португалии пишут falámos с á, чтобы отличать от настоящего falamos; в Бразилии без значка.' },

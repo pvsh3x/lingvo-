@@ -184,7 +184,7 @@ function renderVerbs() {
   const lang = me().lang, ja = lang === 'ja', ts = verbTenses(), per = verbP(), q = decodeURIComponent(location.hash.split('/')[1] || ''), one = verbList().find(v => v[0] === q);
   if (one) return setView(`<div class="row"><a href="#verbs" class="icon-btn">←</a></div><h1 lang="${lang}">${esc(one[0])}</h1><p class="muted">${esc(verbRu(one))}</p>
     ${per ? ts.map(t => verbForms(one, t)).join('')
-    : ja ? `<div class="card"><p class="small muted">${JA_GROUP[one[2]]}</p><div class="vf">${ts.filter(t => jaOk(one, t.id)).map(t => { const f = jaConj(one, t.id), k = jaConj(one, t.id, true); return `<span class="muted">${t.ru}</span><b lang="ja" onclick="A.verbSay(${attr(f)})">${esc(f)}<small class="muted">${f === k ? '' : esc(k) + ' · '}${romaji(k)}</small></b>`; }).join('')}</div></div>`
+    : ja ? `<div class="card"><p class="small muted">${JA_GROUP[one[2]]}</p><div class="vf ja">${ts.filter(t => jaOk(one, t.id)).map(t => { const f = jaConj(one, t.id), k = jaConj(one, t.id, true); return `<span class="muted">${t.ru}</span><b lang="ja" onclick="A.verbSay(${attr(f)})">${esc(f)}<small class="muted">${f === k ? '' : esc(k) + ' · '}${romaji(k)}</small></b>`; }).join('')}</div></div>`
     : `<div class="card"><div class="vf">${VERB_T.en.map(t => `<span class="muted">${t.n}</span><b onclick="A.verbSay(${attr(enForm(one, t.id).replace(' / ', ', '))})">${esc(enForm(one, t.id))}</b>`).join('')}</div></div>`}
     <p class="small muted">Нажми на форму, чтобы услышать её.</p>`);
   const t = ts.find(x => lang + x.id === view.verbT) || verbAuto(), st = verbState();
@@ -194,7 +194,7 @@ function renderVerbs() {
     <div class="chips">${ts.map(x => `<button class="${x === t ? 'on' : ''}" onclick="A.verbTense('${x.id}')">${x.n}</button>`).join('')}</div>
     <div class="card"><b>${t.n}</b> <span class="small muted">${t.ru}</span><p>${esc(t.why)}</p>
       ${per ? `<div style="overflow-x:auto"><table class="tbl vt"><tr><th></th>${show.map(v => `<th>${v[0]}</th>`).join('')}</tr>${per.persons().map(i => `<tr><td class="muted">${per.who[i]}</td>${show.map(v => `<td><b>${verbMain(per.conj(v, t.id)[i])}</b></td>`).join('')}</tr>`).join('')}</table></div>` : ''}
-      ${ja ? `<table class="tbl vt">${show.map(v => `<tr><td lang="ja">${v[0]}</td><td lang="ja"><b>${jaConj(v, t.id)}</b><br><small class="muted">${romaji(jaConj(v, t.id, true))}</small></td><td class="small muted">${JA_GROUP[v[2]]}</td></tr>`).join('')}</table>` : ''}</div>
+      ${ja ? `<table class="tbl vt">${show.map(v => `<tr><td lang="ja" style="white-space:nowrap">${v[0]}</td><td lang="ja"><b>${jaConj(v, t.id)}</b><br><small class="muted">${romaji(jaConj(v, t.id, true))}</small></td><td class="small muted">${JA_GROUP[v[2]]}</td></tr>`).join('')}</table>` : ''}</div>
     <button class="btn block" onclick="A.verbs('${t.id}')">Тренировать · 10 форм, 2 минуты</button>
     <h2>Глаголы</h2><p class="small muted">Нажми на глагол, чтобы увидеть все формы. ${verbList().slice(0, 10 + st.r * 2).length} из ${verbList().length} уже в тренировке, с каждым раундом добавляются новые.</p>
     <div class="vgrid">${verbList().map(v => `<a class="${known(v)}" href="#verbs/${encodeURIComponent(v[0])}"><b lang="${lang}">${esc(v[0])}</b><span class="small muted">${esc(verbRu(v))}</span></a>`).join('')}</div>`);

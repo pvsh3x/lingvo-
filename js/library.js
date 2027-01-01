@@ -70,7 +70,8 @@ function libShelves(mode) {
   const words = all.filter(t => libState(t.id)[mode]).reduce((a, t) => a + t.words, 0), lvls = [...new Set(all.map(t => t.level))], read = mode === 'read';
   const hero = next ? `<a class="thero lhero" href="${libHref(next, mode)}"><small>Дальше для тебя · ${next.level}</small><h2 lang="${next.lang}">${esc(next.title)}</h2><p>${esc(next.title_ru)} · ${libMin(next, mode)} мин</p><span class="btn">${read ? 'Читать' : 'Слушать'}</span></a>`
     : `<div class="thero"><small>Библиотека</small><h2>${read ? 'Всё прочитано' : 'Всё прослушано'}</h2><p>${read ? 'Возьми свой текст или перечитай любимые.' : 'Придумай свою тему ниже или переслушай любимые.'}</p></div>`;
-  return `${hero}
+  const br = lkey() === 'pt-br' ? '<p class="small muted">Тексты написаны на португальском Португалии: местами слова и порядок отличаются от бразильских, пояснения внутри.</p>' : '';
+  return `${hero}${br}
     <div class="card libcnt"><div class="row"><b class="grow">${read ? 'Прочитано' : 'Прослушано'}: ${n} из ${all.length}</b><span class="small muted">${words} ${plural(words, 'слово', 'слова', 'слов')}</span></div><div class="bar"><i style="width:${n / all.length * 100}%"></i></div></div>
     <div class="chips">${[['', 'Все'], ...lvls.map(l => [l, l])].map(([k, t]) => `<button class="${lv === k ? 'on' : ''}" onclick="A.libLv('${k}')">${t}</button>`).join('')}</div>
     ${lv ? `<div class="tiles">${all.filter(t => t.level === lv).map((t, i) => libTile(t, mode, i)).join('')}</div>`

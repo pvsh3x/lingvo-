@@ -410,7 +410,7 @@ A.check = async () => {
     if (ex.opts) document.querySelectorAll('.opt').forEach(b => { const o = ex.opts[+b.dataset.j]; b.classList.remove('sel'); if (o === ex.answer) b.classList.add('right'); else if (o === val) b.classList.add('wrong'); });
     else { $('#ans').disabled = true; $('#ans').blur(); }
     $('#gapw').textContent = ex.answer; if (d.verbs) verbTrack(ex, r.ok);
-    return result(r.ok, ex.alts.join(' / '), (r.acc ? (r.ok ? `Только не забудь ${accRu}. ` : `Без ${me().lang === 'es' ? 'ударения' : 'значка над буквой'} это уже другая форма. `) : '') + ex.explain_ru, r.ok ? null : { front: `${ex.who} · ${ex.inf} (${ex.tense})`, back: ex.answer, example: ex.explain_ru });
+    return result(r.ok, /\(e\)/.test(ex.answer) ? ex.answer : ex.alts.join(' / '), (r.acc ? (r.ok ? `Только не забудь ${accRu}. ` : `Без ${me().lang === 'es' ? 'ударения' : 'значка над буквой'} это уже другая форма. `) : '') + ex.explain_ru, r.ok ? null : { front: `${ex.who} · ${ex.inf} (${ex.tense})`, back: ex.answer, example: ex.explain_ru });
   }
   if (ex.type === 'reply') {
     const val = ($('#ans').value || '').trim(); if (!val) return;
