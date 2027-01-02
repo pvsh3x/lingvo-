@@ -69,7 +69,7 @@ let DB, lastRaw = null; // lastRaw: что лежит в памяти брауз
 function store(json) { localStorage.setItem(STORE, json); lastRaw = json; }
 function save() {
   const json = JSON.stringify(DB);
-  try { store(json); scheduleSync(); return; } catch { }
+  try { store(json); scheduleSync(); if (NAT) remSoon(); return; } catch { }
   // хранилище переполнено: чистим кэши (их можно перескачать), прогресс важнее
   ['lingvo-prefetch2', 'lingvo-theory', 'lingvo-pron', 'lingvo-session', 'lingvo-libg', 'lingvo-drill'].forEach(k => { try { localStorage.removeItem(k); } catch { } });
   try { return store(json); } catch { }
@@ -90,7 +90,7 @@ function lsSet(k, v) { try { localStorage.setItem(k, v); } catch { } }
 /* ---------- Сервер на хабе: синхронизация, копия, парный стрик, Telegram ---------- */
 const syncCfg = () => DB.settings.sync || {};
 // токен сервера принадлежит одному человеку: второй профиль на этом же телефоне не должен затирать его копию (sync.pid)
-const syncOn = () => { const c = syncCfg(); return !!(c.url && c.token && me()) && c.off !== DB.current && (!c.pid || c.pid === DB.current || !DB.profiles.some(p => p.id === c.pid)); };
+const syncOn = () => { const c = syncCfg(); return !moved && !!(c.url && c.token && me()) && c.off !== DB.current && (!c.pid || c.pid === DB.current || !DB.profiles.some(p => p.id === c.pid)); };
 let syncTimer = null, syncBusy = false, syncAgain = false, syncMute = false;
 function scheduleSync(ms = 15000) { if (syncMute || !syncOn()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(), ms); }
 async function syncApi(path, opts = {}) {
@@ -436,7 +436,7 @@ function speak(text, lang, forceVoice, rate, quick) {
     if (!ttsMem.has(id)) setTimeout(() => { if (seq === speakSeq && !ttsMem.has(id)) sysSpeak(text, L, null, rate); }, TTS_WAIT);
     ttsAudio(String(text), L).then(b => seq === speakSeq && playBlob(b, rate / 0.95, seq)).catch(e => {
       if (seq !== speakSeq) return;
-      if (Date.now() - ttsWarned > 10 * 60e3) { ttsWarned = Date.now(); toast(/QUOTA/.test(e.message) ? 'Живые голоса отдыхают: лимит Google на сегодня. Пока говорит голос iPhone' : 'Живой голос не загрузился, говорит голос iPhone'); }
+      if (Date.now() - ttsWarned > 10 * 60e3) { ttsWarned = Date.now(); toast(/QUOTA/.test(e.message) ? 'Живые голоса отдыхают: лимит Google на сегодня. Пока говорит голос телефона' : 'Живой голос не загрузился, говорит голос телефона'); }
       speak(text, L, null, rate, true);
     });
     return;

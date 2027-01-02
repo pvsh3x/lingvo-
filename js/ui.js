@@ -152,7 +152,8 @@ function route() {
   requestAnimationFrame(() => { applyBg(); });
   deskClass();
   document.body.classList.toggle('immersive', ['lesson', 'review', 'placement'].includes(h) || !!(ROUTES[h] || [])[2]);
-  if (!me()) { $('#tabs').style.display = 'none'; sideDraw(); return renderWelcome(); }
+  if (!me()) { $('#tabs').style.display = 'none'; sideDraw(); return h === 'move' ? renderMove() : renderWelcome(); }
+  if (moved) { $('#tabs').style.display = 'none'; sideDraw(); return renderMoved(); }
   const map = { home: renderHome, cards: renderCards, review: renderReview, chat: renderChatList, talk: renderTalk, lesson: renderLesson, write: renderWrite, progress: renderProgress, settings: renderSettings, placement: renderPlacement, help: renderHelp, theory: renderTheory, words: renderWords, pron: renderPron, exam: renderExam, story: renderStory };
   for (const k in ROUTES) map[k] = ROUTES[k][0];
   tabs((ROUTES[h] || [])[1] || { review: 'cards', talk: 'chat', lesson: 'home', write: 'learn', placement: 'learn', help: 'settings', theory: 'learn', words: 'cards', pron: 'learn', exam: 'learn', story: 'learn', progress: 'settings' }[h] || h);
@@ -175,6 +176,7 @@ function renderWelcome() {
     <div class="center" style="margin-top:20px">${mascot('talk', 120, 'bounce')}</div>
     <h1 class="center">Привет! Я Лео 👋</h1>
     <p class="muted center">Помогу вам заговорить на новых языках. Кто учится на этом телефоне?</p>
+    ${moveWelcome()}
     <div class="profile-pick" style="margin-top:18px">
       ${PRESETS.map((p, i) => `<button onclick="A.createProfile(${i})"><span class="av">${p.avatar}</span>${esc(p.name)}<div class="small muted">${Object.entries(p.levels).map(([k, l]) => LANGS[k].short + ' ' + l).join(' · ')}</div></button>`).join('')}
     </div>

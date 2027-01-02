@@ -29,3 +29,4 @@ document.addEventListener('visibilitychange', () => {
 if (syncOn()) setTimeout(() => syncNow(), 2500);
 applyTheme(); matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 route();
+if (NAT) { remPush(); takeMove(); }

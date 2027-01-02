@@ -11,7 +11,7 @@ const SIDE_SUB = [['path', 'Курс'], ['grammar', 'Грамматика', 'the
 let sideTab = 'home', sideHtml = '';
 function sideDraw() {
   const p = me(), el = $('#side'); if (!el) return;
-  if (!desk() || !p) { el.hidden = true; return; }
+  if (!desk() || !p || moved) { el.hidden = true; return; }
   el.hidden = false;
   const h = (location.hash || '#home').slice(1).split('/')[0], sub = SIDE_SUB.find(x => x[0] === h || x[2] === h)?.[0], st = streak(p);
   const nv = (k, t) => `<a class="nv ${sideTab === k && !sub ? 'on' : ''}" href="#${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${TAB_SVG[k]}</svg>${t}</a>`;
@@ -19,7 +19,7 @@ function sideDraw() {
     <nav>${nv('home', 'Сегодня')}${nv('cards', 'Слова')}${nv('learn', 'Обучение')}
     <div class="sub">${SIDE_SUB.filter(x => x[0] !== 'verbs' || hasVerbs()).map(([k, t]) => `<a class="${sub === k ? 'on' : ''}" href="#${k}"${k === 'write' ? '' : ` onclick="A.sideGo('${k}')"`}>${t}</a>`).join('')}</div>
     ${nv('chat', 'Разговор')}${nv('settings', 'Профиль')}</nav>
-    <a class="meb" href="#progress"><span class="av">${mascot('happy', 34)}</span><span>${esc(p.name)}<small>${st ? `🔥 серия ${num(st, 'день|дня|дней')}` : 'Мой прогресс'}${p.freezes ? ` · 🧊 ${p.freezes}` : ''}</small></span></a>`;
+    <a class="meb" href="#progress"><span class="av">${mascot('happy', 34)}</span><span>${esc(p.name)}<small>${st ? `🔥 ${p.freezes ? '' : 'серия '}${num(st, 'день|дня|дней')}` : 'Мой прогресс'}${p.freezes ? ` · 🧊 ${p.freezes}` : ''}</small></span></a>`;
   if (html !== sideHtml || !el.firstChild) { sideHtml = html; el.innerHTML = html; }
 }
 A.sideGo = k => { if (!here(k)) view.name = ''; }; // как плитки «Обучения»: раздел открывается заново
@@ -31,7 +31,7 @@ A.sideLang = k => {
   A.setLang(k);
 };
 /* Окно растянули или сжали: меняем раскладку. Экран с начатым делом не перерисовываем, его переложат стили */
-function deskClass() { document.body.classList.toggle('desk', desk() && !!me()); document.body.dataset.v = (location.hash || '#home').slice(1).split('/')[0]; }
+function deskClass() { document.body.classList.toggle('desk', desk() && !!me() && !moved); document.body.dataset.v = (location.hash || '#home').slice(1).split('/')[0]; }
 for (const mq of [deskMq, railMq]) mq.addEventListener?.('change', () => { if (!me()) return; deskClass(); $('#wpop')?.remove(); if (mq === deskMq) { if (SAFE.some(here)) route(); else sideDraw(); } });
 
 /* ---------- Главная ---------- */
