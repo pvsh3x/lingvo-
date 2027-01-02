@@ -420,13 +420,14 @@ function renderExercise() {
     <div class="lesson-top"><a href="#home" class="icon-btn" onclick="toast('Урок сохранён, продолжишь с этого места')">✕</a><div class="bar grow"><i style="width:${d.i / n * 100}%"></i></div>${d.combo >= 3 ? `<span class="combo">🔥 ×${d.combo}</span>` : ''}</div>
     ${d.boss ? '<p class="small" style="color:var(--gold-d);font-weight:800;margin:0">👑 ИСПЫТАНИЕ ЮНИТА</p>' : ''}
     <div class="slide-up">${body}</div>
-    <div class="footer" id="foot"><div class="inner row">${skip}<button class="btn grow" id="check" onclick="A.check()" ${canCheck ? '' : 'disabled'}>Проверить</button></div></div>`);
+    <div class="footer" id="foot"><div class="inner row">${desk() ? deskHint(ex) : ''}${skip}<button class="btn grow" id="check" onclick="A.check()" ${canCheck ? '' : 'disabled'}>Проверить</button></div></div>`);
   if (ex.type === 'listen') speakSoon(ex.answer);
   if (ex.type === 'dialog') speakSoon(ex.audio);
   const nx = d.lesson.exercises[d.i + 1], ans = e => e && (e.type === 'choice' ? (e.options || [])[e.answer] : e.type === 'dialog' || e.type === 'reply' || e.type === 'form' ? null : e.answer);
   ttsWarm([ans(ex), nx && nx.type === 'listen' ? nx.answer : nx && nx.type === 'dialog' ? nx.audio : null]);
   if (d.i === 4 && !d.practice && !d.extReq) { d.extReq = true; extPrefetch(d.lesson); }
   if (ex.type === 'match') $('#check').style.display = 'none';
+  if (desk()) $('#ans')?.focus(); // на компьютере сразу можно печатать
 }
 A.slow = t => speak(t, null, null, 0.6);
 A.sel = j => {

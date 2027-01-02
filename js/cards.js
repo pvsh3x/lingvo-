@@ -81,7 +81,7 @@ function renderReview() {
       <button class="btn bad" onclick="A.grade(0)">Снова<small>${intervalLabel(card, 0)}</small></button>
       <button class="btn warn" onclick="A.grade(1)">Трудно<small>${intervalLabel(card, 1)}</small></button>
       <button class="btn good" onclick="A.grade(2)">Хорошо<small>${intervalLabel(card, 2)}</small></button>
-      <button class="btn" onclick="A.grade(3)">Легко<small>${intervalLabel(card, 3)}</small></button></div>` : `<button class="btn block" onclick="A.flip()">Показать ответ</button>`}
+      <button class="btn" onclick="A.grade(3)">Легко<small>${intervalLabel(card, 3)}</small></button></div>` : `<button class="btn block" onclick="A.flip()">Показать ответ</button>`}${desk() ? `<div class="hints">${(d.shown ? [`${kc(1)}–${kc(4)} оценить`, `${kc('Enter')} хорошо`, `${kc('Пробел')} послушать`] : [`${kc('Пробел')} показать ответ`]).map(x => `<span class="hint">${x}</span>`).join('')}</div>` : ''}
   `);
   if (!reverse && !d.shown && card.type === 'word') speak(card.front);
   const nc = L().cards.find(c => c.id === d.queue[1]); if (nc) ttsWarm([nc.type === 'fix' ? nc.back : nc.front]);

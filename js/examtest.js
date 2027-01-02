@@ -143,8 +143,8 @@ function xtDraw() {
     ${read ? `<div class="seg xpane"><button class="${v.pane === 'text' ? 'on' : ''}" onclick="A.xtPane('text')">Текст</button><button class="${v.pane === 'qs' ? 'on' : ''}" onclick="A.xtPane('qs')">${done ? 'Разбор' : 'Вопросы'}</button></div>` : ''}`;
   const foot = done ? `<button class="btn ghost block" onclick="A.xtGo('${c.key}',${c.exam})">Пройти ещё раз</button>${!full && aiReady() && xtTpl(p.id) ? `<button class="btn soft block" style="margin-top:10px" onclick="A.xtGen('${xtTpl(p.id).id}')">✨ Новый вариант от ИИ</button>` : ''}`
     : !last ? `<button class="btn block" onclick="A.xtJump(${c.p + 1})">Дальше: ${esc(set[c.p + 1].name)}</button>` : `<button class="btn block" onclick="A.xtDone()">${c.exam ? 'Сдать работу' : 'Проверить'}</button>`;
-  setView(`${head}<div id="xtxt" ${read && v.pane !== 'text' ? 'hidden' : ''}>${text}${read && !done ? `<button class="btn soft block" onclick="A.xtPane('qs')">К вопросам</button>` : ''}</div>
-    <div id="xqs" ${read && v.pane !== 'qs' ? 'hidden' : ''}>${read ? '' : xtPlayer(p, c)}${xtGroups(p, ans, done)}${!read && done ? xtScript(p) : ''}${foot}</div>`);
+  setView(`${head}${desk() && read ? '<div class="xcols">' : ''}<div id="xtxt" ${read && v.pane !== 'text' ? 'hidden' : ''}>${text}${read && !done ? `<button class="btn soft block" onclick="A.xtPane('qs')">К вопросам</button>` : ''}</div>
+    <div id="xqs" ${read && v.pane !== 'qs' ? 'hidden' : ''}>${read ? '' : xtPlayer(p, c)}${xtGroups(p, ans, done)}${!read && done ? xtScript(p) : ''}${foot}</div>${desk() && read ? '</div>' : ''}`);
   if (c.exam && read && !done) xtTimer();
 }
 function xtResult(c, set, p) {

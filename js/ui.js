@@ -124,7 +124,7 @@ const pick = a => a[Math.random() * a.length | 0];
 /* ---------- Каркас и роутер ---------- */
 const view = { name: '', data: {} };
 let lastHash = null;
-function setView(html) { drawSeq++; recDrop(); const app = $('#app'); app.classList.toggle('noanim', lastHash === location.hash); lastHash = location.hash; app.innerHTML = html; }
+function setView(html) { drawSeq++; recDrop(); const app = $('#app'); app.classList.toggle('noanim', lastHash === location.hash); lastHash = location.hash; app.innerHTML = html; if (desk()) sideDraw(); }
 const TAB_SVG = {
   home: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
   cards: '<rect x="3.5" y="7" width="12" height="13" rx="2.5"/><path d="M8 4h9.5A3 3 0 0 1 20.5 7v9"/>',
@@ -133,6 +133,7 @@ const TAB_SVG = {
   settings: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5"/>',
 };
 function tabs(active) {
+  sideTab = active; sideDraw();
   const items = [['home', 'Сегодня'], ['cards', 'Слова'], ['learn', 'Обучение'], ['chat', 'Разговор'], ['settings', 'Профиль']];
   const svg = d => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   $('#tabs').innerHTML = items.map(([h, t]) => `<a href="#${h}" class="${h === active ? 'on' : ''}"><span>${svg(TAB_SVG[h])}</span><em>${t}</em></a>`).join('');
@@ -149,8 +150,9 @@ function route() {
   document.body.classList.toggle('sweet', sweet()); document.body.classList.toggle('ink', ink());
   document.body.classList.toggle('talking', h === 'talk');
   requestAnimationFrame(() => { applyBg(); });
+  deskClass();
   document.body.classList.toggle('immersive', ['lesson', 'review', 'placement'].includes(h) || !!(ROUTES[h] || [])[2]);
-  if (!me()) { $('#tabs').style.display = 'none'; return renderWelcome(); }
+  if (!me()) { $('#tabs').style.display = 'none'; sideDraw(); return renderWelcome(); }
   const map = { home: renderHome, cards: renderCards, review: renderReview, chat: renderChatList, talk: renderTalk, lesson: renderLesson, write: renderWrite, progress: renderProgress, settings: renderSettings, placement: renderPlacement, help: renderHelp, theory: renderTheory, words: renderWords, pron: renderPron, exam: renderExam, story: renderStory };
   for (const k in ROUTES) map[k] = ROUTES[k][0];
   tabs((ROUTES[h] || [])[1] || { review: 'cards', talk: 'chat', lesson: 'home', write: 'learn', placement: 'learn', help: 'settings', theory: 'learn', words: 'cards', pron: 'learn', exam: 'learn', story: 'learn', progress: 'settings' }[h] || h);
@@ -195,7 +197,7 @@ A.toggleLang = () => { const ls = myLangs(); A.setLang(ls[(ls.indexOf(me().lang)
 function langSwitch() {
   const p = me();
   const ls = myLangs(p), short = ls.length > 2; // больше двух языков — компактно: флаг и уровень
-  return `<div class="seg${short ? ' lsh' : ''}">${ls.map(k => `<button class="${p.lang === k ? 'on' : ''}" onclick="A.setLang('${k}')">${langInfo(k).flag} ${short ? '' : LANGS[k].name + ' · '}${p.langs[k].level}</button>`).join('')}</div>`;
+  return `<div class="seg${short ? ' lsh' : ''} lsw">${ls.map(k => `<button class="${p.lang === k ? 'on' : ''}" onclick="A.setLang('${k}')">${langInfo(k).flag} ${short ? '' : LANGS[k].name + ' · '}${p.langs[k].level}</button>`).join('')}</div>`;
 }
 function ring(pct, size = 26) {
   const r = 10, c = 2 * Math.PI * r;

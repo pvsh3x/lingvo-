@@ -154,19 +154,27 @@ JSON: {"overall":"overall band/score as a short string","criteria":[{"name":"","
 };
 
 /* ---------- Письмо ---------- */
+/* Части разбора: на телефоне идут подряд, на компьютере в правой колонке (js/desk.js) */
+function writeParts(d) {
+  const r = d.result;
+  return {
+    score: `<div class="card center">${r.exam_score ? `<p class="small muted">${esc(d.exam ? d.exam[1] : '')}</p><b style="font-size:34px">${esc(r.exam_score)}</b>${d.timer ? `<p class="small muted">${(() => { const m = Math.round(((d.timer.end || Date.now()) - d.timer.start) / 60e3); return m <= d.timer.min ? `⏱ ${sweet() ? "Уложилась" : "Уложился"} за ${m} из ${d.timer.min} мин` : `⏱ ${m} мин, это на ${m - d.timer.min} больше лимита`; })()}</p>` : ''}` : `<b style="font-size:40px">${esc(r.score)}</b><span class="muted">/100</span>`}<p>Уровень текста: <span class="pill ${me().lang}">${esc(r.cefr)}</span></p><p>${esc(r.comment_ru)}</p></div>`,
+    criteria: (r.criteria || []).length ? `<div class="card">${r.criteria.map(c => `<div class="list-item"><div class="grow"><b>${esc(c.name)}</b><div class="small muted">${esc(c.comment_ru)}</div></div><b>${esc(c.score)}</b></div>`).join('')}</div>` : '',
+    mistakes: (r.mistakes || []).length ? `<div class="card"><b>Ошибки (${r.mistakes.length})</b>${r.mistakes.map(m => `<div class="list-item"><div><s class="muted">${esc(m.wrong)}</s> → <b>${esc(m.right)}</b><div class="small muted">${esc(m.explain_ru)}</div></div></div>`).join('')}</div>` : '',
+    corrected: `<div class="card"><b>Исправленный текст</b><p style="white-space:pre-wrap">${esc(r.corrected)}</p></div>`,
+    better: `<div class="card"><div class="row"><b class="grow">Как сказал бы носитель</b><button class="btn sm soft" onclick="A.say(${attr(r.better)})">🔊</button></div><p style="white-space:pre-wrap">${esc(r.better)}</p></div>`,
+    words: (r.words || []).length ? `<div class="card"><b>Полезные слова (уже в карточках)</b>${r.words.map(w => `<div class="list-item"><div><b>${esc(w.word)}</b> <span class="muted">— ${esc(w.translation)}</span></div></div>`).join('')}</div>` : '',
+  };
+}
 function renderWrite() {
-  if (view.name !== 'write') { view.name = 'write'; view.data = {}; return newWriteTask(); }
+  if (view.name !== 'write' || (view.data.ctx && view.data.ctx !== lessonCtx())) { view.name = 'write'; view.data = {}; return newWriteTask(); } // сменили язык: прежнее задание уже не подходит
   const d = view.data;
+  if (desk() && d.task) return deskWrite();
   if (d.result) {
-    const r = d.result;
+    const w = writeParts(d);
     setView(`
       <div class="row"><a href="#learn" class="icon-btn">←</a><b class="grow">Разбор текста</b></div>
-      <div class="card center">${r.exam_score ? `<p class="small muted">${esc(d.exam ? d.exam[1] : '')}</p><b style="font-size:34px">${esc(r.exam_score)}</b>${d.timer ? `<p class="small muted">${(() => { const m = Math.round(((d.timer.end || Date.now()) - d.timer.start) / 60e3); return m <= d.timer.min ? `⏱ ${sweet() ? "Уложилась" : "Уложился"} за ${m} из ${d.timer.min} мин` : `⏱ ${m} мин, это на ${m - d.timer.min} больше лимита`; })()}</p>` : ''}` : `<b style="font-size:40px">${esc(r.score)}</b><span class="muted">/100</span>`}<p>Уровень текста: <span class="pill ${me().lang}">${esc(r.cefr)}</span></p><p>${esc(r.comment_ru)}</p></div>
-      ${(r.criteria || []).length ? `<div class="card">${r.criteria.map(c => `<div class="list-item"><div class="grow"><b>${esc(c.name)}</b><div class="small muted">${esc(c.comment_ru)}</div></div><b>${esc(c.score)}</b></div>`).join('')}</div>` : ''}
-      ${(r.mistakes || []).length ? `<div class="card"><b>Ошибки (${r.mistakes.length})</b>${r.mistakes.map(m => `<div class="list-item"><div><s class="muted">${esc(m.wrong)}</s> → <b>${esc(m.right)}</b><div class="small muted">${esc(m.explain_ru)}</div></div></div>`).join('')}</div>` : ''}
-      <div class="card"><b>Исправленный текст</b><p style="white-space:pre-wrap">${esc(r.corrected)}</p></div>
-      <div class="card"><div class="row"><b class="grow">Как сказал бы носитель</b><button class="btn sm soft" onclick="A.say(${attr(r.better)})">🔊</button></div><p style="white-space:pre-wrap">${esc(r.better)}</p></div>
-      ${(r.words || []).length ? `<div class="card"><b>Полезные слова (уже в карточках)</b>${r.words.map(w => `<div class="list-item"><div><b>${esc(w.word)}</b> <span class="muted">— ${esc(w.translation)}</span></div></div>`).join('')}</div>` : ''}
+      ${w.score}${w.criteria}${w.mistakes}${w.corrected}${w.better}${w.words}
       <button class="btn block" onclick="A.newWrite()">Новое задание</button>`);
     return;
   }
@@ -198,7 +206,7 @@ A.wc = t => { view.data.draft = t.value; $('#wc').textContent = num(wordCount(t.
 A.newWrite = () => { view.name = 'write'; view.data = { exam: view.data.exam }; newWriteTask(); };
 async function newWriteTask() {
   setView(spinner('Придумываю тему…'));
-  const d = view.data, live = () => view.data === d && here('write');
+  const d = view.data, live = () => view.data === d && here('write'); d.ctx = lessonCtx();
   try {
     const ex = d.exam;
     if (ex) d.task = await ai(teacher(), `Create one realistic ${ex[2]} task, exactly like in the real exam (with the situation/prompt text, any data or bullet points the candidate must cover). JSON: {"task_ru":"short Russian explanation of what to do","task":"the full task text exactly as in the exam, in the target language","min_words":${ex[3]},"useful":["4-6 natural, exam-worthy linking words or phrases"]}`, { temperature: 1, timeout: 40000, fast: true });
@@ -210,15 +218,16 @@ async function newWriteTask() {
 A.checkWrite = async () => {
   const d = view.data, lang = me().lang, text = ($('#txt').value || '').trim(), live = () => view.data === d && here('write');
   if (wordCount(text) < 3) return toast('Напиши хотя бы пару предложений');
-  d.draft = text; if (d.timer && !d.timer.end) d.timer.end = Date.now(); setView(spinner('Проверяю как экзаменатор…'));
+  d.draft = text; if (d.timer && !d.timer.end) d.timer.end = Date.now(); if (desk() && $('#wres')) deskWriteBusy(); else setView(spinner('Проверяю как экзаменатор…'));
   try {
     const examRule = d.exam ? ` This is ${d.exam[2]}. Grade it strictly with official ${exOf().crit}. Put them into "criteria" and the overall result into "exam_score".` : '';
     const r = await ai(teacher(), `Writing task: "${d.task.task}". Learner's text:\n"""${text}"""\nEvaluate it like a kind but rigorous examiner.${examRule} JSON: {"exam_score":"overall band or result, or empty if not an exam","criteria":[{"name":"","score":"","comment_ru":""}] (empty if not an exam),"score":0-100 for this level,"cefr":"CEFR level this text demonstrates","comment_ru":"2-3 sentences: what's good and the single most important thing to improve","mistakes":[{"wrong":"exact fragment","right":"corrected","explain_ru":"short reason"}],"corrected":"full text with minimal corrections","better":"rewrite of the text one CEFR level higher, natural and native-like","words":[{"word":"","translation":""}] (3-5 useful words or phrases for this topic, slightly above level)}`, { temperature: 0.3 });
     if (me().lang !== lang) return toast('Текст проверен, но язык сменился. Открой письмо ещё раз');
-    d.result = r; if (d.exam) logExam('write', r.exam_score, lang);
-    evFixes(r.mistakes); (r.mistakes || []).forEach(m => addCard({ type: 'fix', front: m.wrong, back: m.right, example: m.explain_ru }));
+    const again = d.seen, fresh = (r.mistakes || []).filter(m => !again?.has(norm(m.wrong))); // «Проверить ещё раз» (на компьютере): очки и журнал ошибок не удваиваем
+    d.result = r; d.mtext = null; d.seen = new Set([...(again || []), ...(r.mistakes || []).map(m => norm(m.wrong))]); if (d.exam && !again) logExam('write', r.exam_score, lang);
+    evFixes(fresh); (r.mistakes || []).forEach(m => addCard({ type: 'fix', front: m.wrong, back: m.right, example: m.explain_ru }));
     (r.words || []).forEach(w => addCard({ front: w.word, back: w.translation }));
-    L().writings++; addXP(15); save(); if (live()) renderWrite(); else toast('Текст проверен, ошибки добавлены в карточки');
+    if (!again) { L().writings++; addXP(15); } save(); if (live()) renderWrite(); else toast('Текст проверен, ошибки добавлены в карточки');
   } catch (e) { if (d.timer) delete d.timer.end; if (live()) setView(errorCard(e, 'A.checkWrite2()')); }
 };
 A.checkWrite2 = () => { view.data.result = null; renderWrite(); };
