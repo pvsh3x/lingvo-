@@ -107,7 +107,7 @@ function deskMarks() {
 
 /* ---------- Клавиатура ---------- */
 function deskHint(ex) { // подсказки внизу урока
-  const k = ['choice', 'gap', 'dialog'].includes(ex.type) || ex.opts ? `${kc(1)}–${kc((ex.opts || ex.options).length)} выбрать` : ['build', 'listen', 'fix'].includes(ex.type) ? `${kc(1)}–${kc(Math.min(9, (ex.pieces || ex.toks).length))} слова${ex.type === 'fix' ? '' : ` ${kc('←')} стереть`}` : ex.type === 'match' ? `${kc(1)}–${kc(ex.pairs.length)} слева, потом справа` : '';
+  const k = ['choice', 'gap', 'dialog'].includes(ex.type) || ex.opts ? `${kc(1)}–${kc((ex.opts || ex.options).length)} выбрать` : ['build', 'listen', 'fix'].includes(ex.type) ? `слова: ${kc(1)}–${kc(Math.min(9, (ex.pieces || ex.toks).length))}${ex.type === 'fix' ? '' : `, стереть: ${kc('←')}`}` : ex.type === 'match' ? `${kc(1)}–${kc(ex.pairs.length)} слева, потом справа` : '';
   const a = ['listen', 'dialog', 'speak'].includes(ex.type) ? `${kc('Пробел')} послушать` : '';
   return `<div class="hints">${[k, a, `${kc('Esc')} выйти`].filter(Boolean).map(x => `<span class="hint">${x}</span>`).join('')}</div>`;
 }
