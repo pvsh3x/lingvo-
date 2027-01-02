@@ -699,7 +699,7 @@ function wrongAdd(ex) {
 const tomorrow = () => { const d = new Date(); d.setHours(24, 0, 0, 0); return d.getTime(); };
 const wrongDue = () => (L().wrong || []).filter(w => (w.due || w.t || 0) <= Date.now());
 function wrongLater(id) { const w = (L().wrong || []).find(x => x.id === id); if (w) { w.due = tomorrow(); save(); } } // снова не вышло: вернём завтра
-function wrongDel(id) { const s = L(); s.wrong = (s.wrong || []).filter(w => w.id !== id); save(); }
+function wrongDel(id) { const s = L(), w = (s.wrong || []).find(x => x.id === id); if (w) goneMark(s, 'wgone', w.sig); s.wrong = (s.wrong || []).filter(w => w.id !== id); save(); }
 let extJob = null;
 function extPrompt(ls) {
   return `The learner has just studied this lesson (level ${L().level}). Lesson text: "${ls.text || ''}". Words: ${(ls.words || []).map(w => w.word).join(', ')}. Grammar: ${(ls.grammar || {}).title_ru || ''}.

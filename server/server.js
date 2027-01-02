@@ -158,6 +158,8 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/sync' && req.method === 'PUT') {
       const body = await readBody(req);
       if (!body?.summary || typeof body.summary !== 'object' || Array.isArray(body.summary)) return send(res, 400, { error: 'no summary' }, origin);
+      // копию успело обновить другое устройство: пусть заберёт её, объединит со своей и пришлёт снова
+      if (body.profile && body.base !== undefined && +body.base !== (U.profileAt || 0) && fs.existsSync(path.join(DATA, 'profiles', id + '.json'))) return send(res, 200, { conflict: true, at: U.profileAt || 0 }, origin);
       const was = studiedToday(id);
       U.summary = body.summary; U.syncAt = Date.now();
       let backupXp = 0, learn;
@@ -166,15 +168,16 @@ const server = http.createServer(async (req, res) => {
         const xpOf = pr => Object.values(pr?.langs || {}).reduce((a, l) => a + (+l.xp || 0), 0);
         const newXp = xpOf(body.profile), oldXp = U.profileXp || 0;
         if (oldXp > 50 && newXp < oldXp * 0.5 && !url.searchParams.has('force')) backupXp = oldXp;
-        else { storeProfile(id, body.profile); U.profileAt = Date.now(); U.profileXp = newXp; }
+        else { storeProfile(id, body.profile); U.profileAt = Math.max(Date.now(), (U.profileAt || 0) + 1); U.profileXp = newXp; }
         try { LEARN.take(id, body.profile, body.learn?.topics); learn = LEARN.out(id); } catch (e) { console.error('learn', e.message); } // сбой учёта не должен мешать сохранению прогресса
       }
       saveState();
       if (!was && studiedToday(id)) onStudied(id).catch(e => console.error('notify', e.message));
-      return send(res, 200, { ok: true, partner: publicSummary(USERS[id].partner), pairStreak: pairStreak(), backupXp, learn, ai: PROXY.enabled, lessons: LESSONS.enabled }, origin);
+      return send(res, 200, { ok: true, partner: publicSummary(USERS[id].partner), pairStreak: pairStreak(), backupXp, at: U.profileAt || 0, learn, ai: PROXY.enabled, lessons: LESSONS.enabled }, origin);
     }
     if (p === '/api/backup' && req.method === 'GET') {
       const f = path.join(DATA, 'profiles', id + '.json');
+      if (U.profileAt && +url.searchParams.get('since') === U.profileAt && fs.existsSync(f)) return send(res, 200, { same: true, at: U.profileAt }, origin);
       if (!fs.existsSync(f)) return send(res, 404, { error: 'no backup' }, origin);
       return send(res, 200, { profile: JSON.parse(fs.readFileSync(f, 'utf8')), at: U.profileAt || null }, origin);
     }

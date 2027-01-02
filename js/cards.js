@@ -48,7 +48,7 @@ function strengthBar(cards) {
   return `<div class="card stbar"><div class="sb">${g.map((n, i) => n ? `<i class="s${i}" style="flex:${n}"></i>` : '').join('')}</div><div class="row wrap small">${['Слабые', 'Крепнут', 'Крепкие'].map((t, i) => `<span><u class="s${i}"></u>${t} <b>${g[i]}</b></span>`).join('')}</div></div>`;
 }
 A.cq = v => { view.data.cq = v; renderCards(); const i = $('#cq'); i.focus(); i.setSelectionRange(v.length, v.length); };
-A.delCard = id => { if (!confirm('Удалить карточку?')) return; const s = L(); s.cards = s.cards.filter(c => c.id !== id); save(); renderCards(); };
+A.delCard = id => { if (!confirm('Удалить карточку?')) return; const s = L(), c = s.cards.find(x => x.id === id); if (c) goneMark(s, 'gone', cardKey(c)); s.cards = s.cards.filter(c => c.id !== id); save(); renderCards(); };
 A.addWord = async () => {
   const v = $('#nw').value.trim(), still = stay(), lang = me().lang; if (!v) return;
   if (!aiReady()) { const back = prompt('Перевод:'); if (back) { addCard({ front: v, back }); save(); renderCards(); } return; }

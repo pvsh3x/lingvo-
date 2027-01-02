@@ -142,7 +142,7 @@ A.srvRestore = async () => {
   try {
     const j = await syncApi('/api/backup'), p = me();
     if (!j.profile?.langs) throw new Error('Копия пустая');
-    Object.assign(p, fixLangs(j.profile), { id: p.id }); save(); toast('Прогресс восстановлен из копии от ' + new Date(j.at).toLocaleString('ru')); route();
+    Object.assign(p, fixLangs(j.profile), { id: p.id }); baseDrop(); save(); toast('Прогресс восстановлен из копии от ' + new Date(j.at).toLocaleString('ru')); route();
   } catch (e) { toast('Не получилось: ' + e.message); }
 };
 A.setP = (k, v) => { if (k === 'name' && !(v = String(v).trim())) return renderSettings(); me()[k] = v; save(); };
@@ -189,11 +189,11 @@ A.diag = async () => {
 };
 /* Ссылка настройки: всё нужное лежит после # и не уходит на сервер */
 A.setupLink = async () => {
-  const st = DB.settings, pr = PRESETS[+$('#setupWho').value];
+  const st = DB.settings, pr = PRESETS[+$('#setupWho').value], own = pr.name === me().name; // ссылка для себя: то же приложение на втором устройстве, прогресс придёт с сервера
   if (!aiReady()) return toast('Сначала подключи ИИ у себя');
-  const cfg = { v: 1, provider: st.provider, key: (pr.name !== me().name && st.setupKey) || (srvAI() ? '' : st.key), ai: srvAI(), baseUrl: st.baseUrl, oaKey: st.oaKey, oaModel: st.oaModel, models: st.models, model: st.model, theme: st.theme, sync: syncCfg().url && syncCfg().partnerToken && pr.name !== me().name ? { url: syncCfg().url, token: syncCfg().partnerToken } : undefined, profile: { name: pr.name, avatar: pr.avatar, style: pr.style || 'ink', levels: pr.levels } };
+  const cfg = { v: 1, provider: st.provider, key: (pr.name !== me().name && st.setupKey) || (srvAI() ? '' : st.key), ai: srvAI(), baseUrl: st.baseUrl, oaKey: st.oaKey, oaModel: st.oaModel, models: st.models, model: st.model, theme: st.theme, sync: syncCfg().url && (own ? syncCfg().token : syncCfg().partnerToken) ? { url: syncCfg().url, token: own ? syncCfg().token : syncCfg().partnerToken } : undefined, profile: { name: pr.name, avatar: pr.avatar, style: pr.style || 'ink', levels: pr.levels } };
   const url = location.origin + location.pathname + '#setup=' + btoa(unescape(encodeURIComponent(JSON.stringify(cfg))));
-  const text = `Привет! Это наше приложение для изучения языков 💕 Открой ссылку в браузере (Chrome или Safari) и добавь приложение на главный экран:\n${url}`;
+  const text = own ? `Lingvo на втором моём устройстве. Открой ссылку там, прогресс подтянется сам. Никому её не отправляй, в ней твой доступ:\n${url}` : `Привет! Это наше приложение для изучения языков 💕 Открой ссылку в браузере (Chrome или Safari) и добавь приложение на главный экран:\n${url}`;
   if (navigator.share) { try { await navigator.share({ text }); return; } catch { } }
   try { await navigator.clipboard.writeText(text); toast('Ссылка скопирована'); } catch { prompt('Скопируй ссылку:', url); }
 };
@@ -288,7 +288,7 @@ A.restore = inp => {
   f.text().then(t => {
     const d = JSON.parse(t); if (!d.profiles) throw 0;
     if (!confirm('Заменить все данные на этом телефоне данными из файла?')) return;
-    const keep = DB.settings; DB = fixDB(d); DB.settings = Object.assign(keep, { rate: d.settings?.rate || keep.rate }); save(); toast('Восстановлено'); route();
+    const keep = DB.settings; DB = fixDB(d); baseDrop(); DB.settings = Object.assign(keep, { rate: d.settings?.rate || keep.rate }); save(); toast('Восстановлено'); route();
   }).catch(() => toast('Файл не подходит'));
 };
 
