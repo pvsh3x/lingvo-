@@ -1,6 +1,6 @@
-FROM node:22-slim AS model
+FROM node:22-alpine AS model
 ADD https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2 /m.tar.bz2
-RUN apt-get update && apt-get install -y --no-install-recommends bzip2 && mkdir /model && tar xjf /m.tar.bz2 -C /model --strip-components=1
+RUN mkdir /model && tar xjf /m.tar.bz2 -C /model --strip-components=1 && chmod -R a+rX /model && rm /m.tar.bz2
 
 FROM node:22-slim
 WORKDIR /app
