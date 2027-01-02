@@ -16,6 +16,6 @@ const words=[...new Set(FORMS.flat())].join('|'), END='(?![а-яё]| тебя)';
   for(const h of ['home','progress','cards','learn','review','settings/me']){ await p.evaluate(h=>{view.name='';location.hash='#'+h;route();},h); await p.waitForTimeout(60);
    const t=(await p.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ');
    for(const m of t.matchAll(new RegExp(`(?<!(?:из|от|до) )(?<![\\d:/.])(\\d+) (${words})${END}`,'g'))){ seen++; const k=+m[1]%100, d=k%10, i=k>10&&k<20?2:d===1?0:d>1&&d<5?1:2, w=m[2].toLowerCase(); if(!FORMS.some(f=>f[i]===w)) wrong.add(h+': '+m[0]); } } }
- console.log('screens', [...wrong].join(' | ')||'ok', 'seen', seen>60);
+ console.log('screens', [...wrong].join(' | ')||'ok', 'seen', seen>45, seen);
  console.log('errs', JSON.stringify(errs)); await b.close();
 })();

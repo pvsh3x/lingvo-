@@ -69,7 +69,7 @@ const fs=require('fs'), ROOT=(process.env.APP||require('path').resolve(__dirname
   sysSpeak('старая','es',null,1); stopSpeech(); await new Promise(r=>setTimeout(r,200)); sysSpeak('новая','es',null,1); await new Promise(r=>setTimeout(r,200)); Object.defineProperty(window,'speechSynthesis',{configurable:true,value:ss}); return said.join(); }));
 
  // 9. Чужой код прогресса: мусор не ломает экран, разметка не исполняется
- const code=o=>'LNG1:'+Buffer.from(JSON.stringify(o)).toString('base64'); await go(p,'progress');
+ const code=o=>'LNG1:'+Buffer.from(JSON.stringify(o)).toString('base64'); await go(p,'progress/pair');
  for(const o of [{n:'Без языков'},{n:'Х',st:3,w:{es:{l:'<img src=x onerror=window.hacked=1>',wk:'<b>1</b>',m:2}}},{st:1}]){ await p.evaluate(c=>{$('#pcode').value=c;A.addPartner();},code(o)); await p.waitForTimeout(40); }
  console.log('partner', await p.evaluate(()=>[Object.keys(DB.partners).length,!!window.hacked,!!$('#pcode')].join()));
 

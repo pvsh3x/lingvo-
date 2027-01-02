@@ -110,8 +110,14 @@ export function createLessons({ dataDir, key, models: envModels }) {
     }
   }
 
+  // Разовый вопрос умной модели (server/learn.js)
+  async function ask(system, prompt) {
+    let err; for (const model of (await order(false)).slice(0, 3)) { try { return await gemini(model, system, prompt, 0.2, 90000); } catch (e) { err = e; console.log('ask error', model, e.message); } }
+    throw err || new Error('no models');
+  }
+
   return {
-    enabled: !!key, stats,
+    enabled: !!key, stats, ask,
     async request({ key: k, system, prompt, review: rev, name, wait, bg }) {
       const have = take(k); if (have) { stats.served++; return { lesson: have, cached: true }; }
       const p = run(k, system, prompt, rev, !!wait && !bg, name);
