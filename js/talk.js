@@ -95,7 +95,7 @@ function drawTalk() {
   setView(`
     <div class="row"><a href="#chat" class="icon-btn">←</a><b class="grow">${d.sc.e} ${esc(d.sc.t)}<div class="small muted">реплик ${Math.min(talkLimit(d), d.msgs.filter(m => m.role === 'user').length)}/${talkLimit(d)}</div></b><button class="btn sm ghost" onclick="A.endTalk()">Завершить</button></div>
     <div class="chat">${msgs}${d.busy ? '<div class="msg ai"><div class="spinner" style="margin:0;width:20px;height:20px"></div></div>' : ''}</div>
-    ${!d.busy && last?.sugg?.length ? `<div class="row wrap">${last.sugg.map(s => `<button class="btn sm ghost" onclick="A.useSugg(${attr(s)})">💡 ${esc(s)}</button>`).join('')}</div>` : ''}
+    <div id="hints">${d.busy ? '' : hintsHtml(last)}</div>
     ${d.error ? errorCard(d.error, 'A.retryTalk()') : ''}
     ${d.over && !d.busy ? `<div class="card center soft-note"><b>🎉 Разговор по теме завершён</b><p class="small muted">${num(talkLimit(d), 'реплика|реплики|реплик')}, отличная практика! Посмотри итоги: исправления и новые слова уже в карточках.</p><button class="btn block" onclick="A.endTalk()">Подвести итог</button></div>` : `
     <div class="composer">
@@ -105,6 +105,20 @@ function drawTalk() {
     </div>`}`);
   if (focus && $('#say')) $('#say').focus();
   window.scrollTo(0, document.body.scrollHeight);
+}
+const hintsHtml = m => m?.sugg?.length ? `<div class="row wrap">${m.sugg.map(s => `<button class="btn sm ghost" onclick="A.useSugg(${attr(s)})">💡 ${esc(s)}</button>`).join('')}</div>` : '';
+/* Подсказки ученик повторяет дословно, поэтому показываем только проверенные. Проверка идёт вторым коротким запросом уже после
+   реплики: ответ она не задерживает. Не удалась или не уверена — подсказки нет, это лучше, чем учить «por gracias» */
+async function checkHints(list, reply) {
+  list = [...new Set((Array.isArray(list) ? list : []).filter(x => typeof x === 'string' && x.trim()).map(x => x.trim()))].slice(0, 3); if (!list.length) return [];
+  const r = await ai(`You are a strict native speaker of ${langInfo().target} and a proofreader. Answer with JSON only.`, `A beginner will repeat these ready-made answers word for word, so each must be exactly what a native would say here.
+They were just told: ${JSON.stringify(String(reply || ''))}
+Possible answers:\n${list.map((x, i) => `${i}. ${x}`).join('\n')}
+Read every answer word by word. Look for mixed-up set phrases (like "por gracias" instead of "por favor"), wrong forms, agreement, articles, particles, spelling, invented words, and answers that do not fit what they were told.
+"text" = the same answer if it is perfect, otherwise the answer with the smallest correction. "ok" = false only if it cannot be repaired.
+JSON: {"items":[{"i":0,"ok":true,"text":""}]}`, { temperature: 0, timeout: 15000, fast: true });
+  const by = new Map((Array.isArray(r?.items) ? r.items : []).filter(x => x && x.ok !== false && typeof x.text === 'string').map(x => [+x.i, x.text.trim()]));
+  return [...new Set(list.map((x, i) => by.get(i)).filter((t, i) => t && !/[а-яё]/i.test(t) && t.length <= list[i].length * 1.5 + 12))];
 }
 // Разговор по теме ограничен числом реплик: понятный финиш и быстрые ответы модели
 function talkLimit(d) { return d.sc?.exam ? 14 : Math.max(d.goal || 0, 10); }
@@ -137,7 +151,7 @@ async function talkTurn(userText) {
   const lenRule = { A0: '1 very short simple sentence (max 8 words), then a simple question', A1: '1-2 short simple sentences', A2: '2 simple sentences', B1: '2-3 sentences', B2: '2-4 natural sentences', C1: 'up to 4 rich, idiomatic sentences', C2: 'up to 5 sophisticated sentences, native-like' }[s.level];
   const sys = teacher() + `\nNow you are in a spoken role-play. Your role: ${d.sc.role}. Stay in character, be fun, warm, a bit playful; ask one follow-up question each time so the learner keeps talking. Reply length: ${lenRule}. Use vocabulary the learner can understand at their level, adding at most one new useful word.
 Check every learner message for mistakes (grammar, word choice, unnatural phrasing, spelling). Do NOT correct things that are fine in casual chat: missing capitals or punctuation, short answers, valid regional variants. At A0-A1 correct at most the 2 most important mistakes. If the learner writes in Russian or mixes languages, give the target-language version in "better" and continue. "reply", "better" and "suggestions" agree with each other and with what the learner said; "better" keeps the learner's meaning and every detail.
-JSON (exactly these keys): {"reply":"your in-character reply in the target language","reply_ru":"Russian translation of your reply","corrections":[{"wrong":"exact wrong fragment from the learner","right":"corrected fragment","explain_ru":"very short reason in Russian"}],"better":"a more natural version of the learner's whole last message, or empty string if it was already natural","suggestions":["2 short possible next answers for the learner, in the target language, at their level"],"new_words":[{"word":"","translation":""}]}
+JSON (exactly these keys): {"reply":"your in-character reply in the target language","reply_ru":"Russian translation of your reply","corrections":[{"wrong":"exact wrong fragment from the learner","right":"corrected fragment","explain_ru":"very short reason in Russian"}],"better":"a more natural version of the learner's whole last message, or empty string if it was already natural","suggestions":["2 short possible next answers for the learner, in the target language, at their level: everyday set phrases exactly as natives say them"],"new_words":[{"word":"","translation":""}]}
 Corrections and better are empty for your opening line.`;
   const turns = d.msgs.filter(m => m.role === 'user').length, limit = talkLimit(d);
   const last = turns >= limit ? `\nThis is the LAST exchange of the conversation: answer briefly, wrap up warmly and say goodbye in character. Do NOT ask a question. "suggestions" must be [].` : '';
@@ -146,7 +160,7 @@ Corrections and better are empty for your opening line.`;
   if (history.length && history[0].role === 'model') history.unshift({ role: 'user', text: '(continue our conversation)' });
   if (!history.length) history.push({ role: 'user', text: '(Start the role-play: greet me and open the conversation with your first line.)' });
   try {
-    const r = await ai(sys + last, history, { temperature: 0.9, fast: true });
+    const r = await ai(sys + last, history, { temperature: 0.7, fast: true });
     if (!live()) return; // ушли с экрана или уже подвели итог
     const lastUser = [...d.msgs].reverse().find(m => m.role === 'user');
     if (userText && lastUser) {
@@ -157,7 +171,11 @@ Corrections and better are empty for your opening line.`;
       addXP(3); questTick('talk');
     }
     (r.new_words || []).forEach(w => { if (w.word && w.translation && addCard({ front: w.word, back: w.translation })) d.added = (d.added || 0) + 1; });
-    d.msgs.push({ role: 'model', text: r.reply, ru: r.reply_ru, sugg: turns >= limit ? [] : r.suggestions || [] });
+    const m = { role: 'model', text: r.reply, ru: r.reply_ru, sugg: [] }; d.msgs.push(m);
+    if (turns < limit) checkHints(r.suggestions, r.reply).then(h => { // дорисовываем только подсказки: поле ввода и запись голоса не трогаем
+      m.sugg = h; const el = $('#hints'); if (!h.length || !live() || d.busy || !here('talk') || !el || d.msgs[d.msgs.length - 1] !== m) return;
+      const end = window.innerHeight + window.scrollY >= document.body.scrollHeight - 40; el.innerHTML = hintsHtml(m); if (end) window.scrollTo(0, document.body.scrollHeight);
+    }).catch(e => logErr('hints', e.message));
     if (turns >= limit) d.over = true;
     d.busy = false; if (show()) speak(r.reply, null, null, null, false, 9000); // хабу нужно 2–5 секунд: ждём живой голос, текст ответа уже на экране
   } catch (e) { if (!live()) return; d.busy = false; d.error = e; show(); }
