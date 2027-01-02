@@ -94,7 +94,7 @@ A.pairsGo = (mode, gi) => {
 A.pairsPlay = () => speak(view.data.rounds[view.data.i].word);
 function pairsMark(ok) {
   const d = view.data, r = d.rounds[d.i], st = pairStats();
-  if (d.mode === 'listen') { st[r.g.c] = st[r.g.c] || [0, 0]; st[r.g.c][1]++; if (ok) st[r.g.c][0]++; }
+  if (d.mode === 'listen') { evAdd('ear', ok); st[r.g.c] = st[r.g.c] || [0, 0]; st[r.g.c][1]++; if (ok) st[r.g.c][0]++; }
   if (ok) { d.ok++; sfx('ok'); } else { sfx('no'); d.miss[r.g.c] = r.g.tip; }
   save();
 }

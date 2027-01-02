@@ -71,7 +71,7 @@ function save() {
   const json = JSON.stringify(DB);
   try { store(json); scheduleSync(); return; } catch { }
   // хранилище переполнено: чистим кэши (их можно перескачать), прогресс важнее
-  ['lingvo-prefetch2', 'lingvo-theory', 'lingvo-pron', 'lingvo-session', 'lingvo-libg'].forEach(k => { try { localStorage.removeItem(k); } catch { } });
+  ['lingvo-prefetch2', 'lingvo-theory', 'lingvo-pron', 'lingvo-session', 'lingvo-libg', 'lingvo-drill'].forEach(k => { try { localStorage.removeItem(k); } catch { } });
   try { return store(json); } catch { }
   try { Object.keys(localStorage).filter(k => k.startsWith('lingvo-arc:')).forEach(k => localStorage.removeItem(k)); } catch { }
   try { store(json); } catch { setTimeout(() => toast('⚠️ Память браузера заполнена, прогресс не сохранился. Сделай резервную копию в Профиле'), 0); }
@@ -103,9 +103,11 @@ async function syncApi(path, opts = {}) {
 }
 function syncSummary(p) {
   const days = {}; for (let i = 0; i < 370; i++) { const k = todayKey(dayAgo(i)); const x = dayXP(p, k); if (x) days[k] = x; }
-  const langs = {}; for (const k of myLangs(p)) { const s = p.langs[k]; langs[k] = { level: s.level, xp: s.xp, cards: s.cards.length, learned: s.cards.filter(c => c.reps >= 3).length, wk: last7(s), lessons: s.lessons }; }
-  return { name: p.name, avatar: p.avatar, style: p.style, lang: p.lang, pv: p.ptVariant, streak: streak(p), freezes: p.freezes || 0, goal: p.goal, today: { key: todayKey(), xp: dayXP(p, todayKey()) }, days, langs, at: Date.now() };
+  const langs = {}; for (const k of myLangs(p)) { const s = p.langs[k]; langs[k] = { level: s.level, xp: s.xp, cards: s.cards.length, learned: s.cards.filter(wbLearned).length, wk: last7(s), lessons: s.lessons }; }
+  return { name: p.name, avatar: p.avatar, style: p.style, lang: p.lang, pv: p.ptVariant, streak: streak(p), freezes: p.freezes || 0, goal: p.goal, weak: weakSum(p), today: { key: todayKey(), xp: dayXP(p, todayKey()) }, days, langs, at: Date.now() };
 }
+// слабые темы для недельного письма в Telegram: [язык, название]
+const weakSum = p => myLangs(p).flatMap(k => weakTopics(p.langs[k], k).slice(0, 1).map(t => [k, t.name])).slice(0, 3);
 function takePartner(o, pair) {
   if (!o) return;
   const w = {}; for (const [k, l] of Object.entries(o.langs || {})) w[k] = { l: l.level, xp: l.xp, c: l.cards, m: l.learned, wk: l.wk };
@@ -117,9 +119,9 @@ async function syncNow(full = true) {
   if (!syncOn()) return; if (syncBusy) { syncAgain = true; return; } // пока шла отправка, прогресс изменился: отправим ещё раз
   syncBusy = true; clearTimeout(syncTimer); if (DB.settings.sync.pid !== DB.current) DB.settings.sync.pid = DB.current;
   try {
-    const p = me(), body = { summary: syncSummary(p) }; if (full) body.profile = p;
+    const p = me(), body = { summary: syncSummary(p) }; if (full) { body.profile = p; body.learn = learnBody(p); }
     const j = await syncApi('/api/sync' + (DB.syncInfo?.force ? '?force=1' : ''), { method: 'PUT', body: JSON.stringify(body) });
-    takePartner(j.partner, j.pairStreak);
+    takePartner(j.partner, j.pairStreak); takeLearn(DB.profiles.find(x => x.id === p.id), j.learn);
     DB.syncInfo = Object.assign(DB.syncInfo || {}, { at: Date.now(), err: '', ai: !!j.ai, srvLessons: j.lessons !== false });
     if (DB.syncInfo.force) delete DB.syncInfo.force; // «не возвращать» действует один раз, дальше сервер снова бережёт копию
     if (j.backupXp && !DB.syncInfo.askedRestore && !restoreAsking) {
