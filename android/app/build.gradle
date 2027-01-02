@@ -34,6 +34,10 @@ android {
         debug { applicationIdSuffix '.debug'; buildConfigField 'String', 'START', '"http://localhost:4173/lingvo-/"'; manifestPlaceholders = [cleartext: 'true'] }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    testOptions { unitTests { includeAndroidResources true; all { if (System.getenv('ROBO_REPO')) systemProperty 'robolectric.dependency.repo.url', System.getenv('ROBO_REPO') } } }
     lint { checkReleaseBuilds false }
 }
-dependencies { testImplementation 'junit:junit:4.13.2' }
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
+}
