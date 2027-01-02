@@ -48,7 +48,7 @@ function deskHome(hero, notes) {
     <div class="sec"><h2>Сверх плана</h2>${cur >= 0 ? `<span class="hint">${kc('Enter')} начать шаг ${cur + 1}</span>` : ''}</div>
     <div class="tiles ex">${deskExtra().map(([to, e, t, s, n]) => `<a class="tl pat${n}" ${to[0] === '#' ? `href="${to}"` : `onclick="${to}"`}><span class="tl-i">${e}</span><span><b>${t}</b><span class="small">${esc(s)}</span></span></a>`).join('')}</div>`;
   const side = `<a class="card goal" href="#progress"><div class="row"><div class="grow"><h3>${xp} из ${num(p.goal, 'очка|очков|очков')}</h3><span class="small muted">${xp >= p.goal ? 'цель выполнена' : 'цель на сегодня'}</span></div>${ring(xp / p.goal * 100, 48)}</div><div class="wkrow">${week.join('')}</div></a>
-    ${c ? `<a class="unit" href="#path"><small>Юнит ${c.ui + 1} · ${L().level}</small><b>${esc(c.u[0])}</b><div class="g">${esc(gram(c.u))}</div><div class="mn">${NODES.map((_, i) => `<i class="${i < c.i % NODES.length ? 'on' : ''}"></i>`).join('')}</div><span class="all">Весь курс →</span></a>` : levelDoneHtml()}
+    ${c && coreDone() ? levelDoneHtml() : ''}${c ? `<a class="unit" href="#path"><small>Юнит ${c.ui + 1} · ${L().level}</small><b>${esc(c.u[0])}</b><div class="g">${esc(gram(c.u))}</div><div class="mn">${NODES.map((_, i) => `<i class="${i < c.i % NODES.length ? 'on' : ''}"></i>`).join('')}</div><span class="all">Весь курс →</span></a>` : levelDoneHtml()}
     ${wod ? `<div class="card">${wod}</div>` : ''}`;
   setView(deskCols(main, side));
 }

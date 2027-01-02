@@ -85,7 +85,7 @@ function renderHome() {
   html += wordOfDay();
   const c = curNodeInfo();
   html += `<div class="sec"><h2>Путь уроков</h2><a href="#path">Весь курс ${esc(L().level)}</a></div>`;
-  html += c ? unitHtml(c.ui) : levelDoneHtml();
+  html += (coreDone() ? levelDoneHtml() : '') + (c ? unitHtml(c.ui) : '');
   setView(html);
   homePrefetch();
 }
