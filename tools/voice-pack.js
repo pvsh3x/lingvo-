@@ -3,12 +3,14 @@
 // Уже записанное не переписывает, лишнее удаляет. REDO=файл.json со списком [{lang,voice,text}] записывает эти фразы заново, тщательнее.
 const fs = require('fs'), path = require('path'), { fork } = require('child_process'), { chromium } = require('playwright');
 const ROOT = path.resolve(__dirname, '..'), only = process.argv.slice(2), N = +(process.env.JOBS || 4);
+// слова, которые модель произносит неразборчиво: в пакет не берём, их скажет другой голос
+const skip = new Set(JSON.parse(fs.readFileSync(path.join(__dirname, 'voice-skip.json'), 'utf8')).map(x => x.split(' ')[0]));
 const redo = process.env.REDO ? JSON.parse(fs.readFileSync(process.env.REDO, 'utf8')) : [], again = new Set(redo.map(x => x.lang + x.voice + x.text));
 (async () => {
   const b = await chromium.launch(), p = await b.newPage();
   await p.route('http://localhost:4173/**', r => r.fulfill({ path: path.join(ROOT, decodeURIComponent(new URL(r.request().url()).pathname).slice(1) || 'index.html') }));
   await p.goto('http://localhost:4173/');
-  const list = await p.evaluate(() => {
+  const list = (await p.evaluate(() => {
     A.createProfile(0); DB.settings.tts = {}; const out = [], seen = new Map();
     const kana = x => { if (!x.r || !x.r.length || x.t.length < 8) return; let h = '', i = 0; for (const [a, n, y] of x.r) { h += x.t.slice(i, a) + y; i = a + n; } return h + x.t.slice(i); }; // японские предложения читаем по фуригане: так нет ошибок в чтении иероглифов
     const add = (lang, t, voice, say) => { if (!t || !t.trim() || t.length > 600) return; const file = `${lang}-${voice}/${packKey(t)}`, n = t.normalize('NFC').replace(/\s+/g, ' ').trim(); if (seen.has(file)) { if (seen.get(file) !== n) throw new Error('Метки совпали: ' + n); return; } seen.set(file, n); out.push({ lang, voice, text: n, file, say }); };
@@ -22,7 +24,7 @@ const redo = process.env.REDO ? JSON.parse(fs.readFileSync(process.env.REDO, 'ut
     }
     if (typeof examVoiceList === 'function') for (const x of examVoiceList()) add(x.lang, x.text, ownVoice(x));
     return out;
-  });
+  })).filter(x => !skip.has(x.file));
   await b.close();
   const f = x => path.join(ROOT, 'audio', x.file + '.mp3'), todo = list.filter(x => (!only.length || only.includes(x.lang)) && (!fs.existsSync(f(x)) || again.has(x.lang + x.voice + x.text)));
   console.log('фраз', list.length, 'записать', todo.length);
