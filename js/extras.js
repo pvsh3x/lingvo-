@@ -299,9 +299,10 @@ function examPlan(p, lang = p.lang) {
   const e = (p.exams || {})[lang]; if (!e?.date) return null;
   const days = Math.ceil((new Date(e.date + 'T09:00') - Date.now()) / DAY); if (days < 0) return null;
   const phase = days > 84 ? 'base' : days > 28 ? 'format' : 'mock';
-  const need = { base: { write: 1, speak: 1 }, format: { write: 2, speak: 1 }, mock: { write: 3, speak: 2 } }[phase];
+  const need = { base: { read: 1, listen: 1, write: 1, speak: 1 }, format: { read: 1, listen: 1, write: 2, speak: 1 }, mock: { read: 2, listen: 2, write: 3, speak: 2 } }[phase];
+  if (!hasXt(lang)) need.read = need.listen = 0;
   const log = (p.examLog || []).filter(x => x.lang === lang && x.at >= weekStart());
-  return { name: exOf(lang).name, days, phase, need, target: e.target, wk: { write: log.filter(x => x.type === 'write').length, speak: log.filter(x => x.type === 'speak').length } };
+  return { name: exOf(lang).name, days, phase, need, target: e.target, wk: Object.fromEntries(['read', 'listen', 'write', 'speak'].map(t => [t, log.filter(x => x.type === t).length])) };
 }
 function examPlanCard(p) {
   const lang = p.lang, e = (p.exams || {})[lang] || {}, ep = examPlan(p), ex = exOf(lang);
@@ -312,20 +313,20 @@ function examPlanCard(p) {
     <div class="row"><div class="grow"><label>Дата</label><input type="date" value="${esc(e.date || '')}" onchange="A.examSet('date',this.value)"></div>
     <div class="grow"><label>Цель</label><select onchange="A.examSet('target',this.value)">${targets.map(t => `<option ${(e.target || targets[1]) === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
     ${ep ? `<p style="margin-top:10px"><b>${ep.days > 0 ? 'До экзамена ' + num(ep.days, 'день|дня|дней') : 'Экзамен сегодня. Удачи!'}</b> · цель ${esc(ep.target || targets[1])}</p><p class="small muted">${phaseTxt[ep.phase]}</p>
-      <div class="quests"><div class="quest ${ep.wk.write >= ep.need.write ? 'ok' : ''}"><span class="qc">${ep.wk.write >= ep.need.write ? '✓' : ''}</span>Письмо на этой неделе: ${ep.wk.write}/${ep.need.write}</div>
-      <div class="quest ${ep.wk.speak >= ep.need.speak ? 'ok' : ''}"><span class="qc">${ep.wk.speak >= ep.need.speak ? '✓' : ''}</span>Устная часть: ${ep.wk.speak}/${ep.need.speak}</div>
+      <div class="quests">${[['read', 'Чтение'], ['listen', 'Аудирование'], ['write', 'Письмо'], ['speak', 'Устная часть']].filter(([k]) => ep.need[k]).map(([k, t], i) => `<div class="quest ${ep.wk[k] >= ep.need[k] ? 'ok' : ''}"><span class="qc">${ep.wk[k] >= ep.need[k] ? '✓' : ''}</span>${t}${i ? '' : ' на этой неделе'}: ${ep.wk[k]}/${ep.need[k]}</div>`).join('')}
       <div class="quest"><span class="qc"></span>Каждый день: карточки и одна история или урок</div></div>` : `<p class="small muted" style="margin-top:8px">Укажи дату, и я составлю план по неделям и буду напоминать на главной.</p>`}
-    ${hist.length ? `<p class="small" style="margin-top:10px"><b>Последние результаты:</b> ${hist.map(x => `${x.type === 'write' ? '✍️' : '🗣'} ${esc(x.score)}`).join(' · ')}</p>` : ''}</div>`;
+    ${hist.length ? `<p class="small" style="margin-top:10px"><b>Последние результаты:</b> ${hist.map(x => `${{ read: '📖', listen: '🎧', write: '✍️' }[x.type] || '🗣'} ${esc(x.score)}`).join(' · ')}</p>` : ''}</div>`;
 }
 A.examSet = (k, v) => { const p = me(); p.exams = p.exams || {}; p.exams[p.lang] = Object.assign({}, p.exams[p.lang], { [k]: v }); save(); renderExam(); };
 function renderExam() {
-  const lang = me().lang, ex = exOf(lang);
+  const lang = me().lang, ex = exOf(lang), xt = hasXt(lang), tab = xt ? xtTab() : ''; // чтение и аудирование есть у IELTS и DELE
   setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div><h1>🎓 ${ex.name}</h1>${langSwitch()}
     <p class="muted">Задания в формате настоящего экзамена с оценкой по официальным критериям. Цель — уровень B2–C1.</p>
     ${examPlanCard(me())}
-    <h2>✍️ Письмо</h2>
-    ${ex.writing.map(w => `<a class="card task" onclick="A.examWrite('${w[0]}')"><div class="ico">📝</div><div class="grow"><b>${esc(w[1])}</b><div class="small muted">от ${num(w[3], lang === 'ja' ? 'знака|знаков|знаков' : 'слова|слов|слов')} · оценка как на экзамене</div></div></a>`).join('')}
-    <h2>🗣 Устная часть</h2>
-    <a class="card task" href="#talk/exam"><div class="ico">🎙</div><div class="grow"><b>Разговор с экзаменатором</b><div class="small muted">Все части устного экзамена по очереди и итоговая оценка</div></div></a>`);
+    ${xt ? xtTabs(tab) : ''}${tab === 'read' || tab === 'listen' ? xtList(tab) : ''}
+    ${tab && tab !== 'write' ? '' : `${xt ? '' : '<h2>✍️ Письмо</h2>'}
+    ${ex.writing.map(w => `<a class="card task" onclick="A.examWrite('${w[0]}')"><div class="ico">📝</div><div class="grow"><b>${esc(w[1])}</b><div class="small muted">от ${num(w[3], lang === 'ja' ? 'знака|знаков|знаков' : 'слова|слов|слов')} · оценка как на экзамене</div></div></a>`).join('')}`}
+    ${tab && tab !== 'speak' ? '' : `${xt ? '' : '<h2>🗣 Устная часть</h2>'}
+    <a class="card task" href="#talk/exam"><div class="ico">🎙</div><div class="grow"><b>Разговор с экзаменатором</b><div class="small muted">Все части устного экзамена по очереди и итоговая оценка</div></div></a>`}`);
 }
 A.examWrite = id => { const w = exOf().writing.find(x => x[0] === id); view.name = 'write'; view.data = { exam: w }; location.hash = '#write'; newWriteTask(); };
