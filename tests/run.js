@@ -2,7 +2,7 @@
 // Каждый тест открывает приложение в Chromium (Gemini подменён), печатает результаты; здесь проверяем ожидаемое.
 // Скриншоты: в папке OUT (по умолчанию <tmp>/lingvo-test).
 const { spawn } = require('child_process');
-const path = require('path'), fs = require('fs'), os = require('os');
+const path = require('path'), fs = require('fs'), os = require('os'), net = require('net');
 const ROOT = path.resolve(__dirname, '..'), OUT = (process.env.OUT || path.join(os.tmpdir(), 'lingvo-test')).replace(/\/?$/, '/');
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -67,7 +67,14 @@ function startServer() {
   const dir = path.join(OUT, 'srvd-sync'); fs.rmSync(dir, { recursive: true, force: true });
   const env = Object.assign({}, process.env, { PORT: '8093', DATA_DIR: dir, ALLOWED_ORIGINS: 'http://localhost:4173', PAVEL_TOKEN: 'a'.repeat(24), VERO_TOKEN: 'b'.repeat(24), GEMINI_KEY: '', BOT_TOKEN: '' });
   const p = spawn('node', [path.join(ROOT, 'server/server.js')], { env, stdio: 'ignore' });
-  return new Promise(r => setTimeout(() => r(p), 1000));
+  return port(true).then(() => p);
+}
+/* Ждём, пока порт 8093 откроется или освободится: сервер прошлого теста закрывается не сразу */
+async function port(open) {
+  for (let i = 0; i < 100; i++) {
+    const up = await new Promise(r => { const c = net.connect(8093, '127.0.0.1', () => { c.destroy(); r(true); }); c.on('error', () => r(false)); });
+    if (up === open) return; await new Promise(r => setTimeout(r, 100));
+  }
 }
 
 (async () => {
@@ -75,8 +82,9 @@ function startServer() {
   const failed = [];
   for (const n of names) {
     const t0 = Date.now(), srv = NEED_SERVER.includes(n) ? await startServer() : null;
-    const { code, out } = await run('node', [path.join(__dirname, n + '.js')]);
+    const { code, out } = await run('node', ['--require', path.join(__dirname, 'calm.js'), path.join(__dirname, n + '.js')]);
     if (srv) srv.kill();
+    if (/8093/.test(fs.readFileSync(path.join(__dirname, n + '.js'), 'utf8'))) await port(false);
     const problems = [];
     if (code !== 0) problems.push('exit code ' + code);
     if (/TIMEOUT/.test(out)) problems.push('timeout');
