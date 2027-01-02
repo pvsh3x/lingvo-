@@ -160,6 +160,8 @@ function route() {
   window.scrollTo(0, 0);
 }
 addEventListener('hashchange', route);
+// Смена адреса сама вызывает route(). Второй вызов рисовал экран дважды, и на медленном телефоне стирал уже введённый ключ
+function goHash(h) { if (location.hash === h) route(); else location.hash = h; }
 const A = window.A = {}; // обработчики из разметки
 A.rescue = () => {
   if (practiceReady()) return A.quick();
@@ -188,9 +190,9 @@ A.createProfile = i => {
   }
   const p = newProfile(preset);
   DB.profiles.push(p); DB.current = p.id; save();
-  location.hash = aiReady() ? '#home' : '#help'; route();
+  goHash(aiReady() ? '#home' : '#help');
 };
-A.switchProfile = id => { DB.current = id; save(); location.hash = '#home'; route(); };
+A.switchProfile = id => { DB.current = id; save(); goHash('#home'); };
 A.setLang = l => { if (!myLangs().includes(l)) return; me().lang = l; save(); route(); };
 A.toggleLang = () => { const ls = myLangs(); A.setLang(ls[(ls.indexOf(me().lang) + 1) % ls.length]); }; // по кругу по своим языкам
 
