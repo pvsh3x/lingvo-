@@ -120,6 +120,11 @@ function voiceSoon(lang) { // ближайшее: слова, коллекции
   if (typeof examVoiceList === 'function') out.push(...examVoiceList().filter(x => x.lang === lang));
   return out;
 }
+let warmAt = 0;
+function voiceWarm(lang) { // ответ ИИ скоро прозвучит: пока он пишется, сервер загружает голоса в память
+  if (!ownOn(lang) || !ownHas() || Date.now() < ownBlocked || Date.now() - warmAt < 60e3) return;
+  warmAt = Date.now(); syncApi('/api/voice/prepare', { method: 'POST', body: '{"items":[],"warm":true}' }).catch(() => { });
+}
 async function voiceDaily() { // раз в день или после смены голоса; повторно сервер ничего не записывает
   if (!me() || !ownOn() || !ownHas()) return;
   const lang = me().lang, key = [todayKey(), me().id, lang, ttsCfg(lang).own || 0, L().level, APP_V].join('|');

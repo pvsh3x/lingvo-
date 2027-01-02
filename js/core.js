@@ -341,7 +341,6 @@ const player = new Audio(); player.preload = 'auto';
 // после окончания фразы убираем источник: иначе iOS иногда сам заново проигрывает старую фразу (виджет «Сейчас играет»)
 function clearPlayer() { try { player.pause(); if (player._url) { URL.revokeObjectURL(player._url); player._url = null; } player.removeAttribute('src'); player.load(); } catch { } }
 player.addEventListener('ended', clearPlayer);
-const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
 function strHash(t) { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return h.toString(36) + t.length; }
 function pcmToWav(bytes, rate) {
   const h = new DataView(new ArrayBuffer(44)), w = (o, str) => [...str].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
@@ -349,6 +348,8 @@ function pcmToWav(bytes, rate) {
   h.setUint32(24, rate, true); h.setUint32(28, rate * 2, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); w(36, 'data'); h.setUint32(40, bytes.length, true);
   return new Blob([h.buffer, bytes], { type: 'audio/wav' });
 }
+/* iPhone: «playback» — звук слышен и при включённом беззвучном режиме. Пока пишет микрофон, режим выбирает сам телефон («auto»), иначе запись не начнётся */
+function audioMode(type) { try { const s = navigator.audioSession; if (s && s.type !== type && (type === 'auto' || !(rec || recWait || recog))) s.type = type; } catch { } }
 async function ttsModels(g) {
   const s = DB.settings;
   if (s.ttsModels && s.ttsModels.length && s.ttsModelsAt > Date.now() - 7 * 864e5) return s.ttsModels;
@@ -417,27 +418,28 @@ async function ttsFrom(g, text, c, id, url, cache) {
 }
 let waSrc = null;
 async function playBlob(blob, rate, seq = speakSeq) {
-  player.pause();
+  audioMode('playback'); player.pause();
   if (player._url) URL.revokeObjectURL(player._url);
   player._url = URL.createObjectURL(blob); player.src = player._url;
   player.preservesPitch = player.webkitPreservesPitch = true;
   player.defaultPlaybackRate = player.playbackRate = rate;
-  try { await player.play(); player.playbackRate = rate; }
+  try { await player.play(); primed = true; player.playbackRate = rate; }
   catch (e) { // iOS не дал включить <audio> — играем через WebAudio
     if (seq !== speakSeq || e.name === 'AbortError') return; // фразу прервали сами: ушли с экрана или нажали другую
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)(); await actx.resume();
+    primed = false; // при следующем касании разрешим звук заново
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)(); await Promise.race([actx.resume(), new Promise(ok => setTimeout(ok, 1000))]); if (actx.state !== 'running') return; // без касания телефон может не ответить вовсе
     const buf = await actx.decodeAudioData(await blob.arrayBuffer()), src = actx.createBufferSource(); if (seq !== speakSeq) return;
     src.buffer = buf; src.playbackRate.value = rate; src.connect(actx.destination); src.start(); waSrc = src;
   }
 }
 function stopSpeech() { speakSeq++; clearPlayer(); try { waSrc && waSrc.stop(); } catch { } waSrc = null; try { if (speechSynthesis.speaking) speechSynthesis.cancel(); } catch { } }
-function speak(text, lang, forceVoice, rate, quick) {
+function speak(text, lang, forceVoice, rate, quick, wait = TTS_WAIT) { // wait: сколько ждать живой голос, прежде чем заговорит телефон
   rate = rate || DB.settings.rate || 0.95;
   if (!text) return;
   const L = lang || me().lang;
   if (!forceVoice && !quick && ttsOn(L) && ttsAvail(L)) {
     stopSpeech(); const seq = ++speakSeq, id = ttsId(text, ttsCfg(L), L);
-    let got = ttsMem.has(id); if (!got) setTimeout(() => { if (seq === speakSeq && !got) sysSpeak(text, L, null, rate); }, TTS_WAIT);
+    let got = ttsMem.has(id); if (!got) setTimeout(() => { if (seq === speakSeq && !got) sysSpeak(text, L, null, rate); }, wait);
     ttsAudio(String(text), L).then(b => { got = true; return seq === speakSeq && playBlob(b, rate / 0.95, seq); }).catch(e => {
       if (seq !== speakSeq) return;
       if (!ownOn(L) && Date.now() - ttsWarned > 10 * 60e3) { ttsWarned = Date.now(); toast(/QUOTA/.test(e.message) ? 'Живые голоса отдыхают: лимит Google на сегодня. Пока говорит голос телефона' : 'Живой голос не загрузился, говорит голос телефона'); }
@@ -448,7 +450,7 @@ function speak(text, lang, forceVoice, rate, quick) {
   sysSpeak(text, L, forceVoice, rate);
 }
 function sysSpeak(text, lang, forceVoice, rate) {
-  const seq = ++speakSeq; // новая фраза или уход с экрана отменяют паузы и повтор этой
+  audioMode('playback'); const seq = ++speakSeq; // новая фраза или уход с экрана отменяют паузы и повтор этой
   try { player.pause(); } catch { }
   if (!('speechSynthesis' in window)) return;
   const ss = window.speechSynthesis, code = langInfo(lang).tts;
@@ -471,13 +473,21 @@ function sysSpeak(text, lang, forceVoice, rate) {
   // Баг WebKit: speak() сразу после cancel() теряется, поэтому даём паузу
   if (ss.speaking || ss.pending) { ss.cancel(); setTimeout(() => { if (seq === speakSeq) go(false); }, 120); } else go(false);
 }
-/* iOS разрешает звук только после первого касания: «разблокируем» озвучку тихой фразой */
-document.addEventListener('touchend', function unlock() {
-  try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { }
-  try { player.src = SILENT_WAV; player.play().then(() => setTimeout(clearPlayer, 300)).catch(() => { }); } catch { }
-  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch { }
-  document.removeEventListener('touchend', unlock);
-}, { passive: true });
+/* iOS разрешает звук только после касания: «разблокируем» озвучку тишиной. Не получилось — пробуем при следующем касании */
+let primed = false, sysPrimed = false;
+function primeAudio() {
+  if (rec || recWait || recog) return;
+  audioMode('playback');
+  if (!sysPrimed) try { sysPrimed = true; const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); } catch { }
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state !== 'running') actx.resume().catch(() => { }); } catch { }
+  if (primed || !player.paused) return;
+  try {
+    if (player._url) { URL.revokeObjectURL(player._url); player._url = null; }
+    const url = player.src = URL.createObjectURL(pcmToWav(new Uint8Array(3200), 8000)); // 0,2 секунды тишины
+    player.play().then(() => { primed = true; }).catch(() => { }).finally(() => { setTimeout(() => { if (player.src === url) clearPlayer(); URL.revokeObjectURL(url); }, 300); });
+  } catch { }
+}
+document.addEventListener('touchend', primeAudio, { passive: true });
 function canListen() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); }
 /* Запись голоса: работает и в приложении с экрана «Домой» на iPhone, где распознавание речи Safari недоступно */
 function canRecord() { return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder) && aiReady() && DB.settings.provider === 'gemini'; }
@@ -485,7 +495,7 @@ function canMic() { return canRecord() || canListen(); }
 let rec = null, recWait = false;
 /* btn — кнопка записи: по истечении времени «нажимаем» её сами, и запись уходит на проверку, а не теряется */
 async function recStart(maxMs = 15000, btn) {
-  if (recWait) return null; recWait = true; // второе нажатие, пока телефон спрашивает про микрофон
+  if (recWait) return null; recWait = true; audioMode('auto'); // второе нажатие, пока телефон спрашивает про микрофон
   let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } finally { recWait = false; }
   if (btn && !btn.isConnected) { stream.getTracks().forEach(t => t.stop()); return null; } // пока разрешали микрофон, экран сменился
   const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
@@ -541,6 +551,6 @@ function listen() {
     const r = new R(); r.lang = langInfo().tts; r.interimResults = false; r.maxAlternatives = 1;
     r.onresult = e => resolve(e.results[0][0].transcript);
     r.onerror = e => e.error === 'no-speech' || e.error === 'aborted' ? resolve('') : reject(e); r.onend = () => { if (recog === r) recog = null; resolve(''); };
-    recog = r; r.start();
+    audioMode('auto'); recog = r; r.start();
   });
 }

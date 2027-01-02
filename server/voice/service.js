@@ -39,6 +39,7 @@ const say = j => new Promise((ok, fail) => { queue.push(Object.assign(j, { ok, f
 http.createServer((req, res) => {
   const out = (code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type }); res.end(body); };
   if (req.url === '/health') return out(200, JSON.stringify({ ok: true, loaded: !!child, queue: queue.length }));
+  if (req.url === '/warm') { if (!child && freeMb() >= NEED_MB) start(); if (!cur) next(); return out(200, '{}'); } // загрузить модель заранее, отсчёт до выгрузки начинается заново
   if (req.url !== '/say' || req.method !== 'POST') return out(404, '{}');
   let raw = ''; req.setEncoding('utf8');
   req.on('data', d => { raw += d; if (raw.length > 20000) req.destroy(); });
@@ -46,7 +47,12 @@ http.createServer((req, res) => {
     let b; try { b = JSON.parse(raw); } catch { return out(400, '{"error":"bad json"}'); }
     if (typeof b?.text !== 'string' || !b.text.trim() || b.text.length > 1000 || !LANGS.includes(b.lang) || !(Number.isInteger(b.voice) && b.voice >= 0 && b.voice < 10)) return out(400, '{"error":"bad request"}');
     if (queue.length > 50) return out(503, '{"error":"busy"}');
-    try { out(200, await say({ text: b.text, lang: b.lang, voice: b.voice, bg: !!b.bg }), 'audio/mpeg'); }
+    const t0 = Date.now(), cold = !child;
+    try {
+      const mp3 = await say({ text: b.text, lang: b.lang, voice: b.voice, bg: !!b.bg });
+      if (!b.bg) console.log(`${b.lang}, ${b.text.length} зн.: ${((Date.now() - t0) / 1000).toFixed(1)} с${cold ? ' вместе с загрузкой модели' : ''}`); // сам текст в журнал не пишем
+      out(200, mp3, 'audio/mpeg');
+    }
     catch (e) { console.error('say', e.message); out(e.code || 500, JSON.stringify({ error: e.message })); }
   });
 }).listen(PORT, () => console.log('Lingvo voice on :' + PORT));

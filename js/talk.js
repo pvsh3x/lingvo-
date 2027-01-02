@@ -133,7 +133,7 @@ A.send = () => {
 };
 A.retryTalk = () => { const d = view.data; d.error = null; d.busy = true; drawTalk(); talkTurn(d.msgs.length ? d.msgs[d.msgs.length - 1].text : null); };
 async function talkTurn(userText) {
-  const d = view.data, s = L(), live = () => view.data === d && !d.ended && d.ctx === lessonCtx(), show = () => { if (here('talk')) drawTalk(); return here('talk'); }; // ушёл на другой экран — ответ сохраним, но рисовать и говорить поверх не будем
+  voiceWarm(); const d = view.data, s = L(), live = () => view.data === d && !d.ended && d.ctx === lessonCtx(), show = () => { if (here('talk')) drawTalk(); return here('talk'); }; // ушёл на другой экран — ответ сохраним, но рисовать и говорить поверх не будем
   const lenRule = { A0: '1 very short simple sentence (max 8 words), then a simple question', A1: '1-2 short simple sentences', A2: '2 simple sentences', B1: '2-3 sentences', B2: '2-4 natural sentences', C1: 'up to 4 rich, idiomatic sentences', C2: 'up to 5 sophisticated sentences, native-like' }[s.level];
   const sys = teacher() + `\nNow you are in a spoken role-play. Your role: ${d.sc.role}. Stay in character, be fun, warm, a bit playful; ask one follow-up question each time so the learner keeps talking. Reply length: ${lenRule}. Use vocabulary the learner can understand at their level, adding at most one new useful word.
 Check every learner message for mistakes (grammar, word choice, unnatural phrasing, spelling). Do NOT correct things that are fine in casual chat: missing capitals or punctuation, short answers, valid regional variants. At A0-A1 correct at most the 2 most important mistakes. If the learner writes in Russian or mixes languages, give the target-language version in "better" and continue. "reply", "better" and "suggestions" agree with each other and with what the learner said; "better" keeps the learner's meaning and every detail.
@@ -159,7 +159,7 @@ Corrections and better are empty for your opening line.`;
     (r.new_words || []).forEach(w => { if (w.word && w.translation && addCard({ front: w.word, back: w.translation })) d.added = (d.added || 0) + 1; });
     d.msgs.push({ role: 'model', text: r.reply, ru: r.reply_ru, sugg: turns >= limit ? [] : r.suggestions || [] });
     if (turns >= limit) d.over = true;
-    d.busy = false; if (show()) speak(r.reply);
+    d.busy = false; if (show()) speak(r.reply, null, null, null, false, 9000); // хабу нужно 2–5 секунд: ждём живой голос, текст ответа уже на экране
   } catch (e) { if (!live()) return; d.busy = false; d.error = e; show(); }
 }
 A.endTalk = async () => {

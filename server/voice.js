@@ -66,7 +66,8 @@ export function createVoice({ dataDir, url, maxMb = 400 }) {
       }
     } finally { running = false; }
   }
+  const warm = () => { if (up) fetch(url + '/warm', { method: 'POST', signal: AbortSignal.timeout(4000) }).catch(() => { }); };
   async function check() { try { up = (await fetch(url + '/health', { signal: AbortSignal.timeout(4000) })).ok; } catch { up = false; } if (up) work(); }
   trim(); if (url) { check(); setInterval(check, 60e3).unref(); }
-  return { get enabled() { return up || any; }, get info() { return up ? { ...stats, queue: queue.length } : 'off'; }, say, prepare };
+  return { get enabled() { return up || any; }, get info() { return up ? { ...stats, queue: queue.length } : 'off'; }, say, prepare, warm };
 }

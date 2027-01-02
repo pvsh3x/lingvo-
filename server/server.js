@@ -220,6 +220,7 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req, 2e6);
       if (!Array.isArray(b.items)) return send(res, 400, { error: 'no items' }, origin);
       if (!VOICE.enabled) return send(res, 503, { error: 'voice off' }, origin);
+      if (b.warm) VOICE.warm(); // скоро понадобится голос: загрузить модель
       return send(res, 200, VOICE.prepare(b.items.slice(0, 3000)), origin);
     }
     if (p === '/api/lesson' && req.method === 'POST') {

@@ -6,7 +6,7 @@ let actx;
 function sfx(kind) {
   if (DB.settings.mute) return;
   try {
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    audioMode('playback'); actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     const seq = { ok: [[660, .09], [990, .16]], no: [[240, .12], [180, .22]], done: [[523, .1], [659, .1], [784, .1], [1047, .3]], tap: [[520, .04]], combo: [[784, .07], [988, .07], [1319, .18]] }[kind];
     let t = actx.currentTime;
     seq.forEach(([f, d]) => {
