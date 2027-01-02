@@ -107,7 +107,7 @@ Corrections and better are empty for your opening line.`;
     if (userText && lastUser) {
       lastUser.fixes = (r.corrections || []).filter(f => f && f.wrong && f.right && norm(f.wrong) !== norm(f.right)).map(f => ({ wrong: f.wrong, right: f.right, explain_ru: whyRu(f) }));
       lastUser.better = r.better && norm(r.better) !== norm(lastUser.text) ? r.better : '';
-      d.fixes.push(...lastUser.fixes);
+      d.fixes.push(...lastUser.fixes); evFixes(lastUser.fixes);
       lastUser.fixes.forEach(f => { if (addCard({ type: 'fix', front: f.wrong, back: f.right, example: f.explain_ru })) d.added = (d.added || 0) + 1; });
       addXP(3); questTick('talk');
     }
@@ -212,7 +212,7 @@ A.checkWrite = async () => {
     const r = await ai(teacher(), `Writing task: "${d.task.task}". Learner's text:\n"""${text}"""\nEvaluate it like a kind but rigorous examiner.${examRule} JSON: {"exam_score":"overall band or result, or empty if not an exam","criteria":[{"name":"","score":"","comment_ru":""}] (empty if not an exam),"score":0-100 for this level,"cefr":"CEFR level this text demonstrates","comment_ru":"2-3 sentences: what's good and the single most important thing to improve","mistakes":[{"wrong":"exact fragment","right":"corrected","explain_ru":"short reason"}],"corrected":"full text with minimal corrections","better":"rewrite of the text one CEFR level higher, natural and native-like","words":[{"word":"","translation":""}] (3-5 useful words or phrases for this topic, slightly above level)}`, { temperature: 0.3 });
     if (me().lang !== lang) return toast('Текст проверен, но язык сменился. Открой письмо ещё раз');
     d.result = r; if (d.exam) logExam('write', r.exam_score, lang);
-    (r.mistakes || []).forEach(m => addCard({ type: 'fix', front: m.wrong, back: m.right, example: m.explain_ru }));
+    evFixes(r.mistakes); (r.mistakes || []).forEach(m => addCard({ type: 'fix', front: m.wrong, back: m.right, example: m.explain_ru }));
     (r.words || []).forEach(w => addCard({ front: w.word, back: w.translation }));
     L().writings++; addXP(15); save(); if (live()) renderWrite(); else toast('Текст проверен, ошибки добавлены в карточки');
   } catch (e) { if (d.timer) delete d.timer.end; if (live()) setView(errorCard(e, 'A.checkWrite2()')); }
