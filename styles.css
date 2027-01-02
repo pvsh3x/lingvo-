@@ -537,8 +537,7 @@ body.ink .rtext p.line>b{color:inherit;opacity:.65}
 .shelf .libt .tl-i{margin:0 0 10px}
 ruby rt{font-size:.52em;font-weight:500;color:var(--muted);user-select:none}
 .rtext[lang=ja]{line-height:2.15}
-/* Разговор: одиночная ситуация в ряду занимает всю ширину, слишком сложные приглушены */
-.scenes .tl:last-child:nth-child(odd){grid-column:1/-1;min-height:0}
+/* Разговор: слишком сложные ситуации приглушены */
 .scenes .tl.far{opacity:.6}
 
 /* «Прогресс»: навыки и темы */
@@ -577,3 +576,6 @@ input.xin.ok{border-color:var(--good)}input.xin.no{border-color:var(--bad)}
 .xwhy{margin:10px 0 0;line-height:1.45}.xm{margin-left:6px}
 #app>#xtxt,#app>#xqs{animation:none}
 .opt.xo.sel,.opt.xk.sel,body.ink .opt.xo.sel,body.ink .opt.xk.sel{background:var(--lang);border-color:var(--lang-d);color:#fff}
+.scenes .tl b,body.ink .scenes .tl b{font-size:17px}
+#scgroups{gap:6px}#scgroups button{padding:8px 11px}
+@media (max-width:380px){.scenes .tl b,body.ink .scenes .tl b{font-size:15px}#scgroups button{font-size:14px;padding:8px 9px}}
