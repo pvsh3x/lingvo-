@@ -3,28 +3,32 @@
 
 /* ---------- Разговор ---------- */
 const SCENARIOS = [
-  { id: 'cafe', e: '☕', t: 'В кафе', role: 'a friendly barista in a cozy café', min: 'A0' },
-  { id: 'meet', e: '👋', t: 'Знакомство', role: 'a friendly person the learner just met at a party', min: 'A0' },
-  { id: 'hotel', e: '🏨', t: 'Отель', role: 'a hotel receptionist; the learner is checking in and has a small problem', min: 'A1' },
-  { id: 'shop', e: '🛍', t: 'Магазин одежды', role: 'a shop assistant in a clothing store', min: 'A1' },
-  { id: 'doctor', e: '🩺', t: 'У врача', role: 'a doctor; the learner feels unwell', min: 'A2' },
-  { id: 'travel', e: '✈️', t: 'Путешествие', role: 'a local who gives travel tips about their city', min: 'A2' },
-  { id: 'date', e: '🍷', t: 'Свидание', role: 'a charming date at a restaurant, asking about hobbies and plans', min: 'A2' },
-  { id: 'movie', e: '🎬', t: 'Обсудить фильм', role: 'a film-loving friend discussing movies and series', min: 'B1' },
-  { id: 'job', e: '💼', t: 'Собеседование', role: 'a job interviewer for a job the learner wants', min: 'B1' },
-  { id: 'complain', e: '😤', t: 'Жалоба', role: 'a customer-service agent; the learner has a problem with an order', min: 'B1' },
-  { id: 'debate', e: '⚖️', t: 'Спор', role: 'a sharp but polite debate partner who takes the opposite view on a topic the learner picks', min: 'B2' },
-  { id: 'free', e: '🗣', t: 'Свободный разговор', role: 'a curious friend chatting about anything', min: 'A0' },
+  { id: 'cafe', g: 'life', e: '☕', t: 'В кафе', sub: 'Заказ и пара слов с бариста', role: 'a friendly barista in a cozy café', min: 'A0' },
+  { id: 'shop', g: 'life', e: '🛍', t: 'Магазин одежды', sub: 'Размер, цвет, примерка', role: 'a shop assistant in a clothing store', min: 'A1' },
+  { id: 'doctor', g: 'life', e: '🩺', t: 'У врача', sub: 'Рассказать, что болит', role: 'a doctor; the learner feels unwell', min: 'A2' },
+  { id: 'complain', g: 'life', e: '😤', t: 'Жалоба', sub: 'Проблема с заказом', role: 'a customer-service agent; the learner has a problem with an order', min: 'B1' },
+  { id: 'hotel', g: 'trip', e: '🏨', t: 'Отель', sub: 'Заселение и мелкая проблема', role: 'a hotel receptionist; the learner is checking in and has a small problem', min: 'A1' },
+  { id: 'travel', g: 'trip', e: '✈️', t: 'Путешествие', sub: 'Советы местного о городе', role: 'a local who gives travel tips about their city', min: 'A2' },
+  { id: 'job', g: 'work', e: '💼', t: 'Собеседование', sub: 'На работу, которую хочется', role: 'a job interviewer for a job the learner wants', min: 'B1' },
+  { id: 'meet', g: 'people', e: '👋', t: 'Знакомство', sub: 'Новый человек на вечеринке', role: 'a friendly person the learner just met at a party', min: 'A0' },
+  { id: 'free', g: 'people', e: '🗣', t: 'Свободный разговор', sub: 'О чём угодно', role: 'a curious friend chatting about anything', min: 'A0' },
+  { id: 'date', g: 'people', e: '🍷', t: 'Свидание', sub: 'Увлечения и планы за ужином', role: 'a charming date at a restaurant, asking about hobbies and plans', min: 'A2' },
+  { id: 'movie', g: 'people', e: '🎬', t: 'Обсудить фильм', sub: 'Кино и сериалы с другом', role: 'a film-loving friend discussing movies and series', min: 'B1' },
+  { id: 'debate', g: 'people', e: '⚖️', t: 'Спор', sub: 'Отстоять своё мнение', role: 'a sharp but polite debate partner who takes the opposite view on a topic the learner picks', min: 'B2' },
 ];
+const SCENE_GROUPS = [['life', 'Быт'], ['trip', 'Поездки'], ['work', 'Работа'], ['people', 'Общение']];
+/* Три ситуации по силам: сначала ближе всего к уровню ученика, сложнее уровня не берём */
+const scenesForLevel = level => { const my = LEVELS.indexOf(level), at = s => LEVELS.indexOf(s.min); return SCENARIOS.filter(s => at(s) <= my).sort((a, b) => at(b) - at(a)).slice(0, 3); };
 function renderChatList() {
-  const lvl = LEVELS.indexOf(L().level);
+  const lvl = LEVELS.indexOf(L().level); let n = 0;
   view.name = 'chatlist';
   setView(`
-    <h1>Разговор</h1>${langSwitch()}
-    <p class="muted">Выбери ситуацию. ИИ играет роль и мягко исправляет ошибки. Можно писать или говорить в микрофон.</p>
-    ${SCENARIOS.map(s => `<a class="card task ${LEVELS.indexOf(s.min) > lvl + 1 ? 'done' : ''}" href="#talk/${s.id}"><div class="ico">${s.e}</div><div class="grow"><b>${s.t}</b><div class="small muted">от ${s.min}</div></div></a>`).join('')}
-    <div class="card"><b>Своя ситуация</b><input type="text" id="own" placeholder="Например: торгуюсь на рынке в Барселоне" style="margin-top:8px">
+    <h1>Разговор</h1><p class="muted">ИИ играет роль и мягко исправляет ошибки. Можно писать или говорить в микрофон.</p>${langSwitch()}
+    <h2>Для твоего уровня</h2>
+    <div class="card" id="forme">${scenesForLevel(L().level).map(s => `<a class="list-item plain" href="#talk/${s.id}"><span class="ge">${s.e}</span><div class="grow"><b>${s.t}</b><div class="small muted">${s.sub}</div></div><span>›</span></a>`).join('')}</div>
+    <div class="card"><b>Своя ситуация</b><input type="text" id="own" placeholder="Например, торг на рынке" style="margin-top:8px">
       <button class="btn block" style="margin-top:8px" onclick="A.ownScenario()">Начать</button></div>
+    ${SCENE_GROUPS.map(([g, name]) => `<h2>${name}</h2><div class="tiles scenes">${SCENARIOS.filter(s => s.g === g).map(s => `<a class="tl pat${n++ % 4} ${LEVELS.indexOf(s.min) > lvl + 1 ? 'far' : ''}" href="#talk/${s.id}"><span class="tl-i">${s.e}</span><span class="tl-t">от ${s.min}</span><b>${s.t}</b><span class="small">${s.sub}</span></a>`).join('')}</div>`).join('')}
   `);
 }
 A.ownScenario = () => { const v = $('#own').value.trim(); if (!v) return; view.data = { ownRole: v }; location.hash = '#talk/own'; };

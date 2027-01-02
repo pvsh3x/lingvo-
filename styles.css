@@ -537,3 +537,6 @@ body.ink .rtext p.line>b{color:inherit;opacity:.65}
 .shelf .libt .tl-i{margin:0 0 10px}
 ruby rt{font-size:.52em;font-weight:500;color:var(--muted);user-select:none}
 .rtext[lang=ja]{line-height:2.15}
+/* Разговор: одиночная ситуация в ряду занимает всю ширину, слишком сложные приглушены */
+.scenes .tl:last-child:nth-child(odd){grid-column:1/-1;min-height:0}
+.scenes .tl.far{opacity:.6}
