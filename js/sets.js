@@ -227,6 +227,17 @@ I'm down = я за = фраза = Pizza tonight? I'm down. = Пицца вече
 to ghost = пропасть без объяснений = глаг. = He ghosted me after two dates. = Он пропал после двух свиданий.
 my bad = мой косяк = фраза = My bad, I got the time wrong. = Мой косяк, я перепутал время.
 lowkey = слегка, вроде как = нареч. = I'm lowkey nervous about it. = Я немного нервничаю из-за этого.` },
+  /* дальше слова всех языков лежат в js/more-<язык>.js */
+  { lvl: 'A1', e: '🧭', n: 'Как пройти', about: 'asking the way, directions in town' },
+  { lvl: 'A1', e: '👋', n: 'Соседи и новые знакомые', about: 'meeting neighbours and new people' },
+  { lvl: 'A2', e: '💊', n: 'В аптеке', about: 'at the pharmacy, symptoms and medicine' },
+  { lvl: 'A2', e: '📅', n: 'Планы с друзьями', about: 'making plans with friends' },
+  { lvl: 'B1', e: '💻', n: 'Созвон и рабочая переписка', about: 'online meetings and work emails' },
+  { lvl: 'B1', e: '🪪', n: 'Банк и документы', about: 'bank, documents, paperwork' },
+  { lvl: 'B1', e: '💞', n: 'Поссорились и помирились', about: 'arguments and making up' },
+  { lvl: 'B2', e: '⚖️', n: 'Спорим вежливо', about: 'polite disagreement, arguments in a debate' },
+  { lvl: 'B2', e: '🎙', n: 'Рассказываем историю', about: 'telling a story, narrative phrases' },
+  { lvl: 'C1', e: '🎭', n: 'Намекнуть и смягчить', about: 'hinting, hedging, softening what you say' },
 ];
-/* Наборы других языков лежат в js/sets-<язык>.js: девять блоков в том же порядке, каждый начинается строкой «# …» */
-function setsAdd(lang, raw) { raw.trim().split(/^# .*\n/m).slice(1).forEach((b, i) => { WORD_SETS[i][lang] = b; }); }
+/* Наборы других языков лежат в js/sets-<язык>.js: блоки в том же порядке, каждый начинается строкой «# …»; from — с какого набора начинать */
+function setsAdd(lang, raw, from = 0) { raw.trim().split(/^# .*\n/m).slice(1).forEach((b, i) => { WORD_SETS[from + i][lang] = b; }); }

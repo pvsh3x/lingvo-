@@ -537,6 +537,8 @@ body.ink .rtext p.line>b{color:inherit;opacity:.65}
 .shelf .libt .tl-i{margin:0 0 10px}
 ruby rt{font-size:.52em;font-weight:500;color:var(--muted);user-select:none}
 .rtext[lang=ja]{line-height:2.15}
+/* Разговор: слишком сложные ситуации приглушены */
+.scenes .tl.far{opacity:.6}
 
 /* «Прогресс»: навыки и темы */
 .pnums{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 14px;margin-top:14px}.pnums b{display:block;font-family:var(--head);font-size:20px}.pnums span{font-size:14px;color:var(--muted)}
@@ -551,3 +553,6 @@ ruby rt{font-size:.52em;font-weight:500;color:var(--muted);user-select:none}
 .duel{display:grid;grid-template-columns:minmax(0,5.6em) 1fr 3em;gap:10px;align-items:center;padding:5px 0}.duel span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.duel b{text-align:right}.duel .bar{height:12px!important}.pair .bar i.his{background:var(--gold)!important}.pair .bar i.my{background:var(--good)!important}
 .pl{display:flex;align-items:center;gap:14px;padding:10px 0}.pl+.pl{border-top:1px solid var(--line)}.pf{font-size:34px;display:grid;flex:none}
 .prest{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-top:1px solid var(--line);margin-top:6px;padding-top:14px}.pchip{display:inline-flex;align-items:center;gap:6px;padding:5px 12px 5px 7px;border-radius:99px;background:var(--line);font-weight:700;font-size:15px}
+.scenes .tl b,body.ink .scenes .tl b{font-size:17px}
+#scgroups{gap:6px}#scgroups button{padding:8px 11px}
+@media (max-width:380px){.scenes .tl b,body.ink .scenes .tl b{font-size:15px}#scgroups button{font-size:14px;padding:8px 9px}}
