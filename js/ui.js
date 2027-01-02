@@ -244,6 +244,6 @@ let homeTimers = []; // при каждом открытии главной та
 function homePrefetch() {
   homeTimers.forEach(clearTimeout);
   const at = (ms, f) => setTimeout(() => { if (me()) f(prog()); }, ms);
-  homeTimers = [at(800, cur => prefetchLesson(cur)), at(25000, cur => prefetchLesson(cur + 1)), at(6000, cur => { if (aiReady() && cur < units().length * NODES.length) fetchTheory(Math.floor(cur / NODES.length)).catch(() => { }); })];
+  homeTimers = [at(800, cur => prefetchLesson(cur)), at(25000, cur => prefetchLesson(cur + 1)), at(12000, () => drillPrefetch()), at(6000, cur => { if (aiReady() && cur < units().length * NODES.length) fetchTheory(Math.floor(cur / NODES.length)).catch(() => { }); })];
 }
 A.quick = () => { if (!practiceReady()) return toast('Сначала пройди пару уроков — нужно 6+ слов'); view.node = null; view.quick = true; view.name = ''; location.hash = '#lesson'; };
