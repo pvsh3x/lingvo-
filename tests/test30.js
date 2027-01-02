@@ -12,7 +12,7 @@ const { chromium, devices } = require('playwright');
   'ids', await p.evaluate(()=>new Set([...libAll('es'),...libAll('en')].map(t=>t.id)).size));
  console.log('sets', await p.evaluate(()=>WORD_SETS.flatMap((s,i)=>['es','en'].map(l=>wbReady(l+':'+s.lvl+':'+(100+i)))).every(x=>x.length===12&&x.every(w=>w.w&&w.tr&&w.pos&&w.ex[0].t&&w.ex[0].ru))));
  // чтение: следующий текст своего уровня, перевод, слово без ИИ, вопросы, счётчик
- await go('#learn'); await p.click('.tl:has-text("Читать")'); await p.waitForTimeout(150); console.log('next', await p.evaluate(()=>libNext('read').level), await p.isVisible('text=Прочитано: 0 из 20'));
+ await go('#learn'); await p.click('.tl:has-text("Читать")'); await p.waitForTimeout(150); console.log('next', await p.evaluate(()=>libNext('read').level), await p.isVisible('text=Прочитано: 0 из 32'));
  await p.click('.lhero'); await p.waitForSelector('.rtext'); await p.click('text=Перевод'); console.log('translation', await p.$$eval('.rtr',a=>a.length)>3);
  await p.click('.tw >> nth=1'); console.log('word', (await p.textContent('.wsent')).length>5); 
  const solve=async()=>{for(let j=0;j<3;j++){const o=await p.evaluate(j=>{const q=window.__st.questions[j]; return q.options[q.a];},j); await p.locator('.card',{hasText:'❓'}).count(); await p.evaluate(j=>A.storyAns(j,window.__st.questions[j].a),j);} await p.click('button:has-text("Готово")'); await p.waitForTimeout(150);};
