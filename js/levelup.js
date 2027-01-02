@@ -87,7 +87,7 @@ JSON: {"questions":[{"skill":"grammar|vocab|reading|listening","passage":"","aud
 };
 A.lvlAns = j => {
   const d = view.data, q = d.qs[d.i]; if (!q || fastTap()) return; stopSpeech();
-  d.res.push({ skill: q.skill, ok: j === q.answer }); sfx('tap'); d.i++;
+  evAdd({ vocab: 'voc', reading: 'read', listening: 'ear' }[q.skill] || 'gr', j === q.answer); d.res.push({ skill: q.skill, ok: j === q.answer }); sfx('tap'); d.i++;
   if (d.i >= d.qs.length) d.step = 'write';
   renderLevelExam();
 };
@@ -111,7 +111,7 @@ JSON: {"score":0-100 (60 = solid ${d.lv}, 75+ = already near ${d.next}),"level_e
     const ok = d.res.filter(x => x.ok).length, mc = Math.round(ok / d.res.length * 100);
     d.mc = mc; d.pass = mc >= 75 && (r.score || 0) >= 60;
     d.score = Math.round(mc * 0.7 + (r.score || 0) * 0.3);
-    (r.fixes || []).forEach(f => f.wrong && f.right && addCard({ type: 'fix', front: f.wrong, back: f.right, example: f.explain_ru || '' }));
+    evFixes(r.fixes); (r.fixes || []).forEach(f => f.wrong && f.right && addCard({ type: 'fix', front: f.wrong, back: f.right, example: f.explain_ru || '' }));
     const s = L(); s.lvlExams = [...(s.lvlExams || []), { at: Date.now(), level: d.lv, score: d.score, mc, w: r.score || 0, pass: d.pass }].slice(-20);
     addXP(25); save();
     if (!here('levelexam')) { toast(d.pass ? 'Экзамен сдан! Результат в «Прогрессе»' : 'Экзамен проверен, результат в «Прогрессе»'); return; }
