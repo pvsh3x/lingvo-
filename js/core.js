@@ -103,7 +103,7 @@ async function syncApi(path, opts = {}) {
 }
 function syncSummary(p) {
   const days = {}; for (let i = 0; i < 370; i++) { const k = todayKey(dayAgo(i)); const x = dayXP(p, k); if (x) days[k] = x; }
-  const langs = {}; for (const k of myLangs(p)) { const s = p.langs[k]; langs[k] = { level: s.level, xp: s.xp, cards: s.cards.length, learned: s.cards.filter(c => c.reps >= 3).length, wk: last7(s), lessons: s.lessons }; }
+  const langs = {}; for (const k of myLangs(p)) { const s = p.langs[k]; langs[k] = { level: s.level, xp: s.xp, cards: s.cards.length, learned: s.cards.filter(wbLearned).length, wk: last7(s), lessons: s.lessons }; }
   return { name: p.name, avatar: p.avatar, style: p.style, lang: p.lang, pv: p.ptVariant, streak: streak(p), freezes: p.freezes || 0, goal: p.goal, weak: weakSum(p), today: { key: todayKey(), xp: dayXP(p, todayKey()) }, days, langs, at: Date.now() };
 }
 // слабые темы для недельного письма в Telegram: [язык, название]

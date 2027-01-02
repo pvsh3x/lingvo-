@@ -57,7 +57,7 @@ function shareCode(p) {
   const data = { n: p.name, a: p.avatar, st: streak(p), t: Date.now(), w: {} };
   for (const k of myLangs(p)) {
     const s = p.langs[k];
-    data.w[k] = { l: s.level, xp: s.xp, c: s.cards.length, m: s.cards.filter(c => c.reps >= 3).length, wk: last7(s) };
+    data.w[k] = { l: s.level, xp: s.xp, c: s.cards.length, m: s.cards.filter(wbLearned).length, wk: last7(s) };
   }
   return 'LNG1:' + btoa(unescape(encodeURIComponent(JSON.stringify(data))));
 }
@@ -77,7 +77,7 @@ function progMe() {
   const p = me(), s = L(), st = streak(p), v = langInfo(), today = dayXP(p, todayKey());
   const days = Array.from({ length: 14 }, (_, i) => { const dt = dayAgo(13 - i); return { d: dt, xp: dayXP(p, todayKey(dt)) }; });
   const max = Math.max(p.goal, ...days.map(x => x.xp)), share = Math.min(100, Math.round(pathShare() * 100)), next = nextLevel();
-  const nums = [['Очки', s.xp], ['Уроки', s.lessons], ['Выучено слов', s.cards.filter(c => c.reps >= 3).length], ['Разговоры', s.chats], ['Тексты', s.writings], ['Карточки', s.cards.length]];
+  const nums = [['Очки', s.xp], ['Уроки', s.lessons], ['Выучено слов', s.cards.filter(wbLearned).length], ['Разговоры', s.chats], ['Тексты', s.writings], ['Карточки', s.cards.length]];
   return `
     <div class="card"><div class="row"><div class="stat"><b>🔥 ${st}</b><span class="small muted">${plural(st, 'день', 'дня', 'дней')} подряд</span></div>
       <div class="stat"><b>${Object.values(p.langs).reduce((a, x) => a + x.xp, 0)}</b><span class="small muted">всего очков</span></div>
@@ -109,14 +109,24 @@ function topicsHtml() {
       : `<div class="card soft-note">${all.length ? 'Сейчас слабых тем нет. Так держать!' : 'Занимайся как обычно: я запомню, в какой грамматике случаются ошибки, и покажу её здесь.'}</div>`}
     ${rest.length ? `<details class="card"><summary>Остальные темы: ${rest.length}</summary>${rest.map(t => `<div class="trow"><u class="s${t.st}"></u><span class="grow">${esc(t.name)}</span><span class="small muted">${['слабая', 'крепнет', 'крепкая'][t.st]} · ${t.pct}%</span></div>`).join('')}</details>` : ''}`;
 }
+/* Карточка партнёра: сегодня и серия, неделя рядом с моей, языки, которыми он занимался, остальные одной строкой */
+function pairCard(o) {
+  const n = x => Math.max(0, Math.round(+x) || 0), p = me(), ls = Object.entries(o.w || {}).filter(([k, w]) => LANGS[k] && w).map(([k, w]) => ({ k, l: w.l, wk: n(w.wk), m: n(w.m) })).sort((a, b) => b.wk - a.wk);
+  const now = ls.filter(x => x.wk), rest = ls.filter(x => !x.wk), his = now.reduce((a, x) => a + x.wk, 0), my = myLangs(p).reduce((a, k) => a + last7(p.langs[k]), 0), top = Math.max(his, my, 1);
+  const live = o.t && todayKey(new Date(o.t)) === todayKey(), duel = (name, v, c) => `<div class="duel"><span>${esc(name)}</span><div class="bar"><i class="${c}" style="width:${v / top * 100}%"></i></div><b>${v}</b></div>`;
+  const words = ls.reduce((a, x) => a + x.m, 0), sub = o.srv && live ? (n(o.today) ? `Сегодня ${num(n(o.today), 'очко|очка|очков')}` : 'Сегодня занятий ещё не было') : o.t ? 'Обновлено ' + new Date(o.t).toLocaleDateString('ru', { day: 'numeric', month: 'long' }) : '';
+  return `<div class="card pair"><div class="ph"><span class="pav">${esc(o.a || '🙂')}</span><div class="grow"><b class="tn">${esc(o.n)}</b><div class="small muted">${sub}</div></div><div class="pfire"><b>🔥 ${n(o.st)}</b><span class="small muted">${plural(n(o.st), 'день', 'дня', 'дней')}</span></div></div>
+    <h3>Очки за неделю</h3>${duel(o.n, his, 'his')}${duel('Ты', my, 'my')}
+    <h3>Языки</h3>${now.map(x => `<div class="pl"><span class="pf">${LANGS[x.k].flag}</span><div class="grow"><b>${LANGS[x.k].name}</b><div class="small muted">${num(x.wk, 'очко|очка|очков')}${x.m ? ` · выучено ${num(x.m, 'слово|слова|слов')}` : ''}</div></div><span class="pill ${x.k}">${esc(x.l)}</span></div>`).join('') || '<p class="small muted">На этой неделе занятий пока не было.</p>'}
+    ${rest.length ? `<div class="prest"><span class="small muted">На паузе</span>${rest.map(x => `<span class="pchip">${LANGS[x.k].flag} ${esc(x.l)}</span>`).join('')}</div>` : ''}
+    ${now.length && !words ? '<p class="small muted" style="margin:12px 0 0">Выученные слова появятся, когда их верно вспомнят ещё раз через несколько дней.</p>' : ''}</div>`;
+}
 function progPair() {
   const p = me(), others = DB.profiles.filter(x => x.id !== p.id).map(x => JSON.parse(decodeURIComponent(escape(atob(shareCode(x).slice(5))))));
   const partners = [...others, ...Object.values(DB.partners).filter(x => !others.some(o => o.n === x.n))];
   return `
-    ${syncOn() && DB.syncInfo?.pair ? `<div class="card soft-note center">💞 Занимаетесь вместе <b>${DB.syncInfo.pair}</b> ${plural(DB.syncInfo.pair, 'день', 'дня', 'дней')} подряд</div>` : ''}
-    ${partners.map(o => `<div class="card"><b>${esc(o.a || '🙂')} ${esc(o.n)}</b> <span class="small muted">🔥 ${num(o.st, 'день|дня|дней')}${o.srv && o.t && todayKey(new Date(o.t)) === todayKey() ? ` · сегодня ${num(o.today || 0, 'очко|очка|очков')}` : ''}</span>
-      ${Object.entries(o.w || {}).filter(([k]) => LANGS[k]).map(([k, w]) => `<div class="small">${LANGS[k].flag} ${esc(w.l)} · ${num(w.wk, 'очко|очка|очков')} за неделю · ${num(w.m, 'слово|слова|слов')} выучено</div>`).join('')}
-      ${o.t ? `<div class="small muted">обновлено ${new Date(o.t).toLocaleDateString('ru')}</div>` : ''}</div>`).join('') || '<p class="muted">Пока никого. Обменяйтесь кодами прогресса, чтобы видеть друг друга.</p>'}
+    ${syncOn() && DB.syncInfo?.pair ? `<div class="streak"><span class="grow"><small>Занимаетесь вместе</small><b>${DB.syncInfo.pair} <em>${plural(DB.syncInfo.pair, 'день', 'дня', 'дней')} подряд</em></b></span><span class="pheart">💞</span></div>` : ''}
+    ${partners.map(pairCard).join('') || '<p class="muted">Пока никого. Обменяйтесь кодами прогресса, чтобы видеть друг друга.</p>'}
     ${syncOn() ? `<p class="small muted center">Прогресс обновляется сам через сервер${DB.syncInfo?.at ? ', последний раз ' + new Date(DB.syncInfo.at).toLocaleString('ru', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }) : ''}.</p>` : ''}
     <${syncOn() ? 'details' : 'div'} class="card"><${syncOn() ? 'summary' : 'b'}>Обмен прогрессом${syncOn() ? ' кодом' : ''}</${syncOn() ? 'summary' : 'b'}><p class="small muted">У каждого своё приложение на своём телефоне. Отправь свой код партнёру в мессенджере, а его код вставь сюда.</p>
       <button class="btn block soft" onclick="A.shareMine()">📤 Отправить мой прогресс</button>
