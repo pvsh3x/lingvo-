@@ -1,4 +1,4 @@
-/* Программа курса: по 6 юнитов на уровень. [название, тема для ИИ, грамматика EN, грамматика ES, эмодзи, сценарий разговора] */
+/* Программа курса: по 10 основных юнитов на уровень, ещё по 5 дополнительных в js/units-more.js. [название, тема для ИИ, грамматика EN, грамматика ES, эмодзи, сценарий разговора] */
 const CURRICULUM = {
   A0: [
     ['Привет!', 'greetings and introducing yourself', 'to be: I am / you are; hello, my name is', 'ser y llamarse: soy, me llamo; saludos', '👋', 'meeting a new friend'],

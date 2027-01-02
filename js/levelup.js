@@ -12,7 +12,9 @@ const CAN_DO = {
 function candoLevel() { const lv = L().level; return lv === 'A0' ? 'A1' : lv; }
 function candoState() { const s = L(); s.cando = s.cando || {}; return s.cando[candoLevel()] = s.cando[candoLevel()] || []; }
 function nextLevel() { return LEVELS[LEVELS.indexOf(L().level) + 1]; }
-function pathShare() { return prog() / Math.max(1, units().length * NODES.length); }
+// доля основного курса: дополнительные юниты её не уменьшают
+function pathShare() { return Math.min(1, prog() / (CORE_UNITS * NODES.length)); }
+function coreDone() { return prog() >= CORE_UNITS * NODES.length; }
 
 // карточка для экрана «Прогресс»
 function candoCard() {
