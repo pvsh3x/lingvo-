@@ -1,6 +1,6 @@
 /* Lingvo · Чтение и аудирование в формате IELTS и DELE. Готовые варианты лежат в js/exam-<язык>.js, работают без ИИ.
    Часть: { id, sec: 'read'|'listen', name, title, about, min, text | tracks: [[название, реплики]], voices: {имя: 'f'|'m'}, groups }
-     lvl: вариант экзамена, если не основной: 'GT' у IELTS; 'A1', 'A2', 'B1' у DELE (основные: Academic и B2, аудирование IELTS одно на оба модуля)
+     lvl: вариант экзамена, если не основной: 'GT' у IELTS; 'A1', 'A2', 'B1', 'C1' у DELE (основные: Academic и B2, аудирование IELTS одно на оба модуля)
      text: абзацы через пустую строку; «## Заголовок» и «A. Название» с новой строки — подзаголовки; [1] — пропуск, который заполняет вопрос 1. Реплика: Имя> фраза.
    Группа вопросов: { kind, ins (как на экзамене), ru, head, bank, cloze, qs }
      choice: вопрос * верный | неверный | неверный ~ объяснение
@@ -12,14 +12,13 @@ const XT = {
   en: { read: { name: 'Reading', min: 60 }, listen: { name: 'Listening', min: 30, plays: 1 } },
   es: { read: { name: 'Comprensión de lectura', min: 70 }, listen: { name: 'Comprensión auditiva', min: 40, plays: 2 } },
 };
-const XT_MIN = { A1: { read: 45, listen: 25 }, A2: { read: 60, listen: 40 } }; // где времени не столько, сколько в основном варианте
+const XT_MIN = { A1: { read: 45, listen: 25 }, A2: { read: 60, listen: 40 }, C1: { read: 90, listen: 50 } }; // где времени не столько, сколько в основном варианте
 const XT_SEC = { read: ['📖', 'Чтение'], listen: ['🎧', 'Аудирование'] };
 const XT_GEN = 'lingvo-xgen'; // варианты, которые составил ИИ
 const EXAM_RAW = {}, xtMem = {};
 const hasXt = (lang = me().lang) => !!EXAM_RAW[lang];
 const XT_MAIN = { en: 'AC', es: 'B2' }, xtVerOf = (p, lang = p.lang) => p.lvl || XT_MAIN[lang];
-/* Для какого варианта экзамена показывать тексты. У C1 своих пока нет, берём B2 */
-function xtVer(lang = me().lang) { const m = examMod(lang); return m === 'C1' ? 'B2' : m; }
+const xtVer = (lang = me().lang) => examMod(lang); // для какого варианта экзамена показывать тексты
 const xtMin = (lang, sec, ver) => XT_MIN[ver]?.[sec] || XT[lang][sec].min;
 /* Ключ всего раздела: 'read' и 'listen' у основного варианта, 'read-A2', 'read-GT' у остальных */
 const xtKey = (lang, sec, ver) => ver === XT_MAIN[lang] || (lang === 'en' && sec === 'listen') ? sec : sec + '-' + ver;
@@ -79,10 +78,10 @@ function examPick() {
 A.examMod = k => { const p = me(); p.exams = p.exams || {}; p.exams[p.lang] = Object.assign({}, p.exams[p.lang], { mod: k }); save(); renderExam(); };
 function xtList(sec) {
   const lang = me().lang, ver = xtVer(lang), key = xtKey(lang, sec, ver), min = xtMin(lang, sec, ver), parts = xtParts(lang, sec, ver), done = L().xt || {}, c = L().xtCur, x = XT[lang][sec], [ico] = XT_SEC[sec], of = parts.reduce((a, p) => a + p.qs.length, 0), full = done[key], gen = xtGenList().filter(p => p.lang === lang && p.sec === sec && parts.some(t => t.id === p.tpl));
-  const need = lang === 'es' ? ver : 'B2', hard = LEVELS.indexOf(L().level) < LEVELS.indexOf(need) - 1, c1 = examMod(lang) === 'C1';
+  const need = lang === 'es' ? ver : 'B2', hard = LEVELS.indexOf(L().level) < LEVELS.indexOf(need) - 1;
   const cur = c && !c.done && xtSet(c.key)[0]?.sec === sec ? c : null;
   const row = (p, name) => `<a class="card task" onclick="A.xtOpen('${p.id}')"><div class="ico">${done[p.id] ? '✅' : ico}</div><div class="grow"><b>${esc(name)}</b><div class="small" lang="${lang}">${esc(p.title)}</div><div class="small muted">${esc(p.about)}${done[p.id] ? ` · лучший: ${done[p.id].n} из ${done[p.id].of}` : ''}</div></div><span>›</span></a>`;
-  return `${c1 ? '<p class="small muted">Для C1 своих текстов и записей пока нет. Здесь задания B2: с ними удобно проверить, готова ли база.</p>' : ''}${hard ? `<p class="small muted">Это уровень ${need}, сейчас у тебя ${L().level}: будет трудно, и это нормально. Бери по одной части и разбирай ответы.</p>` : ''}${cur ? `<a class="card task resume" href="#xtest/${cur.key}"><div class="ico">▶️</div><div class="grow"><b>Продолжить</b><div class="small muted">${esc((xtWhole(cur.key) ? x.name + ', весь раздел' : xtSet(cur.key)[0].name) + (lang === 'es' ? ' · ' + xtVerOf(xtSet(cur.key)[0], lang) : ''))}</div></div><span>›</span></a>` : ''}
+  return `${hard ? `<p class="small muted">Это уровень ${need}, сейчас у тебя ${L().level}: будет трудно, и это нормально. Бери по одной части и разбирай ответы.</p>` : ''}${cur ? `<a class="card task resume" href="#xtest/${cur.key}"><div class="ico">▶️</div><div class="grow"><b>Продолжить</b><div class="small muted">${esc((xtWhole(cur.key) ? x.name + ', весь раздел' : xtSet(cur.key)[0].name) + (lang === 'es' ? ' · ' + xtVerOf(xtSet(cur.key)[0], lang) : ''))}</div></div><span>›</span></a>` : ''}
     <a class="card task" onclick="A.xtFull('${key}')"><div class="ico">⏱</div><div class="grow"><b>Весь раздел как на экзамене</b><div class="small muted">${num(of, 'вопрос|вопроса|вопросов')}, ${sec === 'read' ? num(min, 'минута|минуты|минут') : 'примерно ' + num(min, 'минута|минуты|минут')}${full ? ` · лучший: ${esc(full.score)}` : ''}</div></div><span>›</span></a>
     <h2>По частям</h2><p class="small muted">Без таймера и с разбором каждого ответа.${sec === 'listen' ? ' Слушать можно сколько угодно раз.' : ''}</p>
     ${parts.map(p => row(p, p.name)).join('')}
@@ -150,7 +149,7 @@ function xtQ(p, g, q, ans, done) {
       : `<div class="xkeys">${o.map((t, j) => `<button class="opt xk${cls(j)}" lang="${lang}" data-j="${j}" ${done ? 'disabled' : ''} onclick="A.xtPick(${q.i},${j})">${esc(t)}</button>`).join('')}</div>`}`;
   }
   const art = done && !ok && q.alts && v && q.alts.some(a => xtWord(a) === xtWord(String(v).replace(/^\s*(the|an?)\s+/i, ''))) ? ' Слово верное, но артикль лишний: просили одно слово.' : '';
-  return `<div class="xqb" id="xq${q.n}">${body}${done ? `<p class="small xwhy">${ok ? '' : `<b>Ответ: <span lang="${lang}">${esc(q.alts ? q.alts[0] : q.opts ? q.opts[q.a] : g.bank[q.a].k + (g.bank[q.a].t ? '. ' + g.bank[q.a].t : ''))}</span>.</b>${art} `}${esc(q.why)}</p>` : ''}</div>`;
+  return `<div class="xqb" id="xq${q.n}">${body}${done ? `<p class="small xwhy">${ok ? '' : `<b>Ответ: <span lang="${lang}">${esc(String(q.alts ? q.alts[0] : q.opts ? q.opts[q.a] : g.bank[q.a].k + (g.bank[q.a].t ? '. ' + g.bank[q.a].t : '')).replace(/\.$/, ''))}</span>.</b>${art} `}${esc(q.why)}</p>` : ''}</div>`;
 }
 function xtGroups(p, ans, done) {
   return p.groups.map(g => `<div class="card"><p class="xins" lang="${p.lang}"><b>${esc(g.ins)}</b></p><p class="small muted">${esc(g.ru)}</p>

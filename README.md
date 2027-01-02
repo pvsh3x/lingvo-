@@ -53,4 +53,4 @@ NODE_PATH=/tmp/pw/node_modules node tests/run.js test24   # один
 
 ## Чтение и аудирование в экзаменах
 
-`js/examtest.js` показывает и проверяет задания IELTS и DELE, готовые варианты лежат в `js/exam-en.js` (Academic), `js/exam-en-gt.js` (General Training), `js/exam-es.js` (B2), `js/exam-es-a.js` (A1, A2) и `js/exam-es-b1.js` (формат описан в начале `js/examtest.js`). Модуль или уровень выбирается на экране экзамена (`examMod()`), от него зависят тексты, письмо и устная часть. `examVoiceList()` отдаёт все реплики записей с голосами, чтобы озвучить их заранее.
+`js/examtest.js` показывает и проверяет задания IELTS и DELE, готовые варианты лежат в `js/exam-en.js` (Academic), `js/exam-en-gt.js` (General Training), `js/exam-es.js` (B2), `js/exam-es-a.js` (A1, A2), `js/exam-es-b1.js` и `js/exam-es-c1.js` (формат описан в начале `js/examtest.js`). Модуль или уровень выбирается на экране экзамена (`examMod()`), от него зависят тексты, письмо и устная часть. `examVoiceList()` отдаёт все реплики записей с голосами, чтобы озвучить их заранее.
