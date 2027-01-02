@@ -186,6 +186,8 @@ A.xtDone = () => {
   if (c.exam && sec === 'read') { const over = Math.ceil((c.done - c.at) / 60e3 - XT[lang][sec].min); if (over > 0) c.late = over; }
   s.xt = s.xt || {}; const put = (k, a, b, score) => { if (!s.xt[k] || a > s.xt[k].n) s.xt[k] = { n: a, of: b, at: Date.now(), ...(score ? { score } : {}) }; };
   set.forEach(p => put(p.id, xtScore(p, c.ans[p.id]), p.qs.length)); if (full) put(c.key, n, of, c.score);
+  // каждый ответ идёт в учёт навыков; грамматические пропуски ещё и в тему, если её видно из объяснения
+  set.forEach(p => p.qs.forEach(q => { const v = (c.ans[p.id] || {})[q.i], ok = xtOk(q, v), g = p.groups[q.g]; if (v === undefined || String(v).trim() === '') return; if (g.cloze) evAdd('gr', ok, topicGuess({ explain_ru: q.why }, lang), { q: xtCtxLine(p, q.n), g: q.opts[v], a: q.opts[q.a], e: q.why }); else evAdd(sec === 'read' ? 'read' : 'ear', ok); }));
   delete s.xtIntro; logExam(sec, c.score, lang); addXP(5 + Math.round(n / 2)); planDone(sec === 'read' ? 'read' : 'listen');
   if (n / of >= 0.8) confetti(); sfx('done'); view.xt.pane = 'qs'; view.xt.y = {}; save(); xtDraw(); scrollTo(0, 0);
 };

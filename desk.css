@@ -66,8 +66,8 @@ body.desk .ex .tl{min-height:0;flex-direction:row;align-items:center;gap:12px;pa
 .desk .tiles:not(.ex){grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
 .desk .shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));margin:10px 0 4px;padding:0;overflow:visible}
 .desk .chips{margin-left:0;margin-right:0;padding:0;flex-wrap:wrap}
-.desk .scenes .tl:last-child:nth-child(odd){grid-column:auto;min-height:132px}body.ink.desk .scenes .tl:last-child:nth-child(odd){min-height:150px}
-.desk #clist,.desk #forme{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:36px}
+.desk #forme{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:28px}.desk #forme .list-item{border-bottom:0}
+.desk #clist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:36px}
 .desk .wb-grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
 .desk .vgrid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
 @media (hover:hover){.desk :is(.tl,.pcard,.node):hover{filter:brightness(1.05)}.desk :is(.pcard,a.card,.opt:not(.sel):not(.right):not(.wrong),.tile:not(.used)):hover{border-color:color-mix(in srgb,var(--ink) 45%,var(--line2))}}
