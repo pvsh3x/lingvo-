@@ -1,5 +1,5 @@
 /* Lingvo · «Читать» и «Слушать»: своя библиотека текстов по уровням. Тексты открываются сразу и без ИИ.
-   Тексты лежат в js/lib-<язык>.js. Формат одного текста:
+   Тексты лежат в js/lib-<язык>.js и js/more-<язык>.js. Формат одного текста:
      # УРОВЕНЬ тип значок Название / Перевод названия     (тип: story, dialog, fact, note)
      Японский: 駅《えき》 — чтение иероглифа, над словом рисуется фуригана
      предложение | перевод        (реплика: Имя> предложение | перевод; пустая строка = новый абзац)
@@ -30,9 +30,10 @@ const rubyText = s => s.replace(/《.+?》/g, '');
 function jaWord(s, ru) { const w = rubyText(s), m = s.match(/《(.+?)》/), k = m ? m[1] : w, y = k.replace(/ /g, ''); return { w, tr: `(${y === w ? '' : y + ', '}${romaji(k)}) ${ru}` }; }
 function libAll(lang = me().lang) {
   if (!LIB_RAW[lang]) return []; if (libMem[lang]) return libMem[lang];
+  const same = {}; // второй текст того же вида и уровня получает id с «-2»
   return libMem[lang] = (lang === 'fr' ? frSpace(LIB_RAW.fr) : LIB_RAW[lang]).trim().split(/^# /m).filter(Boolean).map(b => {
     const [head, ...rows] = b.trimEnd().split('\n'), [, level, kind, e, title, title_ru] = head.match(/^(\S+) (\S+) (\S+) (.+?) \/ (.+)$/);
-    const t = { id: `lib-${lang}-${level}-${kind}`, lib: true, lang, level, kind, e, title, title_ru, sentences: [], vocab: [], questions: [] }; let par = 0;
+    const key = level + '-' + kind, k2 = same[key] = (same[key] || 0) + 1, t = { id: `lib-${lang}-${key}${k2 > 1 ? '-' + k2 : ''}`, lib: true, lang, level, kind, e, title, title_ru, sentences: [], vocab: [], questions: [] }; let par = 0;
     for (const r of rows) {
       if (!r.trim()) par++;
       else if (r.startsWith('+ ')) { const [w, ru, note] = r.slice(2).split(' = '); const ja = lang === 'ja' && jaWord(w, ru); t.vocab.push({ w: ja ? ja.w : w, ru: ja ? ja.tr : ru, note_ru: note || '' }); }

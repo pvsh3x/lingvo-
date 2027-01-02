@@ -2,30 +2,75 @@
 'use strict';
 
 /* ---------- Разговор ---------- */
+/* g — группа, sub — подпись на плитке, role — роль ИИ, min — с какого уровня. Внутри группы от простого к сложному */
 const SCENARIOS = [
-  { id: 'cafe', e: '☕', t: 'В кафе', role: 'a friendly barista in a cozy café', min: 'A0' },
-  { id: 'meet', e: '👋', t: 'Знакомство', role: 'a friendly person the learner just met at a party', min: 'A0' },
-  { id: 'hotel', e: '🏨', t: 'Отель', role: 'a hotel receptionist; the learner is checking in and has a small problem', min: 'A1' },
-  { id: 'shop', e: '🛍', t: 'Магазин одежды', role: 'a shop assistant in a clothing store', min: 'A1' },
-  { id: 'doctor', e: '🩺', t: 'У врача', role: 'a doctor; the learner feels unwell', min: 'A2' },
-  { id: 'travel', e: '✈️', t: 'Путешествие', role: 'a local who gives travel tips about their city', min: 'A2' },
-  { id: 'date', e: '🍷', t: 'Свидание', role: 'a charming date at a restaurant, asking about hobbies and plans', min: 'A2' },
-  { id: 'movie', e: '🎬', t: 'Обсудить фильм', role: 'a film-loving friend discussing movies and series', min: 'B1' },
-  { id: 'job', e: '💼', t: 'Собеседование', role: 'a job interviewer for a job the learner wants', min: 'B1' },
-  { id: 'complain', e: '😤', t: 'Жалоба', role: 'a customer-service agent; the learner has a problem with an order', min: 'B1' },
-  { id: 'debate', e: '⚖️', t: 'Спор', role: 'a sharp but polite debate partner who takes the opposite view on a topic the learner picks', min: 'B2' },
-  { id: 'free', e: '🗣', t: 'Свободный разговор', role: 'a curious friend chatting about anything', min: 'A0' },
+  { id: 'cafe', g: 'life', e: '☕', t: 'В кафе', sub: 'Заказ и пара слов с бариста', role: 'a friendly barista in a cozy café', min: 'A0' },
+  { id: 'market', g: 'life', e: '🧀', t: 'На рынке', sub: 'Овощи, фрукты, сколько стоит', role: 'a cheerful market seller of fruit, vegetables and cheese; tell prices and let the learner choose and ask for amounts', min: 'A0' },
+  { id: 'shop', g: 'life', e: '🛍', t: 'Магазин одежды', sub: 'Размер, цвет, примерка', role: 'a shop assistant in a clothing store', min: 'A1' },
+  { id: 'pharmacy', g: 'life', e: '💊', t: 'В аптеке', sub: 'Что взять от простуды', role: 'a pharmacist; ask about symptoms and allergies, suggest something simple and explain how to take it', min: 'A1' },
+  { id: 'doctor', g: 'life', e: '🩺', t: 'У врача', sub: 'Рассказать, что болит', role: 'a doctor; the learner feels unwell', min: 'A2' },
+  { id: 'hair', g: 'life', e: '💇', t: 'У парикмахера', sub: 'Объяснить, какую хочешь стрижку', role: 'a chatty hairdresser who needs to understand exactly what haircut the learner wants and makes small talk', min: 'A2' },
+  { id: 'repair', g: 'life', e: '🔧', t: 'Вызвать мастера', sub: 'Что-то сломалось дома', role: 'a repair technician answering the phone; find out what broke, how urgent it is and agree on a time', min: 'A2' },
+  { id: 'complain', g: 'life', e: '😤', t: 'Жалоба', sub: 'Проблема с заказом', role: 'a customer-service agent; the learner has a problem with an order', min: 'B1' },
+  { id: 'rent', g: 'life', e: '🔑', t: 'Снять квартиру', sub: 'Вопросы хозяину и условия', role: 'a landlord showing a flat; it has one hidden drawback that you admit only if the learner asks about it', min: 'B1' },
+  { id: 'bank', g: 'life', e: '🪪', t: 'В банке', sub: 'Открыть счёт и получить карту', role: 'a bank employee helping the learner open an account; ask for documents, explain the fees and clear up one misunderstanding', min: 'B1' },
+  { id: 'way', g: 'trip', e: '🧭', t: 'Как пройти', sub: 'Спросить дорогу', role: 'a helpful passer-by; the learner is lost and asks the way; give short, clear directions', min: 'A0' },
+  { id: 'taxi', g: 'trip', e: '🚕', t: 'В такси', sub: 'Куда едем и болтовня по дороге', role: 'a talkative taxi driver; ask where to go and chat on the way', min: 'A1' },
+  { id: 'airport', g: 'trip', e: '🛫', t: 'В аэропорту', sub: 'Регистрация, багаж, место', role: 'an airline check-in agent; ask about luggage and seat, then mention that the gate has changed', min: 'A1' },
+  { id: 'hotel', g: 'trip', e: '🏨', t: 'Отель', sub: 'Заселение и мелкая проблема', role: 'a hotel receptionist; the learner is checking in and has a small problem', min: 'A1' },
+  { id: 'ticket', g: 'trip', e: '🚆', t: 'Билет на поезд', sub: 'Время, цена, пересадка', role: 'a railway ticket clerk; the direct train is full, so offer two other options', min: 'A1' },
+  { id: 'travel', g: 'trip', e: '✈️', t: 'Путешествие', sub: 'Советы местного о городе', role: 'a local who gives travel tips about their city', min: 'A2' },
+  { id: 'luggage', g: 'trip', e: '🧳', t: 'Пропал чемодан', sub: 'Описать и заполнить заявление', role: 'an employee at the lost-luggage desk; ask what the suitcase looks like, what is inside and where to deliver it', min: 'A2' },
+  { id: 'police', g: 'trip', e: '📱', t: 'Украли телефон', sub: 'Заявление в полиции', role: 'a calm police officer taking a statement about a stolen phone; ask where, when and how it happened', min: 'B1' },
+  { id: 'cancelled', g: 'trip', e: '⏰', t: 'Рейс отменили', sub: 'Отстоять свои права', role: 'an airline representative after a cancelled flight; at first offer only a voucher, give in if the learner argues politely and firmly', min: 'B2' },
+  { id: 'firstday', g: 'work', e: '🙋', t: 'Первый день', sub: 'Познакомиться с коллегами', role: 'a friendly colleague showing the learner around on their first day at work', min: 'A1' },
+  { id: 'coffeebreak', g: 'work', e: '🫖', t: 'Кофе с коллегой', sub: 'Болтовня о выходных и погоде', role: 'a colleague making small talk by the coffee machine: weekend, weather, lunch', min: 'A2' },
+  { id: 'dayoff', g: 'work', e: '📅', t: 'Отпроситься', sub: 'Попросить выходной', role: 'the manager of the learner, who asks for a day off; it is a busy week, so look for a compromise', min: 'A2' },
+  { id: 'call', g: 'work', e: '💻', t: 'Созвон с командой', sub: 'Рассказать, что сделано', role: 'a team lead running a short online meeting; ask what is done, what is next and what is in the way; once, say the connection is bad so the learner has to rephrase', min: 'B1' },
+  { id: 'job', g: 'work', e: '💼', t: 'Собеседование', sub: 'На работу, которую хочется', role: 'a job interviewer for a job the learner wants', min: 'B1' },
+  { id: 'client', g: 'work', e: '📋', t: 'Новый клиент', sub: 'Понять задачу и назвать срок', role: 'a client who describes a project vaguely; the learner has to ask good questions and agree on the scope, deadline and price', min: 'B1' },
+  { id: 'raise', g: 'work', e: '📈', t: 'Повышение зарплаты', sub: 'Привести доводы', role: 'the manager of the learner, who asks for a pay rise; be fair, but ask for concrete arguments and mention the tight budget', min: 'B2' },
+  { id: 'pitch', g: 'work', e: '📊', t: 'Вопросы после доклада', sub: 'Ответить на неудобное', role: 'a well-prepared listener asking challenging questions after a presentation by the learner; first ask what it was about', min: 'B2' },
+  { id: 'feedback', g: 'work', e: '🤝', t: 'Трудный разговор', sub: 'Сказать о проблеме тактично', role: 'a talented but defensive team member; the learner has to give you critical feedback tactfully; react like a real person', min: 'C1' },
+  { id: 'meet', g: 'people', e: '👋', t: 'Знакомство', sub: 'Новый человек на вечеринке', role: 'a friendly person the learner just met at a party', min: 'A0' },
+  { id: 'free', g: 'people', e: '🗣', t: 'Свободный разговор', sub: 'О чём угодно', role: 'a curious friend chatting about anything', min: 'A0' },
+  { id: 'neighbour', g: 'people', e: '🏠', t: 'Новый сосед', sub: 'Познакомиться на лестнице', role: 'a neighbour who has just met the learner on the stairs; introduce yourself and ask simple questions', min: 'A1' },
+  { id: 'plans', g: 'people', e: '🎉', t: 'Планы на выходные', sub: 'Договориться о встрече', role: 'a friend planning the weekend with the learner; you are busy at the first time they suggest, so agree on another time and place', min: 'A1' },
+  { id: 'date', g: 'people', e: '🍷', t: 'Свидание', sub: 'Увлечения и планы за ужином', role: 'a charming date at a restaurant, asking about hobbies and plans', min: 'A2' },
+  { id: 'movie', g: 'people', e: '🎬', t: 'Обсудить фильм', sub: 'Кино и сериалы с другом', role: 'a film-loving friend discussing movies and series', min: 'B1' },
+  { id: 'oldfriend', g: 'people', e: '💞', t: 'Старый друг', sub: 'Не виделись много лет', role: 'an old school friend who runs into the learner after many years; catch up on life and remember something funny together', min: 'B1' },
+  { id: 'flatmate', g: 'people', e: '🍳', t: 'Сосед по квартире', sub: 'Кто моет посуду', role: 'a messy but likeable flatmate; the learner is annoyed about the housework; make excuses first, then look for a deal', min: 'B1' },
+  { id: 'advice', g: 'people', e: '🤔', t: 'Совет другу', sub: 'Помочь сделать выбор', role: 'a friend who cannot decide whether to quit a stable job and move abroad; ask the learner for advice and raise doubts', min: 'B2' },
+  { id: 'debate', g: 'people', e: '⚖️', t: 'Спор', sub: 'Отстоять своё мнение', role: 'a sharp but polite debate partner who takes the opposite view on a topic the learner picks', min: 'B2' },
+  { id: 'podcast', g: 'people', e: '🎙', t: 'Гость подкаста', sub: 'Рассказать свою историю', role: 'a witty podcast host interviewing the learner about their life; ask deep, unexpected follow-up questions and invite them to tell stories', min: 'C1' },
+  { id: 'misread', g: 'people', e: '😶', t: 'Неловкое недопонимание', sub: 'Объясниться и не обидеть', role: 'a close friend who felt hurt by a joke the learner made yesterday; hint at it instead of saying it directly, so the learner has to read between the lines', min: 'C1' },
 ];
+const SCENE_GROUPS = [['life', 'Быт'], ['trip', 'Поездки'], ['work', 'Работа'], ['people', 'Общение']];
+/* Три ситуации по силам: из девяти ближайших к уровню, не сложнее его. Каждый день следующая тройка */
+const sceneDay = () => Math.round(dayAgo(0) / DAY);
+function scenesForLevel(level, day = sceneDay()) {
+  const my = LEVELS.indexOf(level), at = s => LEVELS.indexOf(s.min), pool = SCENARIOS.filter(s => at(s) <= my).sort((a, b) => at(b) - at(a)).slice(0, 9);
+  return [0, 1, 2].map(i => pool[(day * 3 + i) % pool.length]);
+}
+// меняем только плитки: набранный текст «Своей ситуации» остаётся на месте
+A.sceneGroup = g => {
+  view.scene = g; const lvl = LEVELS.indexOf(L().level);
+  $('#scenes').innerHTML = SCENARIOS.filter(s => s.g === g).map((s, n) => `<a class="tl pat${n % 4} ${LEVELS.indexOf(s.min) > lvl + 1 ? 'far' : ''}" href="#talk/${s.id}"><span class="tl-i">${s.e}</span><span class="tl-t">от ${s.min}</span><b>${s.t}</b><span class="small">${s.sub}</span></a>`).join('');
+  document.querySelectorAll('#scgroups button').forEach((b, i) => b.classList.toggle('on', SCENE_GROUPS[i][0] === g));
+};
 function renderChatList() {
-  const lvl = LEVELS.indexOf(L().level);
   view.name = 'chatlist';
   setView(`
-    <h1>Разговор</h1>${langSwitch()}
-    <p class="muted">Выбери ситуацию. ИИ играет роль и мягко исправляет ошибки. Можно писать или говорить в микрофон.</p>
-    ${SCENARIOS.map(s => `<a class="card task ${LEVELS.indexOf(s.min) > lvl + 1 ? 'done' : ''}" href="#talk/${s.id}"><div class="ico">${s.e}</div><div class="grow"><b>${s.t}</b><div class="small muted">от ${s.min}</div></div></a>`).join('')}
-    <div class="card"><b>Своя ситуация</b><input type="text" id="own" placeholder="Например: торгуюсь на рынке в Барселоне" style="margin-top:8px">
+    <h1>Разговор</h1><p class="muted">ИИ играет роль и мягко исправляет ошибки. Можно писать или говорить в микрофон.</p>${langSwitch()}
+    <h2>Сегодня для тебя</h2>
+    <div class="card" id="forme">${scenesForLevel(L().level).map(s => `<a class="list-item plain" href="#talk/${s.id}"><span class="ge">${s.e}</span><div class="grow"><b>${s.t}</b><div class="small muted">${s.sub}</div></div><span>›</span></a>`).join('')}</div>
+    <div class="card"><b>Своя ситуация</b><input type="text" id="own" placeholder="Например, торг на рынке" style="margin-top:8px">
       <button class="btn block" style="margin-top:8px" onclick="A.ownScenario()">Начать</button></div>
+    <h2>Все ситуации</h2>
+    <div class="chips" id="scgroups">${SCENE_GROUPS.map(([k, name]) => `<button onclick="A.sceneGroup('${k}')">${name}</button>`).join('')}</div>
+    <div class="tiles scenes" id="scenes"></div>
   `);
+  A.sceneGroup(SCENE_GROUPS.some(x => x[0] === view.scene) ? view.scene : 'life');
 }
 A.ownScenario = () => { const v = $('#own').value.trim(); if (!v) return; view.data = { ownRole: v }; location.hash = '#talk/own'; };
 function renderTalk() {
