@@ -95,13 +95,15 @@ function drawRead(st) {
   window.__st = st; const pars = [];
   st.sentences.forEach((x, j) => { const last = pars[pars.length - 1]; if (last && last.p === x.p && !x.who && !last.who) last.s.push([x, j]); else pars.push({ p: x.p, who: x.who, s: [[x, j]] }); });
   const next = st.done && libNext('read');
-  setView(`<div class="row"><a href="#read" class="icon-btn">←</a><span class="pill ${st.lang}">${langInfo(st.lang).flag} ${st.level}</span><span class="small muted">${st.words} ${plural(st.words, 'слово', 'слова', 'слов')} · ${libMin(st, 'read')} мин</span></div>
+  const text = `<div class="row"><a href="#read" class="icon-btn">←</a><span class="pill ${st.lang}">${langInfo(st.lang).flag} ${st.level}</span><span class="small muted">${st.words} ${plural(st.words, 'слово', 'слова', 'слов')} · ${libMin(st, 'read')} мин</span></div>
     <h1 lang="${st.lang}">${esc(st.title)}</h1><p class="muted">${esc(st.title_ru)}</p>
     <div class="row"><button class="btn sm ghost" onclick="A.storySay()">🔊 Вслух</button><button class="btn sm ghost" onclick="view.story.tr=!view.story.tr;A.keepY(()=>drawRead(window.__st))">${v.tr ? 'Скрыть перевод' : 'Перевод'}</button></div>
-    <p class="small muted">Нажми на слово, чтобы увидеть перевод.</p>
-    <article class="rtext" lang="${st.lang}">${pars.map((p, i) => `<p class="${p.who ? 'line' : ''}${i && !p.who && pars[i - 1].who ? ' gap' : ''}">${p.who && (!i || pars[i - 1].who !== p.who) ? `<b>${esc(p.who)}</b> ` : ''}${p.s.map(([x, j]) => tapWords(x.t, j, x.r)).join(st.lang === 'ja' ? '' : ' ')}</p>${v.tr ? `<p class="rtr" lang="ru">${p.s.map(([x]) => esc(x.ru)).join(' ')}</p>` : ''}`).join('')}</article>
-    ${storyVocab(st)}${storyQuiz(st, v, 'Понял ли смысл')}
-    ${st.done ? `${next ? `<a class="btn block" href="${libHref(next, 'read')}">Дальше: ${esc(next.title)}</a>` : ''}<a class="btn ghost block" style="margin-top:10px" href="#story/${st.id}">🎧 Послушать этот текст</a>` : ''}`);
+    <p class="small muted taph">Нажми на слово, чтобы увидеть перевод.</p>
+    <article class="rtext" lang="${st.lang}">${pars.map((p, i) => `<p class="${p.who ? 'line' : ''}${i && !p.who && pars[i - 1].who ? ' gap' : ''}">${p.who && (!i || pars[i - 1].who !== p.who) ? `<b>${esc(p.who)}</b> ` : ''}${p.s.map(([x, j]) => tapWords(x.t, j, x.r)).join(st.lang === 'ja' ? '' : ' ')}</p>${v.tr ? `<p class="rtr" lang="ru">${p.s.map(([x]) => esc(x.ru)).join(' ')}</p>` : ''}`).join('')}</article>`, quiz = storyQuiz(st, v, 'Понял ли смысл');
+  const more = `${st.done ? `${next ? `<a class="btn block" href="${libHref(next, 'read')}">Дальше: ${esc(next.title)}</a>` : ''}<a class="btn ghost block" style="margin-top:10px" href="#story/${st.id}">🎧 Послушать этот текст</a>` : ''}`;
+  setView(desk() ? deskCols(text + quiz + more, wordSlot() + storyVocab(st)) : `${text}
+    ${storyVocab(st)}${quiz}
+    ${more}`);
 }
 A.keepY = f => { const y = scrollY; f(); scrollTo(0, y); };
 ROUTES.read = [renderRead, 'learn'];

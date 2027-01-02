@@ -48,7 +48,7 @@ function strengthBar(cards) {
   return `<div class="card stbar"><div class="sb">${g.map((n, i) => n ? `<i class="s${i}" style="flex:${n}"></i>` : '').join('')}</div><div class="row wrap small">${['Слабые', 'Крепнут', 'Крепкие'].map((t, i) => `<span><u class="s${i}"></u>${t} <b>${g[i]}</b></span>`).join('')}</div></div>`;
 }
 A.cq = v => { view.data.cq = v; renderCards(); const i = $('#cq'); i.focus(); i.setSelectionRange(v.length, v.length); };
-A.delCard = id => { if (!confirm('Удалить карточку?')) return; const s = L(); s.cards = s.cards.filter(c => c.id !== id); save(); renderCards(); };
+A.delCard = id => { if (!confirm('Удалить карточку?')) return; const s = L(), c = s.cards.find(x => x.id === id); if (c) goneMark(s, 'gone', cardKey(c)); s.cards = s.cards.filter(c => c.id !== id); save(); renderCards(); };
 A.addWord = async () => {
   const v = $('#nw').value.trim(), still = stay(), lang = me().lang; if (!v) return;
   if (!aiReady()) { const back = prompt('Перевод:'); if (back) { addCard({ front: v, back }); save(); renderCards(); } return; }
@@ -81,7 +81,7 @@ function renderReview() {
       <button class="btn bad" onclick="A.grade(0)">Снова<small>${intervalLabel(card, 0)}</small></button>
       <button class="btn warn" onclick="A.grade(1)">Трудно<small>${intervalLabel(card, 1)}</small></button>
       <button class="btn good" onclick="A.grade(2)">Хорошо<small>${intervalLabel(card, 2)}</small></button>
-      <button class="btn" onclick="A.grade(3)">Легко<small>${intervalLabel(card, 3)}</small></button></div>` : `<button class="btn block" onclick="A.flip()">Показать ответ</button>`}
+      <button class="btn" onclick="A.grade(3)">Легко<small>${intervalLabel(card, 3)}</small></button></div>` : `<button class="btn block" onclick="A.flip()">Показать ответ</button>`}${desk() ? `<div class="hints">${(d.shown ? [`${kc(1)}–${kc(4)} оценить`, `${kc('Enter')} хорошо`, `${kc('Пробел')} послушать`] : [`${kc('Пробел')} показать ответ`]).map(x => `<span class="hint">${x}</span>`).join('')}</div>` : ''}
   `);
   if (!reverse && !d.shown && card.type === 'word') speak(card.front);
   const nc = L().cards.find(c => c.id === d.queue[1]); if (nc) ttsWarm([nc.type === 'fix' ? nc.back : nc.front]);
