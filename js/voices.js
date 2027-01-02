@@ -22,7 +22,11 @@ function ownVoice(c) {
   return (same[0][1] === 'm' ? 5 : 0) + i % 5;
 }
 const cfgLang = (c, lang) => lang || String(c.accent).slice(0, 2);
-const ttsId = (text, c, lang) => ownAvail(cfgLang(c, lang)) ? `own${ownVoice(c)}|${cfgLang(c, lang)}|${text}` : `${c.voice}|${c.accent}|${text}`;
+/* Свой голос скажет эту фразу: она в пакете или её сделает сервер. Отдельные слова на японском и французском модель порой глотает,
+   в пакет они попадают после проверки, а непроверенные лучше скажет другой голос */
+const ownShaky = (t, lang) => lang === 'ja' ? t.length < 8 : lang === 'fr' && t.length < 14;
+function ownCan(text, c, lang) { const L = cfgLang(c, lang); return ownOn(L) && (packHas(text, L, ownVoice(c)) || (ownHas() && Date.now() >= ownBlocked && !ownShaky(text, L))); }
+const ttsId = (text, c, lang) => ownCan(text, c, lang) ? `own${ownVoice(c)}|${cfgLang(c, lang)}|${text}` : `${c.voice}|${c.accent}|${text}`;
 async function ownLoad(text, c, lang) {
   const L = cfgLang(c, lang), id = ttsId(text, c, lang), url = TTS_URL + strHash(id);
   const { hit, cache } = await ttsCached(url); if (hit) { ttsMem.set(id, hit); return hit; }
@@ -30,6 +34,7 @@ async function ownLoad(text, c, lang) {
     const r = await fetch(packUrl(text, L, ownVoice(c)), { signal: AbortSignal.timeout(8000) }); if (r.ok && !/html/.test(r.headers.get('content-type'))) { const b = new Blob([await r.arrayBuffer()], { type: 'audio/mpeg' }); ttsMem.set(id, b); await ttsKeep(cache, url, b); return b; }
   } catch { }
   if (!ownHas() || Date.now() < ownBlocked) throw new Error('voice off');
+  if (ownShaky(text, L)) throw new Error('voice off');
   const s = syncCfg();
   const r = await fetch(s.url.replace(/\/+$/, '') + '/api/voice', { method: 'POST', headers: { Authorization: 'Bearer ' + s.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang: L, voice: ownVoice(c) }), signal: AbortSignal.timeout(20000) })
     .catch(e => { ownBlocked = Date.now() + 60e3; throw e; });
@@ -39,7 +44,7 @@ async function ownLoad(text, c, lang) {
 }
 
 /* ---------- Истории и диалоги по ролям ---------- */
-const MEN = new Set('Agente,Marcos,Leo,Dani,Chico,Luis,Camarero,Ben,Barista,Alex,Tom,Josh,Sam,Man,Romain,Pharmacien,Max,Paul,Monsieur,Hugo,Boulanger,Turista,Diogo,Senhor,Jorge,Nuno,Miguel,Tiago,Alberto,レオ,たくや,せんぱい,たなか,けん,そら,はる,えきいん'.split(','));
+const MEN = new Set('Agente,Marcos,Leo,Dani,Chico,Luis,Camarero,Ben,Barista,Alex,Tom,Josh,Sam,Man,Romain,Pharmacien,Max,Paul,Monsieur,Hugo,Boulanger,Turista,Diogo,Senhor,Jorge,Nuno,Miguel,Tiago,Alberto,Iván,Paco,Óscar,Agent,Clerk,Will,Client,Marc,いしゃ,ゆうた,りく,レオ,たくや,せんぱい,たなか,けん,そら,はる,えきいん'.split(','));
 /* Каждому герою свой голос, одинаковый во всём тексте; рассказчик говорит основным голосом языка */
 function storyCast(st) {
   const cast = {}, men = [5, 6, 7, 8, 9], women = [4, 3, 2, 1, 0].filter(v => v !== OWN_DEF[st.lang]);
@@ -100,7 +105,7 @@ async function voicePrepare(list, lang) { // list: строки или { text, l
   const seen = new Set(), items = [];
   for (const x of list) {
     const t = typeof x === 'string' ? x : x?.text; if (typeof t !== 'string' || !t.trim() || t.length > 1000) continue;
-    const L = x.lang || lang || me().lang; if (!ownOn(L)) continue; const voice = ownVoice(x.voice || x.own != null ? x : ttsCfg(L)); if (packHas(t, L, voice)) continue;
+    const L = x.lang || lang || me().lang; if (!ownOn(L)) continue; const voice = ownVoice(x.voice || x.own != null ? x : ttsCfg(L)); if (packHas(t, L, voice) || ownShaky(t, L)) continue;
     const k = L + voice + t; if (!seen.has(k)) { seen.add(k); items.push({ text: t, lang: L, voice }); }
   }
   if (!items.length) return { added: 0 };

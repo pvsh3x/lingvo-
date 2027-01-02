@@ -28,7 +28,7 @@ const api=(p,b,t='a')=>fetch('http://localhost:8093'+p,{method:'POST',headers:{A
  await ctx.route('https://generativelanguage.googleapis.com/**', r=>{gem++; r.fulfill({status:429,json:{error:{message:'quota'}}});});
  await ctx.route('http://localhost:4173/**', r=>{const f=new URL(r.request().url()).pathname.slice(1)||'index.html'; r.fulfill({path:ROOT+f});});
  const p=await ctx.newPage(); p.on('pageerror',e=>errs.push(e.message)); p.on('dialog',d=>d.dismiss());
- await p.goto('http://localhost:4173/'); await p.evaluate(()=>{A.createProfile(0); DB.settings.sync={url:'http://localhost:8093',token:'a'.repeat(24)}; save(); return syncNow();});
+ await p.goto('http://localhost:4173/'); await p.evaluate(()=>{for(const k in VOICE_PACK) delete VOICE_PACK[k]; A.createProfile(0); DB.settings.sync={url:'http://localhost:8093',token:'a'.repeat(24)}; save(); return syncNow();});
  console.log('own on',await p.evaluate(()=>[ownOn(),ttsOn(),DB.syncInfo.voice].join()));
  const t=await p.evaluate(async()=>{ A.setLang('es'); const x=await ttsAudio('hola','es'); ttsMem.clear(); const y=await ttsAudio('hola','es'); return [x.type,x.size===y.size].join(); });
  console.log('phone cache',t,'asked',said.filter(x=>x.text==='hola').length);

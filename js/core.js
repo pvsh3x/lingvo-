@@ -71,7 +71,7 @@ function save() {
   const json = JSON.stringify(DB);
   try { store(json); scheduleSync(); return; } catch { }
   // хранилище переполнено: чистим кэши (их можно перескачать), прогресс важнее
-  ['lingvo-prefetch2', 'lingvo-theory', 'lingvo-pron', 'lingvo-session', 'lingvo-libg'].forEach(k => { try { localStorage.removeItem(k); } catch { } });
+  ['lingvo-prefetch2', 'lingvo-theory', 'lingvo-pron', 'lingvo-session', 'lingvo-libg', 'lingvo-drill'].forEach(k => { try { localStorage.removeItem(k); } catch { } });
   try { return store(json); } catch { }
   try { Object.keys(localStorage).filter(k => k.startsWith('lingvo-arc:')).forEach(k => localStorage.removeItem(k)); } catch { }
   try { store(json); } catch { setTimeout(() => toast('⚠️ Память браузера заполнена, прогресс не сохранился. Сделай резервную копию в Профиле'), 0); }
@@ -103,9 +103,11 @@ async function syncApi(path, opts = {}) {
 }
 function syncSummary(p) {
   const days = {}; for (let i = 0; i < 370; i++) { const k = todayKey(dayAgo(i)); const x = dayXP(p, k); if (x) days[k] = x; }
-  const langs = {}; for (const k of myLangs(p)) { const s = p.langs[k]; langs[k] = { level: s.level, xp: s.xp, cards: s.cards.length, learned: s.cards.filter(c => c.reps >= 3).length, wk: last7(s), lessons: s.lessons }; }
-  return { name: p.name, avatar: p.avatar, style: p.style, lang: p.lang, pv: p.ptVariant, streak: streak(p), freezes: p.freezes || 0, goal: p.goal, today: { key: todayKey(), xp: dayXP(p, todayKey()) }, days, langs, at: Date.now() };
+  const langs = {}; for (const k of myLangs(p)) { const s = p.langs[k]; langs[k] = { level: s.level, xp: s.xp, cards: s.cards.length, learned: s.cards.filter(wbLearned).length, wk: last7(s), lessons: s.lessons }; }
+  return { name: p.name, avatar: p.avatar, style: p.style, lang: p.lang, pv: p.ptVariant, streak: streak(p), freezes: p.freezes || 0, goal: p.goal, weak: weakSum(p), today: { key: todayKey(), xp: dayXP(p, todayKey()) }, days, langs, at: Date.now() };
 }
+// слабые темы для недельного письма в Telegram: [язык, название]
+const weakSum = p => myLangs(p).flatMap(k => weakTopics(p.langs[k], k).slice(0, 1).map(t => [k, t.name])).slice(0, 3);
 function takePartner(o, pair) {
   if (!o) return;
   const w = {}; for (const [k, l] of Object.entries(o.langs || {})) w[k] = { l: l.level, xp: l.xp, c: l.cards, m: l.learned, wk: l.wk };
@@ -117,9 +119,9 @@ async function syncNow(full = true) {
   if (!syncOn()) return; if (syncBusy) { syncAgain = true; return; } // пока шла отправка, прогресс изменился: отправим ещё раз
   syncBusy = true; clearTimeout(syncTimer); if (DB.settings.sync.pid !== DB.current) DB.settings.sync.pid = DB.current;
   try {
-    const p = me(), body = { summary: syncSummary(p) }; if (full) body.profile = p;
+    const p = me(), body = { summary: syncSummary(p) }; if (full) { body.profile = p; body.learn = learnBody(p); }
     const j = await syncApi('/api/sync' + (DB.syncInfo?.force ? '?force=1' : ''), { method: 'PUT', body: JSON.stringify(body) });
-    takePartner(j.partner, j.pairStreak);
+    takePartner(j.partner, j.pairStreak); takeLearn(DB.profiles.find(x => x.id === p.id), j.learn);
     DB.syncInfo = Object.assign(DB.syncInfo || {}, { at: Date.now(), err: '', ai: !!j.ai, voice: !!j.voice, srvLessons: j.lessons !== false });
     if (DB.syncInfo.force) delete DB.syncInfo.force; // «не возвращать» действует один раз, дальше сервер снова бережёт копию
     if (j.backupXp && !DB.syncInfo.askedRestore && !restoreAsking) {
@@ -375,12 +377,14 @@ function ttsWarm(list, lang) {
     .reduce((p, t) => p.then(() => ttsAudio(t, L).catch(() => { })), Promise.resolve());
 }
 async function ttsLoad(text, c, lang) {
-  if (ownAvail(cfgLang(c, lang))) { try { return await ownLoad(text, c, lang); } catch (e) { logErr('voice', e.message); } } // свой голос с сервера (js/voices.js), не вышло — Google
+  if (ownCan(text, c, lang)) { try { return await ownLoad(text, c, lang); } catch (e) { logErr('voice', e.message); } } // свой голос с сервера (js/voices.js), не вышло — Google
   if (DB.settings.provider !== 'gemini') throw new Error('NO_TTS');
   const id = `${c.voice}|${c.accent}|${text}`, url = TTS_URL + strHash(id);
+  if (ttsMem.has(id)) return ttsMem.get(id);
   const { hit, cache } = await ttsCached(url); if (hit) { ttsMem.set(id, hit); return hit; }
   // сначала сервер (общий кэш для обоих, его лимит), потом свой ключ
   if (srvAI() && Date.now() >= srvTtsBlocked) { try { return await ttsFrom(gem(), text, c, id, url, cache); } catch (e) { logErr('srvtts', e.message); if (/QUOTA|NETWORK|TIMEOUT/.test(e.message)) srvTtsBlocked = Date.now() + 10 * 60e3; if (!DB.settings.key) throw e; } }
+  if (!DB.settings.key) throw new Error('NO_TTS');
   if (Date.now() < ttsBlockedUntil) throw new Error('QUOTA');
   return ttsFrom(gem(true), text, c, id, url, cache);
 }
@@ -436,10 +440,10 @@ function speak(text, lang, forceVoice, rate, quick) {
   const L = lang || me().lang;
   if (!forceVoice && !quick && ttsOn(L) && ttsAvail(L)) {
     stopSpeech(); const seq = ++speakSeq, id = ttsId(text, ttsCfg(L), L);
-    if (!ttsMem.has(id)) setTimeout(() => { if (seq === speakSeq && !ttsMem.has(id)) sysSpeak(text, L, null, rate); }, TTS_WAIT);
-    ttsAudio(String(text), L).then(b => seq === speakSeq && playBlob(b, rate / 0.95, seq)).catch(e => {
+    let got = ttsMem.has(id); if (!got) setTimeout(() => { if (seq === speakSeq && !got) sysSpeak(text, L, null, rate); }, TTS_WAIT);
+    ttsAudio(String(text), L).then(b => { got = true; return seq === speakSeq && playBlob(b, rate / 0.95, seq); }).catch(e => {
       if (seq !== speakSeq) return;
-      if (Date.now() - ttsWarned > 10 * 60e3) { ttsWarned = Date.now(); toast(/QUOTA/.test(e.message) ? 'Живые голоса отдыхают: лимит Google на сегодня. Пока говорит голос iPhone' : 'Живой голос не загрузился, говорит голос iPhone'); }
+      if (!ownOn(L) && Date.now() - ttsWarned > 10 * 60e3) { ttsWarned = Date.now(); toast(/QUOTA/.test(e.message) ? 'Живые голоса отдыхают: лимит Google на сегодня. Пока говорит голос iPhone' : 'Живой голос не загрузился, говорит голос iPhone'); }
       speak(text, L, null, rate, true);
     });
     return;

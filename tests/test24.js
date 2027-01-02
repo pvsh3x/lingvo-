@@ -25,7 +25,7 @@ function reply(t){ const k=s=>{calls[s]=(calls[s]||0)+1;};
  await p.evaluate(()=>{DB.settings.tts={mode:'system'}; save(); location.hash='#home';}); await p.waitForTimeout(400);
  await p.evaluate(()=>location.hash='#learn'); await p.waitForTimeout(300); await p.screenshot({path:OUT+'24-tools.png',fullPage:true});
  // progress cando
- await p.evaluate(()=>location.hash='#progress'); await p.waitForTimeout(400); await p.locator('.card:has-text("Я умею")').screenshot({path:OUT+'24-cando.png'});
+ await p.evaluate(()=>location.hash='#progress/can'); await p.waitForTimeout(400); await p.locator('.card:has-text("Я умею")').screenshot({path:OUT+'24-cando.png'});
  await p.locator('.card:has-text("Я умею") input').nth(0).check(); console.log('cando', await p.evaluate(()=>JSON.stringify(L().cando)));
  // level exam
  await p.click('text=Экзамен перехода'); await p.waitForTimeout(300); await p.click('button:has-text("Начать")'); await p.waitForSelector('.opt');

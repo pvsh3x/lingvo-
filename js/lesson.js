@@ -9,8 +9,8 @@ function buildPractice() {
   const pool = weak.slice(0, 14), others = c => shuffle(words.filter(x => x.id !== c.id));
   const ex = [{ type: 'match', pairs: shuffle(pool).slice(0, 5).map(c => [c.front, c.back]) }];
   const items = [];
-  pool.slice(0, 3).forEach(c => items.push({ type: 'choice', q: `Как переводится «${c.front}»?`, options: [c.back, ...others(c).slice(0, 3).map(x => x.back)], answer: 0, explain_ru: c.example }));
-  pool.slice(3, 6).forEach(c => items.push({ type: 'choice', q: `Как сказать «${c.back}»?`, options: [c.front, ...others(c).slice(0, 3).map(x => x.front)], answer: 0, explain_ru: c.example }));
+  pool.slice(0, 3).forEach(c => items.push({ type: 'choice', sk: 'voc', q: `Как переводится «${c.front}»?`, options: [c.back, ...others(c).slice(0, 3).map(x => x.back)], answer: 0, explain_ru: c.example }));
+  pool.slice(3, 6).forEach(c => items.push({ type: 'choice', sk: 'voc', q: `Как сказать «${c.back}»?`, options: [c.front, ...others(c).slice(0, 3).map(x => x.front)], answer: 0, explain_ru: c.example }));
   pool.filter(c => c.example && tokens(c.example).length >= 3 && tokens(c.example).length <= 10).slice(0, 2).forEach(c => items.push({ type: 'listen', answer: c.example, ru: '', extra: others(c).slice(0, 2).map(x => tokens(x.front)[0]).filter(Boolean) }));
   pool.filter(c => tokens(c.front).length >= 2).slice(0, 2).forEach(c => items.push({ type: 'build', ru: c.back, answer: c.front, extra: others(c).slice(0, 3).map(x => tokens(x.front)[0]).filter(Boolean) }));
   pool.slice(6, 7).forEach(c => items.push({ type: 'speak', answer: c.front, ru: c.back }));
@@ -29,7 +29,6 @@ A.openNode = idx => {
   view.name = ''; location.hash = '#lesson';
 };
 A.replay = idx => { A.openNode(idx); };
-A.fixes = () => { if (!(L().wrong || []).length) return toast('Ошибок для разбора пока нет'); view.node = null; view.fixes = true; view.name = ''; location.hash = '#lesson'; };
 function completeNode() {
   const n = view.node; if (!n) return;
   setProg(n.idx + 1); view.node = null; planDone('lesson');
@@ -88,10 +87,6 @@ A.resumeLesson = () => { const s = sessionGet(); if (!s) return route(); view.no
 async function loadLesson() {
   const sv = sessionGet();
   if (view.ready) { view.data = view.ready; view.ready = null; return renderLesson(); } // готовый набор заданий без ИИ (js/verbs.js)
-  if (view.fixes) { view.fixes = false; const beginner = /A0|A1/.test(L().level);
-    const ex = shuffle(wrongDue().length ? wrongDue() : L().wrong || []).slice(0, 10).map(w => prepEx(Object.assign(JSON.parse(JSON.stringify(w.ex)), { _wid: w.id }), beginner)).filter(Boolean);
-    if (!ex.length) { L().wrong = []; save(); toast('Ошибок для разбора пока нет'); return (location.hash = '#home'); }
-    view.data = { lesson: { title_ru: 'Работа над ошибками', topic: 'fixes', _lang: lkey(), words: [], exercises: ex }, step: 'ex', i: 0, correct: 0, combo: 0, best: 0, mistakes: [], boss: false, practice: true, fixSession: true, t0: Date.now() }; return renderLesson(); }
   if (view.custom) { const ls = view.custom, beginner = /A0|A1/.test(L().level); view.custom = null; // урок по своему тексту (js/mytext.js)
     ls.exercises = (ls.exercises || []).map(e => prepEx(e, beginner)).filter(Boolean);
     if (!ls.exercises.length) return setView(errorCard(new Error('В этом уроке не получились задания. Сделай урок по тексту ещё раз'), 'history.back()'));
@@ -131,6 +126,17 @@ async function loadLesson() {
     prefetchLesson(n.idx + 1); setTimeout(same(() => prefetchLesson(n.idx + 2)), 20000); setTimeout(same(() => srvQueueAhead(n.idx + 1)), 3000);
   } catch (e) { if (!left()) setView(errorCard(e, 'A.retryLesson()')); }
 }
+/* Форматы заданий для промптов */
+const EX_FMT = {
+  match: `match: {"type":"match","pairs":[["target word","Russian"]] (5 pairs)}`,
+  choice: `choice: {"type":"choice","q":"question (may be Russian or target)","options":["4 options"],"answer":index,"explain_ru":""}`,
+  build: `build: {"type":"build","ru":"Russian sentence","answer":"its translation in the target language, 3-9 words","extra":["3 distractor words in target language"],"alt":["other fully correct word orders made ONLY from the words of answer; [] if none"],"explain_ru":""}`,
+  listen: `listen: {"type":"listen","answer":"a target-language sentence, 3-8 words","ru":"Russian translation","extra":["3 distractor words"]}`,
+  gap: `gap: {"type":"gap","q":"target sentence with ___ for one missing word","answer":"missing word","options":["the answer + 3 plausible wrong words"],"hint_ru":"Russian translation of the sentence","explain_ru":""}`,
+  translate: `translate: {"type":"translate","ru":"Russian sentence","answer":"best target-language translation","explain_ru":""}`,
+  speak: `speak: {"type":"speak","answer":"target-language sentence to read aloud, 3-10 words","ru":"Russian translation"}`,
+  fix: `fix: {"type":"fix","q":"a natural target-language sentence (6-14 words) with exactly ONE typical learner mistake (the topic practised here)","wrong":"the single wrong word exactly as written in q","answer":"the full corrected sentence","explain_ru":"why, in Russian"}`,
+};
 function lessonSchema(boss) {
   return `JSON schema:
 {"title_ru":"catchy lesson title in Russian","topic":"2-4 word English label",
@@ -140,13 +146,7 @@ function lessonSchema(boss) {
 "real_life":[{"book":"how a textbook says it","real":"how natives actually say it","note_ru":"short note on when/why"}] (2-3 items related to this lesson),
 "pron_tip_ru":"one short pronunciation tip relevant to this lesson's words, in Russian",
 "exercises":[${boss ? 12 : 10} items in this order: ${boss ? 'match, choice, build, listen, gap, translate, speak, build, choice, listen, translate, gap' : 'match, choice, build, listen, gap, translate, speak, build, choice, listen'}.
-  match: {"type":"match","pairs":[["target word","Russian"]] (5 pairs)}
-  choice: {"type":"choice","q":"question (may be Russian or target)","options":["4 options"],"answer":index,"explain_ru":""}
-  build: {"type":"build","ru":"Russian sentence","answer":"its translation in the target language, 3-9 words","extra":["3 distractor words in target language"],"alt":["other fully correct word orders made ONLY from the words of answer; [] if none"],"explain_ru":""}
-  listen: {"type":"listen","answer":"a target-language sentence, 3-8 words","ru":"Russian translation","extra":["3 distractor words"]}
-  gap: {"type":"gap","q":"target sentence with ___ for one missing word","answer":"missing word","options":["the answer + 3 plausible wrong words"],"hint_ru":"Russian translation of the sentence","explain_ru":""}
-  translate: {"type":"translate","ru":"Russian sentence","answer":"best target-language translation","explain_ru":""}
-  speak: {"type":"speak","answer":"target-language sentence to read aloud, 3-10 words","ru":"Russian translation"}]}`;
+  ${['match', 'choice', 'build', 'listen', 'gap', 'translate', 'speak'].map(k => EX_FMT[k]).join('\n  ')}]}`;
 }
 function lessonPrompt(n) {
   const u = units()[n.ui], s = L(), lang = me().lang, boss = n.kind === 'boss';
@@ -155,19 +155,20 @@ function lessonPrompt(n) {
     : PARTS[Math.max(0, Math.min(PARTS.length - 1, (n.part || 1) - 1))];
   const beginner = s.level === 'A0' || s.level === 'A1';
   const prompt = `Language of the lesson: ${langInfo(lang).target}. Create a lesson for the course unit "${u[1]}" (grammar: ${gram(u, lang)}). ${focus}
-Recent learner mistakes — weave in practice for them: ${recentMistakes()}.
+Recent learner mistakes — weave in practice for them: ${recentMistakes()}.${weakPrompt()}
 Known words to recycle sometimes: ${s.cards.filter(c => c.type === 'word').slice(-25).map(c => c.front).join(', ') || 'none'}.
 The text must be about ${lenByLevel} words, lively and memorable (mini-story, dialogue, surprising facts), at the learner's level with a little stretch.${beginner ? ' Learner is a beginner: very short simple sentences, most frequent words, explanations very simple.' : ''}${/C1|C2/.test(s.level) ? ' Use idioms, collocations, nuanced grammar and register.' : ''}
 ${lessonSchema(boss)}`;
-  return prompt + LESSON_RULE + LESSON_QA;
+  return prompt + LESSON_RULE + LESSON_QA + tagRule();
 }
 /* Готовые уроки с сервера на хабе: он генерирует, проверяет и хранит их. Если сервер недоступен — урок пишет телефон */
 const lessonKey = n => `${prefKey(n.idx)}:${n.kind}:${n.part || 0}:v2`;
 const srvLessons = () => syncOn() && !(DB.syncInfo?.noLessonsUntil > Date.now());
-async function srvLesson(n, wait, bg) {
-  const k = lkey(), key = lessonKey(n), name = [me().name, nameIn()];
+const srvLesson = (n, wait, bg) => srvMake(lessonKey(n), lessonPrompt(n), wait, bg);
+async function srvMake(key, prompt, wait, bg) {
+  const k = lkey(), name = [me().name, nameIn()];
   try {
-    const j = await syncApi('/api/lesson', { method: 'POST', timeout: wait ? 125000 : 10000, body: JSON.stringify({ key, system: teacher(), prompt: lessonPrompt(n), review: reviewPrompt(), name: me().name, wait, bg: !!bg }) });
+    const j = await syncApi('/api/lesson', { method: 'POST', timeout: wait ? 125000 : 10000, body: JSON.stringify({ key, system: teacher(), prompt, review: reviewPrompt(), name: me().name, wait, bg: !!bg }) });
     const ls = j.lesson && lessonClean(applyFixes(j.lesson, j.lesson._review), k, name);
     if (ls && !lessonBad(ls, k)) return Object.assign(ls, { _lang: k });
     if (ls) { logErr('srvlesson', lessonBad(ls, k)); syncApi('/api/lesson', { method: 'POST', timeout: 10000, body: JSON.stringify({ key, drop: true }) }).catch(() => { }); } // негодный урок пусть сервер напишет заново
@@ -178,10 +179,11 @@ function srvQueueAhead(idx) { // сервер заранее готовит ещ
   if (!srvLessons()) return;
   for (let i = idx; i < idx + 3 && i < units().length * NODES.length; i++) { const n = nodeInfo(i); if (n.kind === 'lesson' || n.kind === 'boss' || (n.kind === 'practice' && !practiceReady())) srvLesson(Object.assign(n, n.kind === 'practice' ? { kind: 'lesson', part: 5 } : {}), false); }
 }
-async function fetchLesson(n, bg) {
+const fetchLesson = (n, bg) => makeLesson(lessonKey(n), lessonPrompt(n), bg);
+async function makeLesson(key, prompt, bg) {
   // язык, промпт и учителя берём до первого await: во время ожидания язык могут сменить
-  const k = lkey(), sys = teacher(), prompt = lessonPrompt(n), rev = reviewPrompt(), name = [me().name, nameIn()];
-  if (srvLessons()) { const ls = await srvLesson(n, true, bg); if (ls) return ls; }
+  const k = lkey(), sys = teacher(), rev = reviewPrompt(), name = [me().name, nameIn()];
+  if (srvLessons()) { const ls = await srvMake(key, prompt, true, bg); if (ls) return ls; }
   const write = async fast => {
     const ls = lessonClean(await ai(sys, prompt, { temperature: fast ? 0.8 : 0.7, timeout: fast ? 90000 : 120000, fast }), k, name);
     return lessonBad(ls, k) ? ls : proofread(ls, k, name, sys, rev);
@@ -353,11 +355,11 @@ function renderIntro() {
   setView(`
     <div class="lesson-top"><a href="#home" class="icon-btn">✕</a><span class="pill ${me().lang}">${langInfo().flag} ${L().level}</span></div>
     <h1>${esc(ls.title_ru || ls.topic)}</h1>
-    <div class="card"><div class="row"><b class="grow">📖 Прочитай и послушай</b><button class="btn sm soft" onclick="A.sayById(0)">🔊</button></div>
+    ${ls.text ? `<div class="card"><div class="row"><b class="grow">📖 Прочитай и послушай</b><button class="btn sm soft" onclick="A.sayById(0)">🔊</button></div>
       <p style="font-size:19px;white-space:pre-wrap;-webkit-user-select:text;user-select:text">${esc(ls.text)}</p>
-      <details><summary class="muted">Перевод</summary><p class="muted" style="white-space:pre-wrap">${esc(ls.text_ru)}</p></details></div>
-    <div class="card"><b>✨ Новые слова</b>
-      ${(ls.words || []).map((w, i) => `<div class="list-item" onclick="A.sayById(${i + 1})" style="cursor:pointer"><div><b>${esc(w.word)}</b> <span class="muted">— ${esc(w.translation)}</span><div class="small muted">${esc(w.example || '')}</div></div><span>🔊</span></div>`).join('')}</div>
+      <details><summary class="muted">Перевод</summary><p class="muted" style="white-space:pre-wrap">${esc(ls.text_ru)}</p></details></div>` : ''}
+    ${(ls.words || []).length ? `<div class="card"><b>✨ Новые слова</b>
+      ${(ls.words || []).map((w, i) => `<div class="list-item" onclick="A.sayById(${i + 1})" style="cursor:pointer"><div><b>${esc(w.word)}</b> <span class="muted">— ${esc(w.translation)}</span><div class="small muted">${esc(w.example || '')}</div></div><span>🔊</span></div>`).join('')}</div>` : ''}
     ${ls.grammar ? `<div class="card"><b>📐 ${esc(ls.grammar.title_ru)}</b><p>${esc(ls.grammar.explanation_ru)}</p>
       ${(ls.grammar.examples || []).map((e, i) => `<p onclick="A.sayById(${1 + (ls.words || []).length + i})" style="cursor:pointer">🔊 <b>${esc(e.t)}</b><br><span class="small muted">${esc(e.ru)}</span></p>`).join('')}</div>` : ''}
     ${(ls.real_life || []).length ? `<div class="card"><b>💬 Как говорят в жизни</b>${ls.real_life.map(r => `<div class="list-item"><div><span class="small muted">По учебнику:</span> <s class="muted">${esc(r.book)}</s><br><span class="small muted">В жизни:</span> <b onclick="A.say(${attr(r.real)})" style="cursor:pointer">🔊 ${esc(r.real)}</b><div class="small muted">${esc(r.note_ru)}</div></div></div>`).join('')}</div>` : ''}
@@ -513,7 +515,7 @@ Judge if the answer fits the question and is grammatically correct and natural e
 JSON: {"correct":true|false,"corrected":"learner's answer with minimal fixes, as a native would say it","explain_ru":"short friendly comment in Russian: what was wrong or one tip to sound more natural"}`, { temperature: 0.2, fast: true });
       if (!live()) return;
       return result(!!r.correct, r.corrected || val, r.explain_ru, r.correct ? null : { front: val, back: r.corrected || ex.answer, example: r.explain_ru || '' });
-    } catch { if (live()) result(true, ex.answer, 'Проверить не получилось, засчитываю. Вот пример ответа.', null); }
+    } catch { if (!live()) return; d.noEv = true; return result(true, ex.answer, 'Проверить не получилось, засчитываю. Вот пример ответа.', null); }
   }
   if (ex.type === 'choice' || ex.type === 'gap' || ex.type === 'dialog') {
     const ok = d.sel === ex.answer;
@@ -528,7 +530,7 @@ JSON: {"correct":true|false,"corrected":"learner's answer with minimal fixes, as
     return result(ok, ex.answer, ex.type === 'listen' ? ex.ru : ex.explain_ru, ok ? null : { front: ex.type === 'listen' ? '🎧 ' + ex.answer : ex.ru, back: ex.answer, example: ex.type === 'listen' ? ex.ru : (ex.explain_ru || '') });
   }
   if (ex.type === 'speak') {
-    const sc = d.speech ? d.speech.score : 1;
+    const sc = d.speech ? d.speech.score : 1; d.noEv = !d.speech; // без микрофона не знаем, как прозвучало
     return result(sc >= 0.7, ex.answer, d.speech && d.speech.fb ? d.speech.fb : sc >= 0.7 ? (d.speech ? 'Произношение распознано 👍' : '') : 'Попробуй медленнее и чётче. Нажми 🔊, послушай и повтори.', null);
   }
   if (ex.type === 'translate') {
@@ -547,15 +549,16 @@ JSON: {"correct":true|false,"corrected":"learner's sentence with minimal fixes",
   }
 };
 function result(ok, right, explain, mistake, neutral) {
-  const d = view.data, combo = d.combo; d.answered = d.judged = true; d.undo = null;
+  const d = view.data, combo = d.combo, seen = d.lesson.exercises[d.i], track = ok !== null && !seen.retry && !d.noEv; d.answered = d.judged = true; d.undo = null; d.noEv = false;
+  const ev = track ? evAnswer(seen, ok, ok ? '' : heardAnswer(d, seen), right, explain) : ''; if (track && seen._dr) { d.drN = (d.drN || 0) + 1; if (ok) d.drOk = (d.drOk || 0) + 1; }
   if (ok === null) { d.combo = 0; }
   else if (ok) { d.correct++; d.combo++; d.best = Math.max(d.best, d.combo); }
   else { const cur = d.lesson.exercises[d.i]; d.combo = 0; if (mistake && !cur.retry) d.mistakes.push(mistake);
     // ошибка возвращается через три задания, пока ещё помнишь правило (не больше двух раз за урок), и ещё раз завтра
     const again = (cur.retry || 0) < (neutral || cur.type === 'speak' ? 1 : 2) ? Object.assign({}, cur, { retry: (+cur.retry || 0) + 1 }) : null;
     if (again) d.lesson.exercises.splice(Math.min(d.i + 4, d.lesson.exercises.length), 0, again);
-    if (!neutral && APPEAL.includes(cur.type)) d.undo = { val: givenAnswer(d, cur), mistake, again, combo };
-    if (!neutral && !d.fixSession) wrongAdd(cur); else if (!neutral && cur._wid) wrongLater(cur._wid); }
+    if (!neutral && APPEAL.includes(cur.type)) d.undo = { val: givenAnswer(d, cur), mistake, again, combo, ev };
+    if (!neutral) { if (cur._wid) wrongLater(cur._wid); else wrongAdd(cur); } }
   if (ok && d.fixSession) { const cur = d.lesson.exercises[d.i]; if (!cur.retry && cur._wid) wrongDel(cur._wid); }
   if (ok) sfx(d.combo > 0 && d.combo % 5 === 0 ? 'combo' : 'ok'); else if (ok === false && !neutral) sfx('no');
   const cls = ok === null ? '' : ok || neutral ? 'ok' : 'no';
@@ -569,6 +572,11 @@ function result(ok, right, explain, mistake, neutral) {
     ${d.undo?.val ? '<button class="btn ghost sm block" id="appeal" style="margin-bottom:8px" onclick="A.appeal()">Мой ответ тоже верный</button>' : ''}
     <button class="btn block ${ok === false && !neutral ? 'bad' : ok ? 'good' : ''}" onclick="A.nextEx()">Продолжить</button></div>`;
   if (right && d.lesson.exercises[d.i].type === 'form') A.verbSay(d.lesson.exercises[d.i].answer); else if (ok && right && view.data.lesson.exercises[d.i].type !== 'match') speak(right);
+}
+/* Что ответил ученик, для журнала ошибок */
+function heardAnswer(d, ex) {
+  if (ex.type === 'form') return ex.opts ? ex.opts[d.sel] : ($('#ans')?.value || '').trim();
+  return APPEAL.includes(ex.type) ? givenAnswer(d, ex) : ex.type === 'fix' ? ex.q : '';
 }
 /* «Мой ответ тоже верный»: ИИ перепроверяет ответ. Согласен (или проверить нельзя) — ошибка полностью снимается */
 const APPEAL = ['build', 'translate', 'reply', 'gap', 'choice'];
@@ -592,7 +600,8 @@ JSON: {"ok":true|false,"text":"the learner's answer, same words in the same orde
   const un = (list, x) => { const k = list.indexOf(x); if (k >= 0) list.splice(k, 1); };
   un(d.lesson.exercises, u.again); un(d.mistakes, u.mistake);
   if (ex._wid) wrongDel(ex._wid); else { const w = (L().wrong || []).find(x => x.sig === wrongSig(ex)); if (w) wrongDel(w.id); }
-  d.undo = null; d.combo = u.combo;
+  if (u.ev) { evRight(u.ev); if (ex._dr) d.drOk = (d.drOk || 0) + 1; }
+  d.undo = null; d.combo = u.combo; d.noEv = true; // ответ уже в журнале
   if (ex.type === 'build') { ex.alt = [...(Array.isArray(ex.alt) ? ex.alt : []), u.val]; if (aiReady() && !r.trust) altKeep(ex, u.val); } // непроверенное в архив не пишем
   const same = typeof r.text === 'string' && deaccent(norm(r.text)).replace(/ /g, '') === deaccent(norm(u.val)).replace(/ /g, '');
   result(true, same ? r.text : u.val, r.explain_ru || 'Так тоже можно.');
@@ -620,7 +629,7 @@ function finishLesson() {
   d.mins = Math.max(1, Math.round((Date.now() - d.t0) / 60000));
   if (!d.practice && view.node) arcSchedule(view.node.idx, d);
   if (!d.practice && !d.replay) { s.lessons++; s.lastLesson = todayKey(); s.topics.push(d.lesson.topic || d.lesson.title_ru); s.topics = s.topics.slice(-30); }
-  d.added = added; d.step = 'done'; sessionClear(); if (d.fixSession) planDone('fix');
+  d.added = added; d.step = 'done'; sessionClear(); if (d.drill) d.drGap = drillDone(d.drill, Math.round((d.drOk || 0) / Math.max(1, d.drN || 0) * 100)); if (d.fixSession && !(d.solo && wrongDue().length)) planDone('fix');
   if (d.verbs) { verbState().r++; planDone('verbs'); }
   completeNode(); addXP(d.xp); save();
   sfx('done'); confetti();
@@ -637,7 +646,7 @@ function renderDone() {
   const d = view.data;
   setView(`
     <div class="center" style="margin-top:30px">${mascot('wow', 130, 'bounce')}</div>
-    <h1 class="center" style="color:var(--gold-d)">${d.verbs ? 'Глаголы отработаны!' : d.fixSession ? 'Ошибки проработаны! 🩹' : d.ext ? 'Дополнительные задания пройдены! ➕' : d.replay ? 'Урок повторён! 🔁' : d.boss ? 'Юнит покорён! 👑' : d.practice ? 'Тренировка завершена! ⚡' : 'Урок пройден!'}</h1>
+    <h1 class="center" style="color:var(--gold-d)">${d.verbs ? 'Глаголы отработаны!' : d.drill ? (d.drGap === 1 ? 'Тренировка завершена! ⚡' : 'Тема подтянута! 💪') : d.fixSession ? 'Ошибки проработаны! 🩹' : d.ext ? 'Дополнительные задания пройдены! ➕' : d.replay ? 'Урок повторён! 🔁' : d.boss ? 'Юнит покорён! 👑' : d.practice ? 'Тренировка завершена! ⚡' : 'Урок пройден!'}</h1>
     <p class="center">${esc(doneLine(d.acc))}</p>
     <div class="result-stats">
       <div style="border-color:var(--gold)"><small style="background:var(--gold)">Очки</small><b>⚡ ${d.xp}</b></div>
@@ -646,6 +655,7 @@ function renderDone() {
     </div>
     ${d.verbs ? `<button class="btn ghost block" onclick="A.verbs('${d.verbs}')">Ещё раунд</button>` : ''}
     <p class="center muted">${d.verbs ? 'Формы с ошибками спрошу ещё раз завтра' : `${num(d.added, 'новая карточка|новые карточки|новых карточек')} в повторении`}${d.best >= 3 ? ` · лучшая серия 🔥 ${d.best}` : ''}</p>
+    ${d.drill ? `<p class="center small muted">${esc(topicName(d.drill))}: ${d.drGap ? `проверим ещё раз ${d.drGap === 1 ? 'завтра' : 'через ' + num(d.drGap, 'день|дня|дней')}` : 'теперь крепко'}. <a href="#progress">Все темы</a></p>` : ''}
     ${d.nextRep ? `<p class="center small muted">📚 Повторим этот урок ${esc(d.nextRep)}</p>` : ''}
     ${!d.practice && !d.ext && aiReady() ? `<div class="card task" onclick="A.more()" style="cursor:pointer"><div class="ico">➕</div><div class="grow"><b>Ещё 5 заданий по этому уроку</b><div class="small muted">Найди ошибку, ответь своими словами, диалог на слух</div></div></div>` : ''}
     ${d.mistakes.length ? `<div class="card"><b>Работа над ошибками</b>${d.mistakes.map(m => `<div class="list-item"><div><span class="muted">${esc(m.front)}</span><br><b style="color:var(--good-d)">${esc(m.back)}</b><div class="small muted">${esc(m.example)}</div></div></div>`).join('')}</div>` : ''}
@@ -682,7 +692,7 @@ function wrongAdd(ex) {
   const s = L(); s.wrong = s.wrong || [];
   const sig = wrongSig(ex);
   const old = s.wrong.find(w => w.sig === sig); if (old) { old.due = tomorrow(); return; }
-  const { retry, _wid, ...clean } = ex;
+  const { retry, _wid, _dr, ...clean } = ex;
   s.wrong.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), sig, t: Date.now(), due: tomorrow(), ex: JSON.parse(JSON.stringify(clean)) });
   s.wrong = s.wrong.slice(-40); save();
 }
@@ -699,7 +709,7 @@ JSON: {"exercises":[5 items in this order: fix, dialog, reply, gap, translate]}
   dialog: {"type":"dialog","audio":"a short natural dialogue in the target language, 3-4 lines, each line starting with —, using lesson words","q_ru":"comprehension question in Russian","options":["4 short options in Russian"],"answer":index,"explain_ru":"short explanation in Russian"}
   reply: {"type":"reply","q":"an open personal question in the target language about the lesson topic","q_ru":"Russian translation","answer":"a sample natural answer, 1-2 sentences"}
   gap: {"type":"gap","q":"target sentence with ___ for one missing word","answer":"missing word","options":["the answer + 3 plausible wrong words"],"hint_ru":"Russian translation","explain_ru":""}
-  translate: {"type":"translate","ru":"Russian sentence","answer":"best target-language translation","explain_ru":""}` + LESSON_RULE + ' "audio" is a target-language field too.' + LESSON_QA;
+  translate: {"type":"translate","ru":"Russian sentence","answer":"best target-language translation","explain_ru":""}` + LESSON_RULE + ' "audio" is a target-language field too.' + LESSON_QA + tagRule();
 }
 function extPrefetch(ls) {
   if (!aiReady()) return;
