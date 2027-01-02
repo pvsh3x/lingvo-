@@ -96,7 +96,7 @@ function drawRead(st) {
   const next = st.done && libNext('read');
   setView(`<div class="row"><a href="#read" class="icon-btn">←</a><span class="pill ${st.lang}">${langInfo(st.lang).flag} ${st.level}</span><span class="small muted">${st.words} ${plural(st.words, 'слово', 'слова', 'слов')} · ${libMin(st, 'read')} мин</span></div>
     <h1 lang="${st.lang}">${esc(st.title)}</h1><p class="muted">${esc(st.title_ru)}</p>
-    <div class="row"><button class="btn sm ghost" onclick="A.say(${attr(st.sentences.map(x => x.t).join(' '))})">🔊 Вслух</button><button class="btn sm ghost" onclick="view.story.tr=!view.story.tr;A.keepY(()=>drawRead(window.__st))">${v.tr ? 'Скрыть перевод' : 'Перевод'}</button></div>
+    <div class="row"><button class="btn sm ghost" onclick="A.storySay()">🔊 Вслух</button><button class="btn sm ghost" onclick="view.story.tr=!view.story.tr;A.keepY(()=>drawRead(window.__st))">${v.tr ? 'Скрыть перевод' : 'Перевод'}</button></div>
     <p class="small muted">Нажми на слово, чтобы увидеть перевод.</p>
     <article class="rtext" lang="${st.lang}">${pars.map((p, i) => `<p class="${p.who ? 'line' : ''}${i && !p.who && pars[i - 1].who ? ' gap' : ''}">${p.who && (!i || pars[i - 1].who !== p.who) ? `<b>${esc(p.who)}</b> ` : ''}${p.s.map(([x, j]) => tapWords(x.t, j, x.r)).join(st.lang === 'ja' ? '' : ' ')}</p>${v.tr ? `<p class="rtr" lang="ru">${p.s.map(([x]) => esc(x.ru)).join(' ')}</p>` : ''}`).join('')}</article>
     ${storyVocab(st)}${storyQuiz(st, v, 'Понял ли смысл')}

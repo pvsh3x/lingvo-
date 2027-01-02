@@ -30,15 +30,16 @@ function renderSettings() {
       <button class="btn ghost block" style="margin-top:12px" onclick="A.say(${attr(langInfo().hello)})">🔊 Проверить голос</button>
     </div>
     <div class="card"><b>🎙 Голос озвучки</b>
-      ${DB.settings.provider === 'gemini' && (DB.settings.key || srvAI()) ? `<div class="seg" style="margin-top:10px"><button class="${ttsOn() ? 'on' : ''}" onclick="A.ttsMode('ai')">✨ Живые голоса</button><button class="${ttsOn() ? '' : 'on'}" onclick="A.ttsMode('system')">📱 Голоса iPhone</button></div>` : ''}
-      <p class="small muted">${ttsOn() ? 'Нейросетевые голоса Google звучат как живые люди. Нажми на голос, чтобы послушать и выбрать. Первый раз фраза грузится секунду-две, потом звучит сразу.' : 'Нажми на голос, чтобы послушать и выбрать его.'}</p>
+      ${(ownAny() && ownLang(view.voiceLang || p.lang)) || (DB.settings.provider === 'gemini' && (DB.settings.key || srvAI())) ? `<div class="seg wrap" style="margin-top:10px"><button class="${ttsOn(view.voiceLang || p.lang) && (ownOn(view.voiceLang || p.lang) || !(ownAny() && ownLang(view.voiceLang || p.lang))) ? 'on' : ''}" onclick="A.ttsMode('ai')">✨ Живые голоса</button>${(ownAny() && ownLang(view.voiceLang || p.lang)) && DB.settings.provider === 'gemini' && (DB.settings.key || srvAI()) ? `<button class="${ttsOn(view.voiceLang || p.lang) && !ownOn(view.voiceLang || p.lang) ? 'on' : ''}" onclick="A.ttsMode('google')">Голоса Google</button>` : ''}<button class="${ttsOn(view.voiceLang || p.lang) ? '' : 'on'}" onclick="A.ttsMode('system')">📱 Голоса iPhone</button></div>` : ''}
+      <p class="small muted">${ownOn(view.voiceLang || p.lang) ? 'Голоса живут на нашем сервере: без лимитов, а слова, тексты и уроки записываются заранее. Нажми на голос, чтобы послушать и выбрать.' : ttsOn(view.voiceLang || p.lang) ? 'Нейросетевые голоса Google звучат как живые люди. Нажми на голос, чтобы послушать и выбрать. Первый раз фраза грузится секунду-две, потом звучит сразу.' : 'Нажми на голос, чтобы послушать и выбрать его.'}</p>
       <div class="seg wrap">${myLangs(p).map(l => `<button class="${(view.voiceLang || p.lang) === l ? 'on' : ''}" onclick="A.voiceTab('${l}')">${langInfo(l).flag} ${LANGS[l].name}</button>`).join('')}</div>
-      ${ttsOn() ? `<div class="seg" style="margin-top:8px">${TTS_ACCENTS[view.voiceLang || p.lang].map(([k, t]) => `<button class="${ttsCfg(view.voiceLang || p.lang).accent === k ? 'on' : ''}" onclick="A.ttsAccent('${k}')">${t}</button>`).join('')}</div>` : ''}
+      ${ttsOn(view.voiceLang || p.lang) && !ownOn(view.voiceLang || p.lang) ? `<div class="seg" style="margin-top:8px">${TTS_ACCENTS[view.voiceLang || p.lang].map(([k, t]) => `<button class="${ttsCfg(view.voiceLang || p.lang).accent === k ? 'on' : ''}" onclick="A.ttsAccent('${k}')">${t}</button>`).join('')}</div>` : ''}
       <div class="seg" style="margin-top:8px">${[['', 'Все'], ['f', 'Женские'], ['m', 'Мужские']].map(([k, t]) => `<button class="${(view.voiceG || '') === k ? 'on' : ''}" onclick="A.voiceG('${k}')">${t}</button>`).join('')}</div>
       <div id="voiceList" class="voice-list"></div>
-      ${ttsOn() ? `<p class="small muted" style="margin-top:10px">Бесплатный лимит Google на живые голоса небольшой. Всё, что уже прозвучало, сохраняется в телефоне и больше лимит не тратит. Если лимит закончится, на время включится голос iPhone.</p>` : `<details class="small muted" style="margin-top:10px"><summary>Хочешь голоса ещё красивее?</summary>
+      ${ownOn(view.voiceLang || p.lang) ? `<p class="small muted" style="margin-top:10px">Без связи с сервером звучит то, что уже сохранено в телефоне, остальное читает голос телефона.</p>` : ttsOn(view.voiceLang || p.lang) ? `<p class="small muted" style="margin-top:10px">Бесплатный лимит Google на живые голоса небольшой. Всё, что уже прозвучало, сохраняется в телефоне и больше лимит не тратит. Если лимит закончится, на время включится голос iPhone.</p>` : `<details class="small muted" style="margin-top:10px"><summary>Хочешь голоса ещё красивее?</summary>
         <p>На iPhone можно бесплатно скачать улучшенные голоса: Настройки → Универсальный доступ → Read &amp; Speak (Устный контент) → Голоса. Но Safari показывает приложениям не все голоса, поэтому лучше включить «✨ Живые голоса» выше.</p></details>`}
     </div>
+    <div class="card"><b>Сохранённая озвучка</b><p class="small muted">В телефоне: <span id="ttsSize">считаю…</span>. Больше 60 МБ не займёт: давно не звучавшее удаляется само.</p><button class="btn ghost block sm" onclick="A.ttsClear()">Очистить</button></div>
 `,
     more: () => `
     ${syncOn() ? tgCard() : ''}
@@ -233,7 +234,14 @@ const voiceSample = l => l === 'pt' && me().ptVariant === 'br' ? 'Oi! Que bom qu
 function fillVoiceList() {
   const box = document.getElementById('voiceList'); if (!box) return;
   const lang = view.voiceLang || me().lang, g = view.voiceG || '';
-  if (ttsOn()) {
+  ttsSizeShow();
+  if (ownOn(lang)) {
+    const cur = ownVoice(ttsCfg(lang));
+    box.innerHTML = OWN_VOICES.map(([gg, n], i) => g && gg !== g ? '' : `<button class="voice-item ${cur === i ? 'on' : ''}" onclick="A.pickOwnVoice(${i})">
+      <span class="vg">${gg === 'f' ? '♀' : '♂'}</span><span class="grow"><b>${n}</b></span><span class="vplay">${cur === i ? '✓' : '▶'}</span></button>`).join('');
+    return;
+  }
+  if (ttsOn(lang)) {
     const cur = ttsCfg(lang).voice;
     box.innerHTML = AI_VOICES.filter(x => !g || x[1] === g).map(([n, gg, d]) => `<button class="voice-item ${cur === n ? 'on' : ''}" onclick="A.pickAiVoice('${n}')">
       <span class="vg">${gg === 'f' ? '♀' : '♂'}</span><span class="grow"><b>${n}</b><br><span class="small muted">${d}</span></span>
@@ -251,6 +259,7 @@ function fillVoiceList() {
 A.ttsMode = m => { DB.settings.tts = Object.assign({}, DB.settings.tts, { mode: m }); save(); renderSettings(); };
 function setTts(lang, patch) { const t = DB.settings.tts = Object.assign({}, DB.settings.tts); t[lang] = Object.assign({}, t[lang], patch); save(); }
 A.ttsAccent = k => { const lang = view.voiceLang || me().lang; setTts(lang, { accent: k }); renderSettings(); speak(voiceSample(lang), lang); };
+A.pickOwnVoice = i => { const lang = view.voiceLang || me().lang; setTts(lang, { own: i }); fillVoiceList(); speak(voiceSample(lang), lang); setTimeout(voiceDaily, 3000); };
 A.pickAiVoice = n => {
   const lang = view.voiceLang || me().lang; setTts(lang, { voice: n }); fillVoiceList();
   const el = [...document.querySelectorAll('.voice-item')].find(e => e.querySelector('b').textContent === n);

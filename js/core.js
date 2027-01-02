@@ -120,7 +120,7 @@ async function syncNow(full = true) {
     const p = me(), body = { summary: syncSummary(p) }; if (full) body.profile = p;
     const j = await syncApi('/api/sync' + (DB.syncInfo?.force ? '?force=1' : ''), { method: 'PUT', body: JSON.stringify(body) });
     takePartner(j.partner, j.pairStreak);
-    DB.syncInfo = Object.assign(DB.syncInfo || {}, { at: Date.now(), err: '', ai: !!j.ai, srvLessons: j.lessons !== false });
+    DB.syncInfo = Object.assign(DB.syncInfo || {}, { at: Date.now(), err: '', ai: !!j.ai, voice: !!j.voice, srvLessons: j.lessons !== false });
     if (DB.syncInfo.force) delete DB.syncInfo.force; // «не возвращать» действует один раз, дальше сервер снова бережёт копию
     if (j.backupXp && !DB.syncInfo.askedRestore && !restoreAsking) {
       restoreAsking = true;
@@ -329,13 +329,13 @@ const AI_VOICES = [
   ['Puck', 'm', 'жизнерадостный'], ['Achird', 'm', 'дружелюбный'], ['Zubenelgenubi', 'm', 'разговорный'], ['Umbriel', 'm', 'спокойный'], ['Algieba', 'm', 'бархатный'], ['Charon', 'm', 'как диктор'], ['Iapetus', 'm', 'чёткий'],
   ['Sadachbia', 'm', 'живой'], ['Fenrir', 'm', 'эмоциональный'], ['Orus', 'm', 'твёрдый'], ['Schedar', 'm', 'ровный'], ['Enceladus', 'm', 'с придыханием'], ['Algenib', 'm', 'с хрипотцой'], ['Alnilam', 'm', 'решительный'], ['Rasalgethi', 'm', 'серьёзный'], ['Sadaltager', 'm', 'как лектор']];
 const TTS_ACCENTS = { en: [['en-US', '🇺🇸 Американский'], ['en-GB', '🇬🇧 Британский']], es: [['es-ES', '🇪🇸 Испания'], ['es-MX', '🇲🇽 Мексика']], fr: [['fr-FR', '🇫🇷 Франция'], ['fr-CA', '🇨🇦 Квебек']], pt: [['pt-PT', '🇵🇹 Португалия'], ['pt-BR', '🇧🇷 Бразилия']], ja: [['ja-JP', '🇯🇵 Токио']] };
-function ttsCfg(lang) { const li = langInfo(lang); return Object.assign({ voice: li.voice || 'Aoede', accent: li.tts }, ((DB.settings.tts || {})[lang]) || {}); }
-function ttsOn() { const s = DB.settings; return s.provider === 'gemini' && (!!s.key || srvAI()) && (s.tts || {}).mode !== 'system'; }
+function ttsCfg(lang) { const li = langInfo(lang); return Object.assign({ voice: li.voice || 'Aoede', accent: li.tts, own: OWN_DEF[lang] || 0 }, ((DB.settings.tts || {})[lang]) || {}); }
+function ttsOn(lang) { const s = DB.settings; return ownOn(lang) || s.provider === 'gemini' && (!!s.key || srvAI()) && (s.tts || {}).mode !== 'system'; }
 const ttsMem = new Map(), ttsPending = new Map(); let ttsWarned = 0, speakSeq = 0;
 // лимит закончился — помним это и после перезапуска приложения, чтобы не ждать отказа Google на каждое нажатие
 let ttsBlockedUntil = +localStorage.getItem('lingvo-tts-block') || 0;
 let srvTtsBlocked = 0;
-const ttsAvail = () => (srvAI() && Date.now() >= srvTtsBlocked) || (!!DB.settings.key && Date.now() >= ttsBlockedUntil);
+const ttsAvail = lang => ownAvail(lang) || (srvAI() && Date.now() >= srvTtsBlocked) || (!!DB.settings.key && Date.now() >= ttsBlockedUntil);
 function ttsBlock(ms) { ttsBlockedUntil = Date.now() + ms; try { localStorage.setItem('lingvo-tts-block', ttsBlockedUntil); } catch { } }
 const TTS_WAIT = 2500; // дольше не ждём живой голос: говорит голос iPhone, а живой докачивается на следующий раз
 const player = new Audio(); player.preload = 'auto';
@@ -362,21 +362,23 @@ async function ttsModels(g) {
   return s.ttsModels;
 }
 function ttsAudio(text, lang, cfg) { // один запрос на фразу, даже если нажали несколько раз или она уже грузится заранее
-  const c = cfg || ttsCfg(lang), id = `${c.voice}|${c.accent}|${text}`;
+  const c = cfg || ttsCfg(lang), id = ttsId(text, c, lang);
   if (ttsMem.has(id)) return Promise.resolve(ttsMem.get(id));
-  if (!ttsPending.has(id)) { const p = ttsLoad(text, c, id); ttsPending.set(id, p); p.finally(() => ttsPending.delete(id)).catch(() => { }); }
+  if (!ttsPending.has(id)) { const p = ttsLoad(text, c, lang); ttsPending.set(id, p); p.finally(() => ttsPending.delete(id)).catch(() => { }); }
   return ttsPending.get(id);
 }
 // заранее готовим живой голос для фраз, которые почти наверняка прозвучат на этом экране
 function ttsWarm(list, lang) {
-  if (!ttsOn() || !ttsAvail()) return;
   const L = lang || me().lang;
+  if (!ttsOn(L) || !ttsAvail(L)) return;
   [...new Set(list.filter(t => typeof t === 'string' && t.trim() && t.length < 400))].slice(0, 3)
     .reduce((p, t) => p.then(() => ttsAudio(t, L).catch(() => { })), Promise.resolve());
 }
-async function ttsLoad(text, c, id) {
-  const url = 'https://tts.lingvo.local/' + strHash(id);
-  let cache; try { cache = await caches.open('lingvo-tts'); const hit = await cache.match(url); if (hit) { const b = await hit.blob(); ttsMem.set(id, b); return b; } } catch { }
+async function ttsLoad(text, c, lang) {
+  if (ownAvail(cfgLang(c, lang))) { try { return await ownLoad(text, c, lang); } catch (e) { logErr('voice', e.message); } } // свой голос с сервера (js/voices.js), не вышло — Google
+  if (DB.settings.provider !== 'gemini') throw new Error('NO_TTS');
+  const id = `${c.voice}|${c.accent}|${text}`, url = TTS_URL + strHash(id);
+  const { hit, cache } = await ttsCached(url); if (hit) { ttsMem.set(id, hit); return hit; }
   // сначала сервер (общий кэш для обоих, его лимит), потом свой ключ
   if (srvAI() && Date.now() >= srvTtsBlocked) { try { return await ttsFrom(gem(), text, c, id, url, cache); } catch (e) { logErr('srvtts', e.message); if (/QUOTA|NETWORK|TIMEOUT/.test(e.message)) srvTtsBlocked = Date.now() + 10 * 60e3; if (!DB.settings.key) throw e; } }
   if (Date.now() < ttsBlockedUntil) throw new Error('QUOTA');
@@ -400,7 +402,7 @@ async function ttsFrom(g, text, c, id, url, cache) {
         const mime = part.inlineData.mimeType || '';
         const blob = /wav/i.test(mime) || (bytes[0] === 82 && bytes[1] === 73) ? new Blob([bytes], { type: 'audio/wav' }) : pcmToWav(bytes, +((mime.match(/rate=(\d+)/) || [])[1] || 24000));
         ttsMem.set(id, blob);
-        try { cache && await cache.put(url, new Response(blob, { headers: { 'Content-Type': 'audio/wav' } })); } catch { }
+        await ttsKeep(cache, url, blob);
         return blob;
       }
       const msg = await errText(r);
@@ -432,8 +434,8 @@ function speak(text, lang, forceVoice, rate, quick) {
   rate = rate || DB.settings.rate || 0.95;
   if (!text) return;
   const L = lang || me().lang;
-  if (!forceVoice && !quick && ttsOn() && ttsAvail()) {
-    stopSpeech(); const seq = ++speakSeq, id = `${ttsCfg(L).voice}|${ttsCfg(L).accent}|${text}`;
+  if (!forceVoice && !quick && ttsOn(L) && ttsAvail(L)) {
+    stopSpeech(); const seq = ++speakSeq, id = ttsId(text, ttsCfg(L), L);
     if (!ttsMem.has(id)) setTimeout(() => { if (seq === speakSeq && !ttsMem.has(id)) sysSpeak(text, L, null, rate); }, TTS_WAIT);
     ttsAudio(String(text), L).then(b => seq === speakSeq && playBlob(b, rate / 0.95, seq)).catch(e => {
       if (seq !== speakSeq) return;

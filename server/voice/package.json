@@ -1,0 +1,17 @@
+{
+  "name": "lingvo-voice",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "service.js",
+  "scripts": {
+    "start": "node service.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@breezystack/lamejs": "1.2.7",
+    "sherpa-onnx-node": "2.0.4"
+  }
+}

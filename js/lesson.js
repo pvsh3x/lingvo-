@@ -69,7 +69,7 @@ function prefetchLesson(idx) {
   const n = nodeInfo(idx); if (n.kind === 'talk' || (n.kind === 'practice' && practiceReady())) return prefetchLesson(idx + 1);
   if (n.kind === 'practice') Object.assign(n, { kind: 'lesson', part: 5 }); // так же, как в loadLesson и на сервере: один ключ урока
   const k = prefKey(idx); if (prefStore()[k] || pending[k]) return;
-  pending[k] = fetchLesson(n, true).then(ls => { const st = prefStore(); st[k] = ls; lsSet(PREF_KEY, JSON.stringify(st)); return ls; }).finally(() => setTimeout(() => delete pending[k], 0));
+  pending[k] = fetchLesson(n, true).then(ls => { const st = prefStore(); st[k] = ls; lsSet(PREF_KEY, JSON.stringify(st)); voicePrepare(lessonPhrases(ls), (ls._lang || '').slice(0, 2)); return ls; }).finally(() => setTimeout(() => delete pending[k], 0));
   pending[k].catch(() => { });
 }
 function takePrefetched(k) { const st = prefStore(), ls = st[k]; if (ls) { delete st[k]; lsSet(PREF_KEY, JSON.stringify(st)); } return ls && langOk(ls) ? ls : null; }

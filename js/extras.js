@@ -163,15 +163,14 @@ function drawStory(st) {
   const v = view.story && view.story.id === st.id && !view.story.read ? view.story : (view.story = { id: st.id, tr: false, text: false, ans: {} });
   window.__st = st; const lang = st.lang;
   if (v.dict) return drawDictation(st, v.dict);
-  const full = st.sentences.map(x => x.t).join(' ');
   setView(`<div class="row"><a href="#story" class="icon-btn">←</a><span class="pill ${lang}">${langInfo(lang).flag} ${st.level}</span></div>
     <h1>${esc(st.title)}</h1><p class="muted">${esc(st.title_ru || '')}</p>
     <div class="card center"><p class="small muted">Шаг 1. Послушай историю целиком, лучше без текста. Потом ещё раз с текстом.</p>
-      <div class="big-audio"><button onclick="A.say(${attr(full)})">🔊</button><button class="slow" onclick="A.slow(${attr(full)})">🐢</button></div></div>
+      <div class="big-audio"><button onclick="A.storySay()">🔊</button><button class="slow" onclick="A.storySay(1)">🐢</button></div></div>
     ${v.text ? `<div class="card"><div class="row"><b class="grow">Шаг 2. Текст и shadowing</b><button class="btn sm ghost" onclick="view.story.tr=!view.story.tr;drawStory(window.__st)">${v.tr ? 'Скрыть перевод' : 'Перевод'}</button></div>
       <p class="small muted">Нажми 🔊, послушай фразу и сразу повтори её вслух тем же темпом и с той же интонацией${canMic() ? ', потом нажми 🎤 и запиши себя' : ''}.</p>
       <p class="small muted">Нажми на любое слово, чтобы увидеть перевод.</p>
-      ${st.sentences.map((x, j) => `<div class="list-item"><div class="grow">${x.who ? `<small class="muted">${esc(x.who)}</small><br>` : ''}<span>${tapWords(x.t, j, x.r)}</span>${v.tr ? `<div class="small muted">${esc(x.ru)}</div>` : ''}<div class="small" id="ss${j}"></div></div><div class="row"><button class="icon-btn" onclick="A.say(${attr(x.t)})">🔊</button>${canMic() ? `<button class="icon-btn" id="ssb${j}" onclick="A.storyShadow(${j})">🎤</button>` : ''}</div></div>`).join('')}</div>
+      ${st.sentences.map((x, j) => `<div class="list-item"><div class="grow">${x.who ? `<small class="muted">${esc(x.who)}</small><br>` : ''}<span>${tapWords(x.t, j, x.r)}</span>${v.tr ? `<div class="small muted">${esc(x.ru)}</div>` : ''}<div class="small" id="ss${j}"></div></div><div class="row"><button class="icon-btn" onclick="A.lineSay(${j})">🔊</button>${canMic() ? `<button class="icon-btn" id="ssb${j}" onclick="A.storyShadow(${j})">🎤</button>` : ''}</div></div>`).join('')}</div>
     ${storyVocab(st)}
     <a class="card task" onclick="view.story.dict={i:0,res:[]};drawStory(window.__st)"><div class="ico">✍️</div><div class="grow"><b>Диктант по истории</b><div class="small muted">Слушаешь фразу и пишешь её. Лучшая тренировка на слух и орфографию${st.dictBest != null ? ` · рекорд ${st.dictBest}%` : ''}</div></div></a>
     ${storyQuiz(st, v, 'Шаг 3. Вопросы')}`
@@ -225,7 +224,7 @@ function drawDictation(st, d) {
   const x = st.sentences[d.i], r = d.cur;
   setView(`<div class="row"><a class="icon-btn" onclick="view.story.dict=null;drawStory(window.__st)">←</a><b class="grow">✍️ Диктант · ${d.i + 1}/${st.sentences.length}</b></div>
     <div class="card center"><p class="small muted">Послушай и напиши, что услышал${sweet() ? 'а' : ''}. Можно слушать сколько угодно раз.</p>
-      <div class="big-audio"><button onclick="A.say(${attr(x.t)})">🔊</button><button class="slow" onclick="A.slow(${attr(x.t)})">🐢</button></div></div>
+      <div class="big-audio"><button onclick="A.lineSay(${d.i})">🔊</button><button class="slow" onclick="A.lineSay(${d.i},1)">🐢</button></div></div>
     <textarea id="dict" style="min-height:90px" placeholder="Пиши здесь…" ${r ? 'disabled' : ''}>${esc(d.typed || '')}</textarea>
     ${r ? `<div class="card"><b>${r.score >= 90 ? '✅' : r.score >= 60 ? '🟡' : '🔴'} ${r.score}%</b>
       <p class="dict-diff">${r.out.map(([k, w, g]) => k === 'ok' ? `<span class="${norm(w) !== norm(g) ? 'dd-acc' : ''}">${esc(w)}</span>` : k === 'miss' ? `<span class="dd-miss">${esc(w)}</span>` : `<s class="dd-extra">${esc(g)}</s>`).join(' ')}</p>

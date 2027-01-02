@@ -8,6 +8,7 @@ import * as webpush from 'web-push';
 import { phraseOfDay, PHRASES } from './phrases.js';
 import { createLessons } from './lessons.js';
 import { createProxy } from './proxy.js';
+import { createVoice, okPhrase } from './voice.js';
 
 const ENV = process.env;
 const PORT = +(ENV.PORT || 8080);
@@ -40,6 +41,7 @@ function keepBroken(f) { try { if (fs.existsSync(f)) { fs.renameSync(f, f + '.br
 try { S = Object.assign(S, JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'))); } catch { keepBroken(STATE_FILE); }
 for (const id of Object.keys(USERS)) S.users[id] = Object.assign({ remindAt: '19:00', remind2: true, muted: false, sent: {} }, S.users[id] || {});
 const PROXY = createProxy({ dataDir: DATA, key: ENV.GEMINI_KEY || '' });
+const VOICE = createVoice({ dataDir: DATA, url: (ENV.VOICE_URL || '').replace(/\/+$/, ''), maxMb: +(ENV.VOICE_CACHE_MB || 400) });
 const LESSONS = createLessons({ dataDir: DATA, key: ENV.GEMINI_KEY || '', models: ENV.GEMINI_MODELS });
 
 /* ---------- Веб-пуш (iPhone и др.): ключи VAPID создаются сами при первом запуске ---------- */
@@ -141,7 +143,7 @@ const server = http.createServer(async (req, res) => {
     } : {});
     return res.end();
   }
-  if (p === '/health') return send(res, 200, { ok: true, time: parts(), lessons: LESSONS.enabled ? LESSONS.stats : 'off', ai: PROXY.enabled ? PROXY.stats : 'off' }, origin);
+  if (p === '/health') return send(res, 200, { ok: true, time: parts(), lessons: LESSONS.enabled ? LESSONS.stats : 'off', ai: PROXY.enabled ? PROXY.stats : 'off', voice: VOICE.info }, origin);
   const id = auth(req);
   if (!id) return send(res, 401, { error: 'unauthorized' }, origin);
   const U = S.users[id];
@@ -150,7 +152,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, {
         user: id, name: USERS[id].name, partner: publicSummary(USERS[id].partner), pairStreak: pairStreak(),
         bot: bot.username ? { username: bot.username, link: `https://t.me/${bot.username}?start=${linkCode(id)}`, linked: !!U.chatId } : null,
-        remindAt: U.remindAt, muted: U.muted, lessons: LESSONS.enabled, ai: PROXY.enabled, backupAt: U.profileAt || null, pushKey: VAPID.publicKey, pushCount: (U.push || []).length,
+        remindAt: U.remindAt, muted: U.muted, lessons: LESSONS.enabled, ai: PROXY.enabled, voice: VOICE.enabled, backupAt: U.profileAt || null, pushKey: VAPID.publicKey, pushCount: (U.push || []).length,
       }, origin);
     }
     if (p === '/api/sync' && req.method === 'PUT') {
@@ -168,7 +170,7 @@ const server = http.createServer(async (req, res) => {
       }
       saveState();
       if (!was && studiedToday(id)) onStudied(id).catch(e => console.error('notify', e.message));
-      return send(res, 200, { ok: true, partner: publicSummary(USERS[id].partner), pairStreak: pairStreak(), backupXp, ai: PROXY.enabled, lessons: LESSONS.enabled }, origin);
+      return send(res, 200, { ok: true, partner: publicSummary(USERS[id].partner), pairStreak: pairStreak(), backupXp, ai: PROXY.enabled, voice: VOICE.enabled, lessons: LESSONS.enabled }, origin);
     }
     if (p === '/api/backup' && req.method === 'GET') {
       const f = path.join(DATA, 'profiles', id + '.json');
@@ -197,6 +199,22 @@ const server = http.createServer(async (req, res) => {
         }
         return send(res, 404, { error: 'not found' }, origin);
       } catch (e) { return send(res, 502, { error: String(e.message || e).slice(0, 200) }, origin); }
+    }
+    if (p === '/api/voice' && req.method === 'POST') { // { text, lang, voice } → готовый MP3
+      const b = await readBody(req, 10000);
+      if (!okPhrase(b)) return send(res, 400, { error: 'bad phrase' }, origin);
+      if (!VOICE.enabled) return send(res, 503, { error: 'voice off' }, origin);
+      try {
+        const mp3 = await VOICE.say(b);
+        res.writeHead(200, Object.assign({ 'Content-Type': 'audio/mpeg', 'Content-Length': mp3.length, 'Cache-Control': 'no-store' }, origin ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {}));
+        return res.end(mp3);
+      } catch (e) { return send(res, 502, { error: String(e.message || e).slice(0, 200) }, origin); }
+    }
+    if (p === '/api/voice/prepare' && req.method === 'POST') { // { items: [{ text, lang, voice }] } — записать заранее, в фоне
+      const b = await readBody(req, 2e6);
+      if (!Array.isArray(b.items)) return send(res, 400, { error: 'no items' }, origin);
+      if (!VOICE.enabled) return send(res, 503, { error: 'voice off' }, origin);
+      return send(res, 200, VOICE.prepare(b.items.slice(0, 3000)), origin);
     }
     if (p === '/api/lesson' && req.method === 'POST') {
       if (!LESSONS.enabled) return send(res, 503, { error: 'lessons off' }, origin);
