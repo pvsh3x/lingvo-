@@ -34,7 +34,7 @@ function renderTalk() {
     let sc;
     if (id === 'unit') { const n = view.node || { ui: Math.min(Math.floor(prog() / NODES.length), units().length - 1) }; const u = units()[n.ui];
       sc = { id: 'unit', e: u[4], t: u[0], role: `a character in this situation: ${u[5]}. Steer the talk to the unit theme "${u[1]}" and naturally make the learner use: ${gram(u)}` }; }
-    else if (id === 'exam') { const ex = exOf(); sc = { id: 'exam', e: '🎙', t: ex.name + ' · устная часть', role: ex.speak, exam: ex.name }; }
+    else if (id === 'exam') { const ex = exOf(); sc = { id: 'exam', e: '🎙', t: exFull() + ' · устная часть', role: ex.speak, exam: ex.name, crit: ex.speakCrit }; }
     else sc = id === 'own' ? { id: 'own', e: '🎭', t: 'Своя ситуация', role: `a fitting character in this situation described by the learner (in Russian): "${view.data.ownRole || 'free chat'}"` } : SCENARIOS.find(s => s.id === id) || SCENARIOS[0];
     view.name = 'talk'; view.data = { id, sc, ctx: lessonCtx(), msgs: [], fixes: [], words: [], busy: true, goal: id === 'unit' ? 6 : 0 };
     drawTalk(); talkTurn(null); return;
@@ -123,7 +123,7 @@ A.endTalk = async () => {
     setView(spinner('Экзаменатор выставляет оценку…'));
     try {
       const transcript = d.msgs.map(m => (m.role === 'user' ? 'CANDIDATE: ' : 'EXAMINER: ') + m.text).join('\n');
-      d.examResult = await ai(teacher(), `You are an official ${d.sc.exam} speaking examiner. Assess the candidate's performance from this transcript (typed or dictated, so ignore punctuation).\n${transcript}\nUse official ${d.sc.exam === 'IELTS' ? 'IELTS Speaking band descriptors: Fluency and Coherence, Lexical Resource, Grammatical Range and Accuracy, Pronunciation (estimate from text, say it is approximate), each 0-9, overall band' : exOf().speakCrit}.
+      d.examResult = await ai(teacher(), `You are an official ${d.sc.exam} speaking examiner. Assess the candidate's performance from this transcript (typed or dictated, so ignore punctuation).\n${transcript}\nUse official ${d.sc.exam === 'IELTS' ? 'IELTS Speaking band descriptors: Fluency and Coherence, Lexical Resource, Grammatical Range and Accuracy, Pronunciation (estimate from text, say it is approximate), each 0-9, overall band' : d.sc.crit || exOf().speakCrit}.
 JSON: {"overall":"overall band/score as a short string","criteria":[{"name":"","score":"","comment_ru":""}],"summary_ru":"2-3 sentences","tips_ru":["3 concrete tips to raise the score"],"phrases":[{"word":"useful natural phrase for this exam","translation":"Russian"}] (4)}`, { temperature: 0.3, timeout: 120000 });
       (d.examResult.phrases || []).forEach(w => d.words.push(w)); logExam('speak', d.examResult.overall, lang);
     } catch (e) { d.examResult = { overall: '—', criteria: [], summary_ru: 'Не удалось получить оценку: ' + e.message, tips_ru: [] }; }
@@ -169,14 +169,14 @@ function renderWrite() {
   if (!d.task) return;
   setView(`
     <div class="row"><a href="#learn" class="icon-btn">←</a><b class="grow">✍️ Письмо</b><button class="btn sm ghost" onclick="A.newWrite()">🎲 Другая тема</button></div>
-    <div class="card"><p><b>${esc(d.task.task_ru)}</b></p><p class="small muted">${esc(d.task.task)}</p>
+    <div class="card"><p><b>${esc(d.task.task_ru)}</b></p><p class="small muted" style="white-space:pre-wrap">${esc(d.task.task)}</p>
       ${(d.task.useful || []).length ? `<p class="small">Можно использовать: ${d.task.useful.map(esc).join(', ')}</p>` : ''}</div>
     <textarea id="txt" style="min-height:220px" placeholder="Пиши здесь… (от ${num(+d.task.min_words || 50, 'слова|слов|слов')})" oninput="A.wc(this)">${esc(d.draft || '')}</textarea>
     <div class="row"><p class="small muted grow" id="wc">0 слов</p>${d.exam ? (d.timer ? `<b id="wtimer" class="pill"></b>` : `<button class="btn sm soft" onclick="A.examTimer()">⏱ Как на экзамене: ${examMin(d.exam)} мин</button>`) : ''}</div>
     <button class="btn block" onclick="A.checkWrite()">Проверить</button>`);
   if (d.timer) tickTimer();
 }
-const examMin = ex => ({ w2: 40, w1g: 20, t1: 40, t2: 40, pe: 60, pe1: 45 })[ex[0]] || 40;
+const examMin = ex => ex[4] || ({ w2: 40, w1g: 20, w1a: 20, t1: 40, t2: 40, pe: 60, pe1: 45 })[ex[0]] || 40;
 let wTimerInt = null;
 function tickTimer() {
   clearInterval(wTimerInt);

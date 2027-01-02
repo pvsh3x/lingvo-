@@ -57,7 +57,14 @@ const PRON = {
   ],
 };
 /* Экзамен языка: у португальского свой для Бразилии */
-const exOf = (lang = me().lang) => lang === 'pt' && me().ptVariant === 'br' ? EXAMS.ptbr : EXAMS[lang];
+const exBase = (lang = me().lang) => lang === 'pt' && me().ptVariant === 'br' ? EXAMS.ptbr : EXAMS[lang];
+/* Вариант экзамена: модуль IELTS (AC, GT) или уровень DELE. Пока не выбран: Academic и ближайший к своему уровню DELE */
+function examMod(lang = me().lang) {
+  const lv = exBase(lang).lv; if (!lv) return ''; const m = me().exams?.[lang]?.mod; if (lv[m]) return m;
+  return lang === 'en' ? 'AC' : { A0: 'A1', C2: 'C1' }[me().langs[lang]?.level] || me().langs[lang]?.level || 'B2';
+}
+const exOf = (lang = me().lang) => { const ex = exBase(lang), m = ex.lv ? examMod(lang) : ''; return m ? Object.assign({}, ex, ex.lv[m]) : ex; };
+const exFull = (lang = me().lang) => exOf(lang).name + (lang === 'es' ? ' ' + examMod(lang) : ''); // «DELE A2»
 const PRON_KEY = 'lingvo-pron';
 function renderPron() {
   const i = location.hash.split('/')[1];
@@ -264,7 +271,33 @@ const EXAMS = {
   es: { name: 'DELE', writing: [
     ['t1', 'Expresión escrita — Tarea 1 (B2)', 'DELE B2 Expresión e interacción escritas, Tarea 1: a letter/email or forum reply reacting to a given situation or text, 150-180 words', 150],
     ['t2', 'Expresión escrita — Tarea 2 (B2)', 'DELE B2 Expresión e interacción escritas, Tarea 2: article, review, opinion text or report based on given data, 150-180 words', 150],
-  ], targets: ['B2', 'C1'], crit: 'DELE B2 criteria (Adecuación a la tarea, Coherencia, Corrección, Alcance; each 0-3) and say whether it would likely be APTO',
+  ], targets: ['A1', 'A2', 'B1', 'B2', 'C1'], def: 'B2', lv: {
+    A1: { writing: [
+      ['a1t1', 'Expresión escrita — Tarea 1 (A1)', 'DELE A1 Expresión e interacción escritas, Tarea 1: a simple form or online profile with 4-6 fields and two or three short personal questions to answer, 15-25 words in total', 15, 10],
+      ['a1t2', 'Expresión escrita — Tarea 2 (A1)', 'DELE A1 Expresión e interacción escritas, Tarea 2: a short e-mail, postcard or note to a friend with 3-4 very simple points to cover (who, where, when, what you like), 30-40 words', 30, 15],
+    ], crit: 'DELE A1 criteria (Adecuación al género discursivo, Coherencia, Corrección, Alcance; each 0-3, expecting only A1 language) and say whether it would likely be APTO',
+      speakCrit: 'DELE A1 oral criteria: Coherencia, Fluidez, Corrección, Alcance, each 0-3, expecting only A1 language, and Calificación holística; say whether it would likely be APTO',
+      speak: 'an official DELE A1 oral examiner (Expresión e interacción orales). Run a realistic test: Tarea 1 (the candidate introduces themselves for 1-2 minutes: name, age, nationality, job or studies, languages, character), Tarea 2 (the candidate talks about ONE everyday topic such as family, home, food or daily routine, offer three to choose from), Tarea 3 (a short conversation about the first two parts; at the end ask the candidate to ask YOU two simple questions and answer them). Use only very short, simple A1 sentences in the present tense. Ask ONE question at a time, in Spanish, slow, warm and patient' },
+    A2: { writing: [
+      ['a2t1', 'Expresión escrita — Tarea 1 (A2)', 'DELE A2 Expresión e interacción escritas, Tarea 1: a short e-mail or letter from a friend or acquaintance (give its full text, 50-60 words) that the candidate must answer covering 4 points, 60-70 words', 60, 20],
+      ['a2t2', 'Expresión escrita — Tarea 2 (A2)', 'DELE A2 Expresión e interacción escritas, Tarea 2: a simple composition about the past or about a person (a trip, a birthday, a biography from given facts) with 4-5 guiding questions, 70-80 words', 70, 25],
+    ], crit: 'DELE A2 criteria (Adecuación al género discursivo, Coherencia, Corrección, Alcance; each 0-3, expecting only A2 language) and say whether it would likely be APTO',
+      speakCrit: 'DELE A2 oral criteria: Coherencia, Fluidez, Corrección, Alcance, each 0-3, expecting only A2 language, and Calificación holística; say whether it would likely be APTO',
+      speak: 'an official DELE A2 oral examiner (Expresión e interacción orales). Run a realistic test: Tarea 1 (the candidate talks for 2-3 minutes about an everyday topic, offer two to choose from and give 3-4 guiding points), Tarea 2 (you describe a photo of an everyday scene in words; the candidate says who the people are, where they are, what they are doing and what will happen), Tarea 3 (a role-play in the situation of that photo, such as a shop, a hotel or a doctor: you play the other person). Use simple A2 sentences. Ask ONE question at a time, in Spanish, friendly and patient' },
+    B1: { writing: [
+      ['b1t1', 'Expresión escrita — Tarea 1 (B1)', 'DELE B1 Expresión e interacción escritas, Tarea 1: an e-mail or forum message (give its full text) that the candidate must answer covering 4-5 points, 100-120 words', 100, 30],
+      ['b1t2', 'Expresión escrita — Tarea 2 (B1)', 'DELE B1 Expresión e interacción escritas, Tarea 2: a composition, diary entry or article that tells an experience and gives an opinion, with 4-5 guiding points, offer two topics to choose from, 130-150 words', 130, 30],
+    ], crit: 'DELE B1 criteria (Adecuación al género discursivo, Coherencia, Corrección, Alcance; each 0-3, expecting B1 language) and say whether it would likely be APTO',
+      speakCrit: 'DELE B1 oral criteria: Coherencia, Fluidez, Corrección, Alcance, each 0-3, expecting B1 language, and Calificación holística; say whether it would likely be APTO',
+      speak: 'an official DELE B1 oral examiner (Expresión e interacción orales). Run a realistic test: Tarea 1 (the candidate speaks for 2-3 minutes on one of two topics with guiding points), Tarea 2 (3-4 follow-up questions about that topic and their experience), Tarea 3 (you describe a photo in words; the candidate describes the scene and answers questions about it), Tarea 4 (a role-play related to the photo where something must be solved or arranged: you play the other person). Ask ONE question at a time, in clear Spanish, neutral and friendly' },
+    B2: {},
+    C1: { writing: [
+      ['c1t1', 'Expresión escrita — Tarea 1 (C1)', 'DELE C1 (2024 format) Expresión e interacción escritas, Tarea 1: a formal text (report, letter, review or article) that sums up a talk and gives a reasoned opinion on it. The real exam plays a recording, so give the transcript of the talk instead (about 250 words), 220-250 words', 220, 45],
+      ['c1t2', 'Expresión escrita — Tarea 2 (C1)', 'DELE C1 (2024 format) Expresión e interacción escritas, Tarea 2: a formal text for a given reader (complaint, report, article or review) based on a short written prompt or data, offer two options to choose from, 180-220 words', 180, 35],
+    ], crit: 'DELE C1 criteria (Adecuación al género discursivo, Coherencia, Corrección, Alcance; each 0-3, expecting C1 language: range, register and precision) and say whether it would likely be APTO',
+      speakCrit: 'DELE C1 oral criteria: Coherencia, Fluidez, Corrección, Alcance, each 0-3, expecting C1 language, and Calificación holística; say whether it would likely be APTO',
+      speak: 'an official DELE C1 oral examiner (Expresión e interacción orales). Run a realistic test: Tarea 1 (give a dense text of about 150 words; the candidate presents its main ideas and their own view), Tarea 2 (a demanding conversation about that topic: ask for reasons, nuances and counter-examples), Tarea 3 (an informal negotiation: give four options for a decision, for example a poster or a project, defend a different choice and reach an agreement). Ask ONE question at a time, in rich natural Spanish, neutral and friendly' },
+  }, crit: 'DELE B2 criteria (Adecuación a la tarea, Coherencia, Corrección, Alcance; each 0-3) and say whether it would likely be APTO',
   speakCrit: 'DELE B2 oral criteria: Coherencia, Fluidez, Corrección, Alcance, each 0-3, and Calificación holística; say whether it would likely be APTO',
   speak: 'an official DELE B2 oral examiner (Expresión e interacción orales). Run a realistic test: Tarea 1 (the candidate gives a short opinion on proposals about a problem, then you discuss), Tarea 2 (describe a photo situation in words and imagine what happens, then talk about personal experience), Tarea 3 (comment on survey data and give opinion). Ask ONE question at a time, in Spanish, neutral and friendly' },
   fr: { name: 'DELF', writing: [
@@ -292,6 +325,7 @@ const EXAMS = {
     speakCrit: 'Celpe-Bras oral grid: compreensão, competência interacional, fluência, adequação lexical, adequação gramatical, pronúncia (estimate from text, say it is approximate), each 0-5; give the certificate level it corresponds to',
     speak: 'an official Celpe-Bras oral examiner (interação face a face). Run a realistic test: 5 minutes of personal questions, then describe in words an image or short text on a social topic, ask the candidate to comment and compare with their country, then discuss. Ask ONE question at a time, in Brazilian Portuguese, friendly' },
 };
+EXAMS.en.lv = { AC: { writing: [EXAMS.en.writing[0], ['w1a', 'Writing Task 1 — отчёт по данным (Academic)', 'IELTS Academic Writing Task 1 report: describe and compare the main features of one set of data (a table, chart, process or two maps). There is no picture, so give the data in words or as a small plain-text table: one row per line, columns separated by " | ". 150+ words, 20 minutes', 150]] }, GT: {} };
 /* План к дате экзамена: сколько осталось, что делать на этой неделе, история результатов */
 function logExam(type, score, lang) { const p = me(); p.examLog = (p.examLog || []).concat({ lang: lang || p.lang, type, score: String(score || '—'), at: Date.now() }).slice(-60); save(); }
 function weekStart() { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return +d; }
@@ -311,8 +345,8 @@ function examPlanCard(p) {
   const hist = (p.examLog || []).filter(x => x.lang === lang).slice(-6).reverse();
   return `<div class="card"><b>📅 Мой экзамен</b>
     <div class="row"><div class="grow"><label>Дата</label><input type="date" value="${esc(e.date || '')}" onchange="A.examSet('date',this.value)"></div>
-    <div class="grow"><label>Цель</label><select onchange="A.examSet('target',this.value)">${targets.map(t => `<option ${(e.target || targets[1]) === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
-    ${ep ? `<p style="margin-top:10px"><b>${ep.days > 0 ? 'До экзамена ' + num(ep.days, 'день|дня|дней') : 'Экзамен сегодня. Удачи!'}</b> · цель ${esc(ep.target || targets[1])}</p><p class="small muted">${phaseTxt[ep.phase]}</p>
+    <div class="grow"><label>Цель</label><select onchange="A.examSet('target',this.value)">${targets.map(t => `<option ${(e.target || ex.def || targets[1]) === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
+    ${ep ? `<p style="margin-top:10px"><b>${ep.days > 0 ? 'До экзамена ' + num(ep.days, 'день|дня|дней') : 'Экзамен сегодня. Удачи!'}</b> · цель ${esc(ep.target || ex.def || targets[1])}</p><p class="small muted">${phaseTxt[ep.phase]}</p>
       <div class="quests">${[['read', 'Чтение'], ['listen', 'Аудирование'], ['write', 'Письмо'], ['speak', 'Устная часть']].filter(([k]) => ep.need[k]).map(([k, t], i) => `<div class="quest ${ep.wk[k] >= ep.need[k] ? 'ok' : ''}"><span class="qc">${ep.wk[k] >= ep.need[k] ? '✓' : ''}</span>${t}${i ? '' : ' на этой неделе'}: ${ep.wk[k]}/${ep.need[k]}</div>`).join('')}
       <div class="quest"><span class="qc"></span>Каждый день: карточки и одна история или урок</div></div>` : `<p class="small muted" style="margin-top:8px">Укажи дату, и я составлю план по неделям и буду напоминать на главной.</p>`}
     ${hist.length ? `<p class="small" style="margin-top:10px"><b>Последние результаты:</b> ${hist.map(x => `${{ read: '📖', listen: '🎧', write: '✍️' }[x.type] || '🗣'} ${esc(x.score)}`).join(' · ')}</p>` : ''}</div>`;
@@ -321,11 +355,12 @@ A.examSet = (k, v) => { const p = me(); p.exams = p.exams || {}; p.exams[p.lang]
 function renderExam() {
   const lang = me().lang, ex = exOf(lang), xt = hasXt(lang), tab = xt ? xtTab() : ''; // чтение и аудирование есть у IELTS и DELE
   setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div><h1>🎓 ${ex.name}</h1>${langSwitch()}
-    <p class="muted">Задания в формате настоящего экзамена с оценкой по официальным критериям. Цель — уровень B2–C1.</p>
+    <p class="muted">Задания в формате настоящего экзамена с оценкой по официальным критериям.</p>
+    ${examPick()}
     ${examPlanCard(me())}
     ${xt ? xtTabs(tab) : ''}${tab === 'read' || tab === 'listen' ? xtList(tab) : ''}
     ${tab && tab !== 'write' ? '' : `${xt ? '' : '<h2>✍️ Письмо</h2>'}
-    ${ex.writing.map(w => `<a class="card task" onclick="A.examWrite('${w[0]}')"><div class="ico">📝</div><div class="grow"><b>${esc(w[1])}</b><div class="small muted">от ${num(w[3], lang === 'ja' ? 'знака|знаков|знаков' : 'слова|слов|слов')} · оценка как на экзамене</div></div></a>`).join('')}`}
+    ${ex.writing.map(w => `<a class="card task" onclick="A.examWrite('${w[0]}')"><div class="ico">📝</div><div class="grow"><b>${esc(w[1])}</b><div class="small muted">от ${num(w[3], lang === 'ja' ? 'знака|знаков|знаков' : 'слова|слов|слов')} · ${num(examMin(w), 'минута|минуты|минут')} · оценка как на экзамене</div></div></a>`).join('')}`}
     ${tab && tab !== 'speak' ? '' : `${xt ? '' : '<h2>🗣 Устная часть</h2>'}
     <a class="card task" href="#talk/exam"><div class="ico">🎙</div><div class="grow"><b>Разговор с экзаменатором</b><div class="small muted">Все части устного экзамена по очереди и итоговая оценка</div></div></a>`}`);
 }
