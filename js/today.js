@@ -75,7 +75,7 @@ function renderHome() {
   html += `<div class="hero"><div class="grow"><small>${esc(day)}${st ? ` · серия ${st} ${plural(st, 'день', 'дня', 'дней')}` : ''}</small><h1>${dayWord()}, ${esc(p.name)}</h1><p class="muted">${line}</p></div>${ink() ? mascot(left.length ? 'happy' : 'wow', 84) : ''}</div>`;
   if (!aiReady()) html += `<a class="card task" href="#help" style="border-color:var(--warn)"><div class="ico">🔑</div><div><b>Подключи ИИ</b><div class="small muted">2 минуты, бесплатно. Без него работают карточки и глаголы.</div></div></a>`;
   if (!ink()) html += `<div class="greet">${mascot('talk', 54)}<div class="bubble">${esc(homeGreeting())}</div></div>`;
-  html += homeBanners(p) + planHtml();
+  html += remBanner() + homeBanners(p) + planHtml();
   const reps = dueReplays();
   if (reps.length) html += replayCard(reps);
   html += wordOfDay();
