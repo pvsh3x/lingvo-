@@ -2,7 +2,7 @@
 // Каждый тест открывает приложение в Chromium (Gemini подменён), печатает результаты; здесь проверяем ожидаемое.
 // Скриншоты: в папке OUT (по умолчанию <tmp>/lingvo-test).
 const { spawn } = require('child_process');
-const path = require('path'), fs = require('fs'), os = require('os');
+const path = require('path'), fs = require('fs'), os = require('os'), net = require('net');
 const ROOT = path.resolve(__dirname, '..'), OUT = (process.env.OUT || path.join(os.tmpdir(), 'lingvo-test')).replace(/\/?$/, '/');
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -35,10 +35,12 @@ const EXPECT = {
   test41: [/code ok/, /num 0 дней,1 день,2 дня,5 дней,11 дней,12 дней,21 день,22 дня,25 дней,101 день,111 дней/, /screens ok seen true/, /errs \[\]/],
   test42: [/lookbehind none/, /dst 12\/7,12\/7,12\/7,12\/7,12\/7/, /broken \{"profiles"/, /repair 1,en,A1,5,0,true/, /windows 778,es,778/, /left( \w+ ok,?){9} card true/, /lang 0/, /lesson 1 1 2,1,1,7/, /late true true/, /offline check true true/, /draft Quiero un ca/, /mic 1\/1,1\/0,2\/0,0,0,false/, /speech новая/, /partner 2,false,true/, /owner true,false/, /errors Ошибка ИИ\|Google не\|Лимит бес/, /backup true/, /big true/, /errs \[\]/],
   test45: [/levels A0 5 A1 9 A2 9 B1 9 B2 9 C1 9 C2 9 bad \n/, /groups Быт 10,Поездки 9,Работа 9,Общение 12 ids 40/, /order true far \d+ kept мой текст/, /wide none/, /open Собеседование job interviewer true/, /back Работа/, /own торгуюсь на рынке true/, /errs \[\]/],
+  test53: [/units 15,15,15,15,15,15,15 full true same true/, /half 50 node 5\/0 unit 5/, /old done 100 true next 11 Кто что сказал title Уровень B1 пройден/, /home true true/, /path true true/, /level up B2 0/, /all 100 true/, /theory true/, /wide none/, /errs \[\]/],
   test43: [/broken state true/, /bad url 400 alive true/, /junk 400,400,200/, /pair 300 alive true/],
   test46: [/order 200 one\|1, 200 two\|3, 200 live\|2/, /crash 500 .* \/ 200 after\|1 \/ 400/, /unloaded true/, /server 200 audio\/mpeg 4844 200 made 1 auth 401 bad 400/, /prepare \{"added":2,"ready":1,"queue":2\} bg uno,dos/, /own on true,true,true/, /phone cache audio\/mpeg,true asked 1/, /exam true 4/, /spoke 0 audio\/mpeg/, /story 0N,4A,5L,0X played 4 stopped true/, /daily true true/, /lesson T,w,g,b,l,au,li/, /list 10 Женский 1/, /picked 6 6 size меньше/, /trim 5 5 5 again 0/, /low memory 503/, /broken 1 false true/, /pack true,audio\/mpeg,false/, /errs \[\]/],
   test44: [/seed agr\/0\/la problema\/free/, /guess past,perf,art,neg,past,part,-/, /verbs ok ids true/, /events serestar1,serestar0,serestar0,serestar1 text Yo ___ aquí 2\|soy\|estoy weak serestar51/, /appeal 5,1,false/, /prompt true/, /progress Ser и estar\|2 ошибки за последние 5 ответов …,64%,…,…,41%,…/, /offline Ser и estar 2/, /spare pres/,
     /server 1 1\|Начни с ser и estar\.\|agr names true/, /once 1 pavel\.json/, /note true/, /plan serestar,false/, /intro true true/, /mix 2 10/, /drilled serestar,true wrong 0,false,false,1,\d/, /check serestar,0,true,0/, /down true \{\} e11,e20,e30,e40 pavel kept true/, /broken true true/, /pair <i>Ника Сегодня 139 очков 9 дней Очки за неделю <i>Ника 424 Ты \d+ Языки Испанский 424 очка · выучено 3 слова A2 На паузе A0 learned 1/, /limit 400,60/, /wide ink none/, /wide classic none/, /wide sweet none/, /errs \[\]/],
+  test60: [/ledger true/, /web card true move true ready true/, /intent ok true moved true sync false/, /stay true/, /welcome true/, /imported Вероника 120 key AQ\.k rem 20:00/, /home banner true/, /state true,20:00,Моти 🐰,1,true/, /done true/, /card true test 60/, /tts start,end left 0/, /stt hola/, /refused 120/, /replaced 120/, /broken 120/, /plain web true/, /errs \[\]/],
   test31: [/purge null/, /pt estar a \+ infinitivo/, /br estar \+ ger/, /full true/, /pairs 7 6/, /same 0/, /se true true/, /bad ,\n/, /alt 1/, /errs \[\]/],
   test34: [/name Verónica Pavel Olga/, /clean ¡Hola, Verónica! Soy Ana\. ねこ/, /bad язык язык язык ок/, /fixed Eu acordo cedo\|Hoje eu trabalho\|7/, /cool top,lite > lite,top model gemini-3-flash/, /why потому что/, /sole 1/, /bg smart,review live lite,review/, /review broken ok/, /server rejected 0 reviewed 1 order smart,smart fixed Tengo un gato/, /errs \[\]/],
   test49: [/welcome true,false/, /wide none/, /menu Сегодня,Слова,Обучение,Грамматика,Читать,Читать,Письмо,Экзамены,Разговор,Профиль/, /home true,7,true,none/, /enter #review/, /review 3 false 2 1 /, /esc #cards/,
@@ -66,7 +68,14 @@ function startServer() {
   const dir = path.join(OUT, 'srvd-sync'); fs.rmSync(dir, { recursive: true, force: true });
   const env = Object.assign({}, process.env, { PORT: '8093', DATA_DIR: dir, ALLOWED_ORIGINS: 'http://localhost:4173', PAVEL_TOKEN: 'a'.repeat(24), VERO_TOKEN: 'b'.repeat(24), GEMINI_KEY: '', BOT_TOKEN: '' });
   const p = spawn('node', [path.join(ROOT, 'server/server.js')], { env, stdio: 'ignore' });
-  return new Promise(r => setTimeout(() => r(p), 1000));
+  return port(true).then(() => p);
+}
+/* Ждём, пока порт 8093 откроется или освободится: сервер прошлого теста закрывается не сразу */
+async function port(open) {
+  for (let i = 0; i < 100; i++) {
+    const up = await new Promise(r => { const c = net.connect(8093, '127.0.0.1', () => { c.destroy(); r(true); }); c.on('error', () => r(false)); });
+    if (up === open) return; await new Promise(r => setTimeout(r, 100));
+  }
 }
 
 (async () => {
@@ -74,8 +83,9 @@ function startServer() {
   const failed = [];
   for (const n of names) {
     const t0 = Date.now(), srv = NEED_SERVER.includes(n) ? await startServer() : null;
-    const { code, out } = await run('node', [path.join(__dirname, n + '.js')]);
+    const { code, out } = await run('node', ['--require', path.join(__dirname, 'calm.js'), path.join(__dirname, n + '.js')]);
     if (srv) srv.kill();
+    if (/8093/.test(fs.readFileSync(path.join(__dirname, n + '.js'), 'utf8'))) await port(false);
     const problems = [];
     if (code !== 0) problems.push('exit code ' + code);
     if (/TIMEOUT/.test(out)) problems.push('timeout');

@@ -77,7 +77,7 @@ function renderHome() {
   let notes = '';
   if (!aiReady()) notes += `<a class="card task" href="#help" style="border-color:var(--warn)"><div class="ico">🔑</div><div><b>Подключи ИИ</b><div class="small muted">2 минуты, бесплатно. Без него работают карточки и глаголы.</div></div></a>`;
   if (!ink()) notes += `<div class="greet">${mascot('talk', 54)}<div class="bubble">${esc(homeGreeting())}</div></div>`;
-  notes += homeBanners(p);
+  notes += remBanner() + homeBanners(p);
   if (desk()) { deskHome(hero, notes); return homePrefetch(); }
   let html = topbar() + hero + notes + planHtml();
   const reps = dueReplays();
@@ -85,7 +85,7 @@ function renderHome() {
   html += wordOfDay();
   const c = curNodeInfo();
   html += `<div class="sec"><h2>Путь уроков</h2><a href="#path">Весь курс ${esc(L().level)}</a></div>`;
-  html += c ? unitHtml(c.ui) : levelDoneHtml();
+  html += (coreDone() ? levelDoneHtml() : '') + (c ? unitHtml(c.ui) : '');
   setView(html);
   homePrefetch();
 }

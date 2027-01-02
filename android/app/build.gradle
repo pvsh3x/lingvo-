@@ -1,0 +1,43 @@
+plugins { id 'com.android.application' }
+
+// Ключ подписи хранится вне репозитория (репозиторий публичный): путь к файлу со storeFile, storePassword, keyAlias, keyPassword
+def signFile = System.getenv('LINGVO_SIGNING')
+def sign = new Properties()
+if (signFile) file(signFile).withInputStream { sign.load(it) }
+
+android {
+    namespace 'io.github.pvsh3x.lingvo'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'io.github.pvsh3x.lingvo'
+        minSdk 29
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        buildConfigField 'String', 'START', '"https://pvsh3x.github.io/lingvo-/"'
+        manifestPlaceholders = [cleartext: 'false']
+    }
+    signingConfigs {
+        release {
+            if (signFile) {
+                storeFile new File(file(signFile).parentFile, sign.getProperty('storeFile'))
+                storePassword sign.getProperty('storePassword')
+                keyAlias sign.getProperty('keyAlias')
+                keyPassword sign.getProperty('keyPassword')
+            }
+        }
+    }
+    buildFeatures { buildConfig true }
+    buildTypes {
+        release { minifyEnabled false; if (signFile) signingConfig signingConfigs.release }
+        // отладочная сборка открывает Lingvo с компьютера: adb reverse tcp:4173 tcp:4173
+        debug { applicationIdSuffix '.debug'; buildConfigField 'String', 'START', '"http://localhost:4173/lingvo-/"'; manifestPlaceholders = [cleartext: 'true'] }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    testOptions { unitTests { includeAndroidResources true; all { if (System.getenv('ROBO_REPO')) systemProperty 'robolectric.dependency.repo.url', System.getenv('ROBO_REPO') } } }
+    lint { checkReleaseBuilds false }
+}
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
+}

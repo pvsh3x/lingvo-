@@ -152,7 +152,8 @@ function route() {
   requestAnimationFrame(() => { applyBg(); });
   deskClass();
   document.body.classList.toggle('immersive', ['lesson', 'review', 'placement'].includes(h) || !!(ROUTES[h] || [])[2]);
-  if (!me()) { $('#tabs').style.display = 'none'; sideDraw(); return renderWelcome(); }
+  if (!me()) { $('#tabs').style.display = 'none'; sideDraw(); return h === 'move' ? renderMove() : renderWelcome(); }
+  if (moved) { $('#tabs').style.display = 'none'; sideDraw(); return renderMoved(); }
   const map = { home: renderHome, cards: renderCards, review: renderReview, chat: renderChatList, talk: renderTalk, lesson: renderLesson, write: renderWrite, progress: renderProgress, settings: renderSettings, placement: renderPlacement, help: renderHelp, theory: renderTheory, words: renderWords, pron: renderPron, exam: renderExam, story: renderStory };
   for (const k in ROUTES) map[k] = ROUTES[k][0];
   tabs((ROUTES[h] || [])[1] || { review: 'cards', talk: 'chat', lesson: 'home', write: 'learn', placement: 'learn', help: 'settings', theory: 'learn', words: 'cards', pron: 'learn', exam: 'learn', story: 'learn', progress: 'settings' }[h] || h);
@@ -175,6 +176,7 @@ function renderWelcome() {
     <div class="center" style="margin-top:20px">${mascot('talk', 120, 'bounce')}</div>
     <h1 class="center">Привет! Я Лео 👋</h1>
     <p class="muted center">Помогу вам заговорить на новых языках. Кто учится на этом телефоне?</p>
+    ${moveWelcome()}
     <div class="profile-pick" style="margin-top:18px">
       ${PRESETS.map((p, i) => `<button onclick="A.createProfile(${i})"><span class="av">${p.avatar}</span>${esc(p.name)}<div class="small muted">${Object.entries(p.levels).map(([k, l]) => LANGS[k].short + ' ' + l).join(' · ')}</div></button>`).join('')}
     </div>
@@ -232,14 +234,14 @@ function unitHtml(ui) {
   return html + '</div>';
 }
 function levelDoneHtml() {
-  const s = L(), next = LEVELS[LEVELS.indexOf(s.level) + 1];
-  return `<div class="card center">${mascot('wow', 90)}<h2>Уровень ${s.level} пройден!</h2>
+  const s = L(), next = LEVELS[LEVELS.indexOf(s.level) + 1], more = units().length - Math.floor(prog() / NODES.length);
+  return `<div class="card center">${mascot('wow', 90)}<h2>Уровень ${s.level} пройден!</h2>${more > 0 ? `<p>Можно закрепить: ещё ${num(more, 'дополнительный юнит|дополнительных юнита|дополнительных юнитов')}.</p>` : ''}
       ${next ? `<p class="muted">Готов к ${next}? Можно сначала пройти тест уровня.</p><button class="btn block" onclick="A.levelUp()">Перейти на ${next}</button><a class="btn ghost block" style="margin-top:10px" href="#placement">Тест уровня</a>` : '<p>Это C2. Ты великолепен! Продолжай общаться и читать.</p>'}</div>`;
 }
 /* Весь курс уровня; на главной показан только текущий юнит (js/today.js) */
 function renderPath() {
   const cur = prog(), us = units();
-  setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div><h1>Курс ${esc(L().level)}</h1>${langSwitch()}${us.map((u, ui) => unitHtml(ui)).join('')}${cur >= us.length * NODES.length ? levelDoneHtml() : ''}`);
+  setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div><h1>Курс ${esc(L().level)}</h1>${langSwitch()}${us.map((u, ui) => (ui === CORE_UNITS ? `${coreDone() ? levelDoneHtml() : ''}<div class="sec" id="extra"><h2>Ещё юниты</h2><span class="small muted">по желанию</span></div>` : '') + unitHtml(ui)).join('')}`);
   homePrefetch();
   const curNode = document.querySelector('.node.cur');
   if (curNode && cur > 2) setTimeout(() => curNode.scrollIntoView({ block: 'center' }), 50);
