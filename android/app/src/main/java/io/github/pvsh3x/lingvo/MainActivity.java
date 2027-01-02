@@ -64,6 +64,8 @@ public class MainActivity extends Activity {
         bridge = new Bridge(this);
         takeIntent(getIntent());
         createWeb();
+        // пока страница не прислала свои цвета: значки в строке состояния должны быть видны на светлом фоне
+        bars(getColor(R.color.bg), (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES);
     }
 
     private void createWeb() {
