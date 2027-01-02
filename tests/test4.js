@@ -34,7 +34,8 @@ function reply(body){
   await ctx.route('http://app.test/**', r=>{const f=new URL(r.request().url()).pathname.slice(1)||'index.html'; r.fulfill({path:ROOT+f});});
   const shot=async n=>{await p.waitForTimeout(300); await p.screenshot({path:`${OUT}${scheme}-${n}.png`});};
   await p.goto('http://app.test/'); await shot('01-welcome');
-  await p.click(scheme!=='dark'?'text=Вероника':'text=Павел'); await p.fill('#key','AIzaTEST'); await p.click('button:has-text("Сохранить")'); await p.waitForSelector('text=Работает');
+  await p.click(scheme!=='dark'?'text=Вероника':'text=Павел'); await p.fill('#key','AIzaTEST'); // надпись «Работает!» живёт полторы секунды, на медленной машине её легко пропустить, поэтому запоминаем сам факт
+  await p.evaluate(()=>{new MutationObserver(()=>{if(/Работает!/.test(document.querySelector('#keyres')?.textContent||'')) window.keyOk=1;}).observe(document.body,{childList:true,subtree:true,characterData:true});}); await p.click('button:has-text("Сохранить")'); await p.waitForFunction(()=>window.keyOk);
   await p.goto('http://app.test/#home'); await shot('02-path');
   if (scheme!=='light') { await p.goto('http://app.test/#settings'); await shot('09-settings'); await p.close(); await ctx.close(); console.log(scheme,errs); continue; }
   await p.click('.node.cur'); await p.waitForSelector('text=Поехали'); await shot('03-intro');
