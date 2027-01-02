@@ -30,18 +30,18 @@ function renderSettings() {
       <button class="btn ghost block" style="margin-top:12px" onclick="A.say(${attr(langInfo().hello)})">🔊 Проверить голос</button>
     </div>
     <div class="card"><b>🎙 Голос озвучки</b>
-      ${DB.settings.provider === 'gemini' && (DB.settings.key || srvAI()) ? `<div class="seg" style="margin-top:10px"><button class="${ttsOn() ? 'on' : ''}" onclick="A.ttsMode('ai')">✨ Живые голоса</button><button class="${ttsOn() ? '' : 'on'}" onclick="A.ttsMode('system')">📱 Голоса iPhone</button></div>` : ''}
+      ${DB.settings.provider === 'gemini' && (DB.settings.key || srvAI()) ? `<div class="seg" style="margin-top:10px"><button class="${ttsOn() ? 'on' : ''}" onclick="A.ttsMode('ai')">✨ Живые голоса</button><button class="${ttsOn() ? '' : 'on'}" onclick="A.ttsMode('system')">📱 Голоса телефона</button></div>` : ''}
       <p class="small muted">${ttsOn() ? 'Нейросетевые голоса Google звучат как живые люди. Нажми на голос, чтобы послушать и выбрать. Первый раз фраза грузится секунду-две, потом звучит сразу.' : 'Нажми на голос, чтобы послушать и выбрать его.'}</p>
       <div class="seg wrap">${myLangs(p).map(l => `<button class="${(view.voiceLang || p.lang) === l ? 'on' : ''}" onclick="A.voiceTab('${l}')">${langInfo(l).flag} ${LANGS[l].name}</button>`).join('')}</div>
       ${ttsOn() ? `<div class="seg" style="margin-top:8px">${TTS_ACCENTS[view.voiceLang || p.lang].map(([k, t]) => `<button class="${ttsCfg(view.voiceLang || p.lang).accent === k ? 'on' : ''}" onclick="A.ttsAccent('${k}')">${t}</button>`).join('')}</div>` : ''}
       <div class="seg" style="margin-top:8px">${[['', 'Все'], ['f', 'Женские'], ['m', 'Мужские']].map(([k, t]) => `<button class="${(view.voiceG || '') === k ? 'on' : ''}" onclick="A.voiceG('${k}')">${t}</button>`).join('')}</div>
       <div id="voiceList" class="voice-list"></div>
-      ${ttsOn() ? `<p class="small muted" style="margin-top:10px">Бесплатный лимит Google на живые голоса небольшой. Всё, что уже прозвучало, сохраняется в телефоне и больше лимит не тратит. Если лимит закончится, на время включится голос iPhone.</p>` : `<details class="small muted" style="margin-top:10px"><summary>Хочешь голоса ещё красивее?</summary>
+      ${ttsOn() ? `<p class="small muted" style="margin-top:10px">Бесплатный лимит Google на живые голоса небольшой. Всё, что уже прозвучало, сохраняется в телефоне и больше лимит не тратит. Если лимит закончится, на время включится голос телефона.</p>` : `<details class="small muted" style="margin-top:10px"><summary>Хочешь голоса ещё красивее?</summary>
         <p>На iPhone можно бесплатно скачать улучшенные голоса: Настройки → Универсальный доступ → Read &amp; Speak (Устный контент) → Голоса. Но Safari показывает приложениям не все голоса, поэтому лучше включить «✨ Живые голоса» выше.</p></details>`}
     </div>
 `,
     more: () => `
-    ${syncOn() ? tgCard() : ''}
+    ${remCard()}${syncOn() ? tgCard() : ''}${moveCard()}
     ${st.admin !== false ? `<details class="card admin" ${view.adminOpen ? 'open' : ''} ontoggle="view.adminOpen=this.open"><summary>🔧 Администратор</summary>
     <p class="small muted">Технические настройки. Вероника их не увидит, если настроить её телефон по ссылке ниже.</p>
     <details class="sub" ${sub(0)}><summary>🔗 Настроить телефон Вероники</summary>
@@ -94,13 +94,13 @@ function tgCard() {
   const bot = h?.bot, sw = sweet();
   const times = ['08:00', '12:00', '17:00', '18:00', '19:00', '20:00', '21:00', '22:00'];
   if (h?.remindAt && !times.includes(h.remindAt)) times.push(h.remindAt);
-  return `<div class="card"><b>🔔 Напоминания</b>
+  return `<div class="card"><b>🔔 Напоминания${NAT ? ' в Telegram' : ''}</b>
     <p class="small muted">${sw ? 'Зайка Моти будет тихонько напоминать про занятия, если ты ещё не позанималась, и присылать фразу дня 🐰' : 'Лео напомнит про урок, если сегодня ещё не было практики, и пришлёт фразу дня 🦊'}</p>
     ${!h ? '<div class="spinner" style="width:22px;height:22px"></div>' : h.err ? `<p class="small">⚠️ ${esc(h.err)}</p><button class="btn ghost sm" onclick="view.hello=null;renderSettings()">Повторить</button>` : !bot ? '<p class="small muted">Бот на сервере пока не настроен.</p>' : `
       ${bot.linked ? `<p>✅ Подключено к <b>@${esc(bot.username)}</b></p><button class="btn sm ghost" onclick="A.tgRelink(${attr(bot.link)})">Привязать другой Telegram</button>` : `<a class="btn block" href="${esc(bot.link)}" target="_blank" rel="noopener" onclick="setTimeout(()=>{view.hello=null},3000)">${sw ? '🌸' : '✈️'} Подключить Telegram</a><p class="small muted">Откроется бот. Нажми в нём «Start» (или «Запустить»), и всё готово.</p>`}
-      <label>Во сколько напоминать</label><select onchange="A.tgTime(this.value)">${times.sort().map(t => `<option ${t === h.remindAt ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      ${NAT ? '' : `<label>Во сколько напоминать</label><select onchange="A.tgTime(this.value)">${times.sort().map(t => `<option ${t === h.remindAt ? 'selected' : ''}>${t}</option>`).join('')}</select>`}
       <label class="row" style="justify-content:space-between">Напоминания включены <input type="checkbox" ${h.muted ? '' : 'checked'} onchange="A.tgMute(!this.checked)" class="sw"></label>`}
-    ${h && !h.err && h.pushKey ? pushBlock() : ''}
+    ${h && !h.err && h.pushKey && !NAT ? pushBlock() : ''}
   </div>`;
 }
 /* Веб-пуш: на iPhone работает, только если приложение добавлено на экран «Домой» */
@@ -142,7 +142,7 @@ A.srvRestore = async () => {
   try {
     const j = await syncApi('/api/backup'), p = me();
     if (!j.profile?.langs) throw new Error('Копия пустая');
-    Object.assign(p, fixLangs(j.profile), { id: p.id }); save(); toast('Прогресс восстановлен из копии от ' + new Date(j.at).toLocaleString('ru')); route();
+    Object.assign(p, fixLangs(j.profile), { id: p.id }); baseDrop(); save(); toast('Прогресс восстановлен из копии от ' + new Date(j.at).toLocaleString('ru')); route();
   } catch (e) { toast('Не получилось: ' + e.message); }
 };
 A.setP = (k, v) => { if (k === 'name' && !(v = String(v).trim())) return renderSettings(); me()[k] = v; save(); };
@@ -189,11 +189,11 @@ A.diag = async () => {
 };
 /* Ссылка настройки: всё нужное лежит после # и не уходит на сервер */
 A.setupLink = async () => {
-  const st = DB.settings, pr = PRESETS[+$('#setupWho').value];
+  const st = DB.settings, pr = PRESETS[+$('#setupWho').value], own = pr.name === me().name; // ссылка для себя: то же приложение на втором устройстве, прогресс придёт с сервера
   if (!aiReady()) return toast('Сначала подключи ИИ у себя');
-  const cfg = { v: 1, provider: st.provider, key: (pr.name !== me().name && st.setupKey) || (srvAI() ? '' : st.key), ai: srvAI(), baseUrl: st.baseUrl, oaKey: st.oaKey, oaModel: st.oaModel, models: st.models, model: st.model, theme: st.theme, sync: syncCfg().url && syncCfg().partnerToken && pr.name !== me().name ? { url: syncCfg().url, token: syncCfg().partnerToken } : undefined, profile: { name: pr.name, avatar: pr.avatar, style: pr.style || 'ink', levels: pr.levels } };
+  const cfg = { v: 1, provider: st.provider, key: (pr.name !== me().name && st.setupKey) || (srvAI() ? '' : st.key), ai: srvAI(), baseUrl: st.baseUrl, oaKey: st.oaKey, oaModel: st.oaModel, models: st.models, model: st.model, theme: st.theme, sync: syncCfg().url && (own ? syncCfg().token : syncCfg().partnerToken) ? { url: syncCfg().url, token: own ? syncCfg().token : syncCfg().partnerToken } : undefined, profile: { name: pr.name, avatar: pr.avatar, style: pr.style || 'ink', levels: pr.levels } };
   const url = location.origin + location.pathname + '#setup=' + btoa(unescape(encodeURIComponent(JSON.stringify(cfg))));
-  const text = `Привет! Это наше приложение для изучения языков 💕 Открой ссылку в браузере (Chrome или Safari) и добавь приложение на главный экран:\n${url}`;
+  const text = own ? `Lingvo на втором моём устройстве. Открой ссылку там, прогресс подтянется сам. Никому её не отправляй, в ней твой доступ:\n${url}` : `Привет! Это наше приложение для изучения языков 💕 Открой ссылку в браузере (Chrome или Safari) и добавь приложение на главный экран:\n${url}`;
   if (navigator.share) { try { await navigator.share({ text }); return; } catch { } }
   try { await navigator.clipboard.writeText(text); toast('Ссылка скопирована'); } catch { prompt('Скопируй ссылку:', url); }
 };
@@ -225,6 +225,7 @@ function applyTheme() {
 }
 function applyBg() { // фон за страницей и строка состояния телефона в цвет стиля
   const bg = getComputedStyle(document.body).getPropertyValue('--bg').trim(); document.documentElement.style.background = bg; document.querySelector('meta[name=theme-color]').content = bg;
+  if (NAT) { const hex = /^#[0-9a-f]{6}$/i.test(bg) ? bg : ''; if (hex) NAT.bars(hex, parseInt(hex.slice(1, 3), 16) < 110); }
 }
 A.setRate = v => { DB.settings.rate = +v; save(); };
 const VOICE_SAMPLE = { en: "Hey! I'm so glad you're here. Let's practise a little today, shall we?", es: '¡Hola! Qué bien que estés aquí. ¿Practicamos un poquito hoy?',
@@ -281,6 +282,7 @@ A.addProfile = () => { DB.current = null; save(); route(); };
 A.backup = () => {
   const blob = new Blob([JSON.stringify(Object.assign({}, DB, { settings: Object.assign({}, DB.settings, { key: '', oaKey: '', setupKey: '', sync: undefined }) }))] // без ключей и токенов: файл могут переслать
   , { type: 'application/json' });
+  if (NAT) { blob.text().then(t => toast(NAT.saveFile(`lingvo-${todayKey()}.json`, t) ? 'Копия сохранена в «Загрузки»' : 'Не получилось сохранить копию')); return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `lingvo-${todayKey()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 };
 A.restore = inp => {
@@ -288,7 +290,7 @@ A.restore = inp => {
   f.text().then(t => {
     const d = JSON.parse(t); if (!d.profiles) throw 0;
     if (!confirm('Заменить все данные на этом телефоне данными из файла?')) return;
-    const keep = DB.settings; DB = fixDB(d); DB.settings = Object.assign(keep, { rate: d.settings?.rate || keep.rate }); save(); toast('Восстановлено'); route();
+    const keep = DB.settings; DB = fixDB(d); baseDrop(); DB.settings = Object.assign(keep, { rate: d.settings?.rate || keep.rate }); save(); toast('Восстановлено'); route();
   }).catch(() => toast('Файл не подходит'));
 };
 

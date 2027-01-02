@@ -73,17 +73,19 @@ function renderHome() {
   const p = me(), pl = dayPlan(), left = pl.steps.filter(x => !pl.done[x.id]), st = streak(p);
   const day = new Date().toLocaleDateString('ru', { weekday: 'long' }), min = left.reduce((a, x) => a + planStep(x).m, 0);
   const line = left.length ? `Шаг ${pl.steps.length - left.length + 1} из ${pl.steps.length} · осталось ~${min} мин` : 'План на сегодня выполнен. Дальше только в удовольствие.';
-  let html = topbar();
-  html += `<div class="hero"><div class="grow"><small>${esc(day)}${st ? ` · серия ${st} ${plural(st, 'день', 'дня', 'дней')}` : ''}</small><h1>${dayWord()}, ${esc(p.name)}</h1><p class="muted">${line}</p></div>${ink() ? mascot(left.length ? 'happy' : 'wow', 84) : ''}</div>`;
-  if (!aiReady()) html += `<a class="card task" href="#help" style="border-color:var(--warn)"><div class="ico">🔑</div><div><b>Подключи ИИ</b><div class="small muted">2 минуты, бесплатно. Без него работают карточки и глаголы.</div></div></a>`;
-  if (!ink()) html += `<div class="greet">${mascot('talk', 54)}<div class="bubble">${esc(homeGreeting())}</div></div>`;
-  html += homeBanners(p) + planHtml();
+  const hero = `<div class="hero"><div class="grow"><small>${esc(day)}${st ? ` · серия ${st} ${plural(st, 'день', 'дня', 'дней')}` : ''}</small><h1>${dayWord()}, ${esc(p.name)}</h1><p class="muted">${line}</p></div>${ink() ? mascot(left.length ? 'happy' : 'wow', 84) : ''}</div>`;
+  let notes = '';
+  if (!aiReady()) notes += `<a class="card task" href="#help" style="border-color:var(--warn)"><div class="ico">🔑</div><div><b>Подключи ИИ</b><div class="small muted">2 минуты, бесплатно. Без него работают карточки и глаголы.</div></div></a>`;
+  if (!ink()) notes += `<div class="greet">${mascot('talk', 54)}<div class="bubble">${esc(homeGreeting())}</div></div>`;
+  notes += remBanner() + homeBanners(p);
+  if (desk()) { deskHome(hero, notes); return homePrefetch(); }
+  let html = topbar() + hero + notes + planHtml();
   const reps = dueReplays();
   if (reps.length) html += replayCard(reps);
   html += wordOfDay();
   const c = curNodeInfo();
   html += `<div class="sec"><h2>Путь уроков</h2><a href="#path">Весь курс ${esc(L().level)}</a></div>`;
-  html += c ? unitHtml(c.ui) : levelDoneHtml();
+  html += (coreDone() ? levelDoneHtml() : '') + (c ? unitHtml(c.ui) : '');
   setView(html);
   homePrefetch();
 }
@@ -119,7 +121,7 @@ function learnGroups() {
       ['#photo', '📸', 'Фото → слова', 'Сфотографируй и выучи'],
     ]],
     ['Экзамены', [
-      ['#exam', '🏛', exOf().name, 'Письмо и устная часть'],
+      ['#exam', '🏛', exOf().name, hasXt() ? 'Чтение, аудирование, письмо, устная' : 'Письмо и устная часть'],
       ['#levelexam', '🏁', 'Экзамен уровня', `Закрыть ${L().level}`],
       ['#placement', '🎯', 'Тест уровня', '18 вопросов, A1–C2'],
     ]],

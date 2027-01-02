@@ -56,7 +56,7 @@ function fixDB(o) {
 }
 function fixLangs(p) {
   for (const k in p.langs) { const s = p.langs[k]; if (!LANGS[k] || !s || typeof s !== 'object') { delete p.langs[k]; continue; }
-    const n = newLangState('A1'); for (const f in n) if (s[f] == null || Array.isArray(n[f]) !== Array.isArray(s[f])) s[f] = n[f]; if (!LEVELS.includes(s.level)) s.level = 'A1'; s.cards = s.cards.filter(c => c && c.front); }
+    const n = newLangState('A1'); delete n.led; for (const f in n) if (s[f] == null || Array.isArray(n[f]) !== Array.isArray(s[f])) s[f] = n[f]; if (!LEVELS.includes(s.level)) s.level = 'A1'; s.cards = s.cards.filter(c => c && c.front); }
   if (!Object.keys(p.langs).length) p.langs.en = newLangState('A1');
   if (!(p.goal > 0)) p.goal = 50; return p;
 }
@@ -69,7 +69,7 @@ let DB, lastRaw = null; // lastRaw: что лежит в памяти брауз
 function store(json) { localStorage.setItem(STORE, json); lastRaw = json; }
 function save() {
   const json = JSON.stringify(DB);
-  try { store(json); scheduleSync(); return; } catch { }
+  try { store(json); scheduleSync(); if (NAT) remSoon(); return; } catch { }
   // хранилище переполнено: чистим кэши (их можно перескачать), прогресс важнее
   ['lingvo-prefetch2', 'lingvo-theory', 'lingvo-pron', 'lingvo-session', 'lingvo-libg', 'lingvo-drill'].forEach(k => { try { localStorage.removeItem(k); } catch { } });
   try { return store(json); } catch { }
@@ -90,7 +90,7 @@ function lsSet(k, v) { try { localStorage.setItem(k, v); } catch { } }
 /* ---------- Сервер на хабе: синхронизация, копия, парный стрик, Telegram ---------- */
 const syncCfg = () => DB.settings.sync || {};
 // токен сервера принадлежит одному человеку: второй профиль на этом же телефоне не должен затирать его копию (sync.pid)
-const syncOn = () => { const c = syncCfg(); return !!(c.url && c.token && me()) && (!c.pid || c.pid === DB.current || !DB.profiles.some(p => p.id === c.pid)); };
+const syncOn = () => { const c = syncCfg(); return !moved && !!(c.url && c.token && me()) && c.off !== DB.current && (!c.pid || c.pid === DB.current || !DB.profiles.some(p => p.id === c.pid)); };
 let syncTimer = null, syncBusy = false, syncAgain = false, syncMute = false;
 function scheduleSync(ms = 15000) { if (syncMute || !syncOn()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(), ms); }
 async function syncApi(path, opts = {}) {
@@ -114,28 +114,25 @@ function takePartner(o, pair) {
   DB.partners[o.name] = { n: o.name, a: o.avatar, st: o.streak, t: o.at, w, today: o.todayXP, srv: true };
   DB.syncInfo = Object.assign(DB.syncInfo || {}, { pair: pair || 0, partner: o.name });
 }
-let restoreAsking = false;
+/* Забираем копию с сервера, объединяем со своей и отправляем общую (правила в js/merge.js). full = false: только сводка, без отправки профиля */
 async function syncNow(full = true) {
   if (!syncOn()) return; if (syncBusy) { syncAgain = true; return; } // пока шла отправка, прогресс изменился: отправим ещё раз
   syncBusy = true; clearTimeout(syncTimer); if (DB.settings.sync.pid !== DB.current) DB.settings.sync.pid = DB.current;
+  let news = false;
   try {
-    const p = me(), body = { summary: syncSummary(p) }; if (full) { body.profile = p; body.learn = learnBody(p); }
-    const j = await syncApi('/api/sync' + (DB.syncInfo?.force ? '?force=1' : ''), { method: 'PUT', body: JSON.stringify(body) });
-    takePartner(j.partner, j.pairStreak); takeLearn(DB.profiles.find(x => x.id === p.id), j.learn);
-    DB.syncInfo = Object.assign(DB.syncInfo || {}, { at: Date.now(), err: '', ai: !!j.ai, srvLessons: j.lessons !== false });
-    if (DB.syncInfo.force) delete DB.syncInfo.force; // «не возвращать» действует один раз, дальше сервер снова бережёт копию
-    if (j.backupXp && !DB.syncInfo.askedRestore && !restoreAsking) {
-      restoreAsking = true;
-      setTimeout(async () => {
-        try {
-          if (!confirm(`На сервере есть твой прежний прогресс (${num(j.backupXp, 'очко|очка|очков')}). Вернуть его на этот телефон?`)) { DB.syncInfo.askedRestore = true; DB.syncInfo.force = true; save(); syncNow(); return; }
-          const b = await syncApi('/api/backup'); Object.assign(me(), fixLangs(b.profile), { id: me().id }); DB.syncInfo.askedRestore = true; save(); toast('Прогресс вернулся 🎉'); route();
-        } catch (e) { toast('Не получилось вернуть прогресс, спрошу ещё раз позже: ' + e.message); }
-        finally { restoreAsking = false; }
-      }, 300);
+    for (let i = 0; ; i++) {
+      const p = me(), got = await syncPull(p); if (got.changed) { news = true; syncMute = true; save(); syncMute = false; }
+      const body = { summary: syncSummary(p) }, snap = mergeSnap(p); if (full) { for (const k in p.langs) ledStamp(p.langs[k]); body.profile = p; body.base = got.at || 0; body.learn = learnBody(p); }
+      const j = await syncApi('/api/sync', { method: 'PUT', body: JSON.stringify(body) });
+      if (j.conflict) { if (i < 3) continue; throw new Error('Копию на сервере сейчас меняет другое устройство'); } // другое устройство успело раньше: забираем его занятия и отправляем снова
+      if (full) basePut(got.key, j.at, snap); // запоминаем, что отправили: по этому снимку видно, где поменяли настройку
+      else if (got.changed) syncAgain = true; // забрали чужие занятия: общую копию отправим следом
+      takePartner(j.partner, j.pairStreak); takeLearn(DB.profiles.find(x => x.id === p.id), j.learn);
+      DB.syncInfo = Object.assign(DB.syncInfo || {}, { at: Date.now(), err: '', ai: !!j.ai, srvLessons: j.lessons !== false }); break;
     }
   } catch (e) { DB.syncInfo = Object.assign(DB.syncInfo || {}, { err: e.name === 'TimeoutError' || e instanceof TypeError ? 'Нет связи с сервером. Включён ли VPN?' : e.message, errAt: Date.now() }); }
   finally { syncMute = true; save(); syncMute = false; syncBusy = false; if (syncAgain) { syncAgain = false; scheduleSync(3000); } }
+  if (news) { applyTheme(); applyFreezes(me()); if (SAFE.some(here) && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) { const y = scrollY; route(); scrollTo(0, y); } } // пришли занятия с другого устройства: обновляем открытый экран
 }
 
 function newProfile(pr) {
@@ -144,7 +141,7 @@ function newProfile(pr) {
 }
 /* Профиль мог прийти из старой копии или с выключенным языком: текущий язык всегда один из включённых */
 function fixProfile(p) { if (!p || !p.langs) return; if (!myLangs(p).length) p.langsOff = []; if (!myLangs(p).includes(p.lang)) p.lang = myLangs(p)[0]; }
-function newLangState(level) { return { level, xp: 0, days: {}, cards: [], lessons: 0, chats: 0, writings: 0, topics: [] }; }
+function newLangState(level) { return { level, xp: 0, days: {}, cards: [], lessons: 0, chats: 0, writings: 0, topics: [], led: {} }; } // led: вклад каждого устройства (js/merge.js)
 function me() { const p = DB.profiles.find(p => p.id === DB.current); if (p && p.langs && !(p.langs[p.lang] && !(p.langsOff || []).includes(p.lang))) fixProfile(p); return p; }
 function L() { const p = me(); return p.langs[p.lang]; }
 
@@ -439,7 +436,7 @@ function speak(text, lang, forceVoice, rate, quick) {
     if (!ttsMem.has(id)) setTimeout(() => { if (seq === speakSeq && !ttsMem.has(id)) sysSpeak(text, L, null, rate); }, TTS_WAIT);
     ttsAudio(String(text), L).then(b => seq === speakSeq && playBlob(b, rate / 0.95, seq)).catch(e => {
       if (seq !== speakSeq) return;
-      if (Date.now() - ttsWarned > 10 * 60e3) { ttsWarned = Date.now(); toast(/QUOTA/.test(e.message) ? 'Живые голоса отдыхают: лимит Google на сегодня. Пока говорит голос iPhone' : 'Живой голос не загрузился, говорит голос iPhone'); }
+      if (Date.now() - ttsWarned > 10 * 60e3) { ttsWarned = Date.now(); toast(/QUOTA/.test(e.message) ? 'Живые голоса отдыхают: лимит Google на сегодня. Пока говорит голос телефона' : 'Живой голос не загрузился, говорит голос телефона'); }
       speak(text, L, null, rate, true);
     });
     return;

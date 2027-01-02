@@ -1,0 +1,141 @@
+/* Lingvo · Версия для компьютера. Всё, кроме листа письма, действует только под body.desk (ширина от 1000px, js/desk.js) */
+#side[hidden]{display:none}
+body.desk{padding:0 0 40px 236px}
+body.desk.immersive{padding-left:0;padding-bottom:40px}
+body.desk.immersive #side,body.desk .tabs,body.desk .topbar,body.desk:not(.immersive) .lsw{display:none!important}
+body.desk #app{max-width:860px;padding:26px 32px 32px}
+body.desk:is([data-v=home],[data-v=learn],[data-v=cards],[data-v=chat],[data-v=read],[data-v=story],[data-v=write],[data-v=words],[data-v=xtest]) #app{max-width:1240px}
+body.desk:is([data-v=settings],[data-v=progress],[data-v=path],[data-v=help]) #app{max-width:780px}
+body.desk button,body.desk a,body.desk summary,body.desk .opt,body.desk .tile{touch-action:auto}
+body.desk :is(.rtext,.msg,#app .card p){-webkit-user-select:text;user-select:text}
+
+/* Меню слева */
+#side{position:fixed;left:0;top:0;bottom:0;width:236px;z-index:10;display:flex;flex-direction:column;padding:22px 14px 14px;background:var(--card);border-right:1px solid var(--line2);overflow-y:auto;scrollbar-width:thin}
+body.sweet #side{background:color-mix(in srgb,var(--card) 88%,#ffd9e8)}
+:root[data-theme=dark] body.sweet #side{background:var(--card)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) body.sweet #side{background:var(--card)}}
+#side .logo{display:flex;align-items:center;gap:10px;font:700 25px var(--head);padding:0 8px 16px}
+#side .logo img{width:40px;height:40px;border-radius:12px}
+#side .seg{margin-bottom:14px;flex:none}#side .seg button{font-size:15px;padding:8px 2px;min-width:0}
+#side .seg{flex-wrap:wrap}body.ink #side .seg{border-radius:22px}#side .seg button{flex:1 0 30%}
+#side nav{margin-bottom:12px}
+.nv{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:16px;font-weight:700;font-size:16.5px;color:var(--ink);text-decoration:none;margin-bottom:2px}
+.nv svg{width:23px;height:23px;flex:none}
+#side .sub{margin:0 0 6px 23px;border-left:2px solid var(--line2);padding-left:10px}
+#side .sub a{display:block;padding:5px 12px;border-radius:12px;font-weight:600;font-size:15.5px;color:var(--ink);text-decoration:none}
+#side .nv:hover,#side .sub a:hover,.meb:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+#side .nv.on,#side .sub a.on{background:var(--ink);color:var(--bg)}
+body:not(.ink) #side .nv.on,body:not(.ink) #side .sub a.on{background:var(--lang);color:#fff}
+.meb{margin-top:auto;display:flex;align-items:center;gap:10px;padding:10px 8px;border-radius:16px;font-weight:700;color:var(--ink);text-decoration:none}
+.meb small{display:block;color:var(--muted);font-weight:600;font-size:13.5px}
+.meb .av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--lang) 16%,var(--card))}
+
+/* Две колонки */
+.desk .cols{display:grid;grid-template-columns:minmax(0,1fr) 318px;gap:28px;align-items:stretch}
+.desk .wcols{grid-template-columns:minmax(0,1fr) 352px}
+.desk .rail{display:flex;flex-direction:column;gap:14px;min-width:0}
+.desk .rail .card,.desk .rail .unit{margin:0;flex:none}
+.desk h3{font-family:var(--head);font-size:19px;margin:0 0 8px}
+@media (max-width:1159px){.desk .cols{grid-template-columns:minmax(0,1fr)}.desk .rail{display:grid;grid-template-columns:1fr 1fr;align-items:start}.desk #wslot{display:none}.desk .wcols .rail{display:flex;align-items:stretch}}
+@media (min-width:1160px){.desk .taph{display:none}}
+
+/* Клавиши */
+.kc{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 8px;border:1.5px solid currentColor;border-bottom-width:3px;border-radius:8px;font:700 14px var(--font);opacity:.75;flex:none}
+.hint{display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-weight:600;font-size:15px}
+.hints{display:flex;flex-wrap:wrap;gap:8px 24px;margin-right:auto}
+.desk .btn .kc{margin-left:8px;text-transform:none}
+@media (hover:none){.hint,.desk .btn .kc{display:none}} /* планшет без клавиатуры */
+
+/* Сегодня */
+.desk[data-v=home] .hero{margin-top:0}
+.desk .plan{margin:14px 0 0}
+body.ink.desk .pstep.now .pcard{transform:none}
+.desk .tiles.ex{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:10px}
+body.desk .ex .tl{min-height:0;flex-direction:row;align-items:center;gap:12px;padding:14px 16px;border-radius:22px}
+.desk .ex .tl-i{margin:0}body.desk .ex .tl b{font-size:18px;display:block}.desk .ex .small{display:block;font-size:13.5px}
+.desk a.card{display:block;color:inherit;text-decoration:none}.desk a.card.task{display:flex}
+.desk .goal h3{margin:0}
+.wkrow{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:13px;color:var(--muted);font-weight:700;margin-top:12px}
+.wkrow i{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;margin:0 auto 4px;border:2px solid var(--line2);font-style:normal}
+.wkrow i.td{border-color:var(--lang)}.wkrow i.on{background:var(--gold);border-color:var(--gold);color:#231d2b}.wkrow i.fz{border-color:#38a9e0}
+.desk a.unit{display:block;text-decoration:none;padding:18px 20px}.desk a.unit .g{padding:0}.desk .unit .all{font-weight:700;font-size:15px}
+.mn{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;margin:12px 0 14px}.mn i{height:9px;border-radius:9px;background:rgba(255,255,255,.3)}.mn i.on{background:var(--cream,#fff)}
+.desk .rail .wod{margin:0;border:0;padding:0}
+
+/* Плитки и полки: всё видно сразу, вбок листать не нужно */
+.desk .tiles:not(.ex){grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+.desk .shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));margin:10px 0 4px;padding:0;overflow:visible}
+.desk .chips{margin-left:0;margin-right:0;padding:0;flex-wrap:wrap}
+.desk #forme{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:28px}.desk #forme .list-item{border-bottom:0}
+.desk #clist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:36px}
+.desk .wb-grid{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+.desk .vgrid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+@media (hover:hover){.desk :is(.tl,.pcard,.node):hover{filter:brightness(1.05)}.desk :is(.pcard,a.card,.opt:not(.sel):not(.right):not(.wrong),.tile:not(.used)):hover{border-color:color-mix(in srgb,var(--ink) 45%,var(--line2))}}
+
+/* Урок и другие задания */
+body.desk.immersive #app{padding:20px 32px;max-width:900px}
+body.desk[data-v=lesson]{padding-bottom:210px}
+body.desk[data-v=lesson] #app:has(>.slide-up:not(.footer)){min-height:calc(100vh - 210px);display:flex;flex-direction:column}
+.desk #app>.slide-up:not(.footer){margin:auto 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.desk #app>.slide-up:not(.footer)>:not(.opt){grid-column:1/-1}
+.desk .slide-up>.opt{margin:0;padding:17px 20px;font-size:19px;min-height:64px}
+.desk .slide-up>.match{gap:16px}
+.desk .q-title{font-size:25px;margin-top:0}
+.desk .prompt-row{align-items:center;gap:22px}.desk .prompt-row .mascot{width:104px;height:104px;flex:none}.desk .prompt-row .bubble{font-size:24px;padding:16px 22px}.desk .bubble .small{font-size:16px}
+.desk .prompt-row .bubble::before{top:50%;margin-top:-6px}
+.desk .tile{font-size:19px;padding:10px 16px}
+/* номера клавиш на вариантах и словах */
+body.desk:is([data-v=lesson],[data-v=placement],[data-v=levelexam],[data-v=pairs]) #app{counter-reset:o t}
+body.desk:is([data-v=lesson],[data-v=placement],[data-v=levelexam],[data-v=pairs]) .opt::before,.desk .match .tile::before,.desk #bank .tile:nth-child(-n+9)::before,.desk .grades .btn::before{display:inline-grid;place-items:center;min-width:28px;height:28px;border:1.5px solid currentColor;border-bottom-width:3px;border-radius:8px;font:700 14px var(--font);opacity:.6;margin-right:14px}
+body.desk:is([data-v=lesson],[data-v=placement],[data-v=levelexam],[data-v=pairs]) .opt::before{counter-increment:o;content:counter(o)}
+.desk #bank .tile:nth-child(-n+9)::before{counter-increment:t;content:counter(t);min-width:20px;height:20px;font-size:12px;margin-right:9px;border-width:1px 1px 2px;border-radius:6px}
+.desk .match>div{counter-reset:m}.desk .match .tile{position:relative}.desk .match .tile::before{counter-increment:m;content:counter(m);position:absolute;left:12px;top:50%;transform:translateY(-50%);margin:0}
+.desk .grades{counter-reset:g;gap:12px}.desk .grades .btn{font-size:16px;padding:12px;gap:2px}.desk .grades .btn small{font-size:13px}.desk .grades .btn::before{counter-increment:g;content:counter(g);margin:0 0 4px}
+.desk .flash{min-height:340px}.desk .flash .front{font-size:40px}.desk .flash .back{font-size:22px}
+.desk[data-v=review] .hints{justify-content:center;margin:18px 0 0}
+.desk .footer{padding:18px 32px}.desk .footer .inner{max-width:836px}
+.desk .footer .inner>.btn.block{width:auto;min-width:300px;display:flex;margin:0 auto}
+.desk .footer .inner.row{gap:16px}.desk .footer #check{flex:none;min-width:210px}
+.desk #foot.slide-up .inner{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:28px;align-items:center}
+.desk #foot.slide-up .inner>*{grid-column:1}
+.desk #foot.slide-up .inner>.btn.block:not(.sm){grid-column:2;grid-row:1/span 5;min-width:200px;margin:0}
+.desk #foot #appeal{width:auto;min-width:0;justify-self:start;margin:4px 0 0!important}
+.desk #foot .exp{font-size:16px;margin:0}.desk #foot .ans{font-size:18px;margin:0}
+.desk #foot .btn.block:not(.sm)::after,.desk .footer #check::after{content:"Enter";border:1.5px solid currentColor;border-bottom-width:3px;border-radius:8px;font:700 13px/22px var(--font);padding:0 7px;opacity:.75;margin-left:8px;text-transform:none}
+
+/* Читать и слушать */
+.desk .rtext{font-size:21px;line-height:1.65}.desk .xtext{font-size:18px;line-height:1.6}
+.desk .cols .rtext{max-width:760px}
+.desk .tw.hot{background:var(--gold);color:#231d2b;border-radius:6px;box-shadow:0 0 0 3px var(--gold)}
+body.sweet.desk .tw.hot{color:var(--ink)}
+.desk #wslot{position:sticky;top:20px;z-index:3}
+.desk #wslot .wpop{position:static;max-width:none;margin:0;border:2px solid var(--gold);box-shadow:0 8px 24px rgba(0,0,0,.14)}
+.desk #wslot .wpop b{font-size:22px;font-family:var(--head)}
+.desk .wpop+.wh{display:none}
+body.desk>.wpop{bottom:24px}body.desk:not(.immersive)>.wpop{left:248px}
+.vl{padding:7px 0;border-top:1px solid var(--line)}h3+.vl{border:0;padding-top:0}
+
+/* Письмо: пометки лежат слоем под прозрачным полем ввода, поэтому шрифт и поля у них одинаковые */
+.sheet{position:relative;border:1px solid var(--line2);border-radius:22px;background:var(--card);margin:12px 0}
+.sheet:focus-within{border-color:var(--lang)}
+.sheet #hl,.sheet #txt[id]{font:400 19px/1.75 var(--font);letter-spacing:0;padding:22px 26px;border:0;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;text-align:left}
+.sheet #hl{min-height:330px;color:transparent;pointer-events:none}
+.sheet #txt[id]{position:absolute;inset:0;width:100%;height:100%;min-height:0;resize:none;overflow:hidden;background:transparent;border-radius:22px}
+.sheet mark{position:relative;color:transparent;background:color-mix(in srgb,var(--bad) 20%,transparent);box-shadow:0 2.5px 0 var(--bad);border-radius:4px 4px 0 0}
+.sheet mark::after{content:attr(data-n);position:absolute;right:-7px;top:-9px;min-width:17px;height:17px;border-radius:9px;background:var(--bad);color:#fff;font:800 11px/17px var(--font);text-align:center}
+.wtask{white-space:pre-line;margin:4px 0 0}
+.nt{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}h3+.nt{border:0;padding-top:0}
+.nt .n{width:24px;height:24px;border-radius:50%;background:var(--bad);color:#fff;font-weight:800;font-size:13px;display:grid;place-items:center;flex:none}
+.nt.ok{opacity:.5}.nt.ok .n{background:var(--good)}
+
+/* Разговор */
+body.desk.talking{padding-bottom:110px}
+body.desk.talking .composer{left:236px;bottom:0;max-width:860px;padding:14px 32px 20px}
+.desk .msg{max-width:72%}
+
+/* Экзамен: текст и вопросы рядом, каждый прокручивается сам */
+body.desk[data-v=xtest]{padding-bottom:0}
+body.desk[data-v=xtest] #app{max-width:900px}body.desk[data-v=xtest] #app:has(>.xcols){max-width:1400px}
+.desk .xcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.desk .xcols>div{display:block!important;height:calc(100vh - 170px);min-height:420px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:12px}
+.desk .xcols #xtxt>.btn,body.desk[data-v=xtest] .xpane{display:none}

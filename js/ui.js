@@ -104,7 +104,7 @@ function homeBanners(p) {
   if (sess && !(sess.o.node && c && sess.o.node.idx === c.i)) h += `<a class="card task resume" onclick="A.resumeLesson()"><div class="ico">▶️</div><div class="grow"><b>Продолжить урок</b><div class="small muted">${esc(sess.title)} · задание ${sess.i + 1} из ${sess.n}</div></div></a>`;
   if (p.freezeNote) { h += `<div class="card soft-note">🧊 Вчера ты пропустила день, но заморозка сохранила серию. Осталось заморозок: ${p.freezes || 0}</div>`.replace('пропустила', sweet() ? 'пропустила' : 'пропустил'); delete p.freezeNote; save(); }
   else if (p.lostStreak && dayXP(p, todayKey()) < 10) h += `<div class="card soft-note">${sweet() ? withPet(`С возвращением! Серия в ${num(p.lostStreak, 'день|дня|дней')} прервалась, но это совсем не страшно. Начнём с коротких 2 минут? 🌸`, 0.7) : `С возвращением! Серия в ${num(p.lostStreak, 'день|дня|дней')} прервалась, ничего страшного. Начнём заново с коротких 2 минут.`}</div>`;
-  const ep = examPlan(p); if (ep) h += `<a class="card task" href="#exam"><div class="ico">🎓</div><div class="grow"><b>${ep.name} ${ep.days > 0 ? 'через ' + num(ep.days, 'день|дня|дней') : 'сегодня'}</b><div class="small muted">На этой неделе: письмо ${ep.wk.write}/${ep.need.write}, устная часть ${ep.wk.speak}/${ep.need.speak}</div></div><span>›</span></a>`;
+  const ep = examPlan(p); if (ep) h += `<a class="card task" href="#exam"><div class="ico">🎓</div><div class="grow"><b>${ep.name} ${ep.days > 0 ? 'через ' + num(ep.days, 'день|дня|дней') : 'сегодня'}</b><div class="small muted">На этой неделе: ${ep.need.read ? `чтение ${ep.wk.read}/${ep.need.read}, аудирование ${ep.wk.listen}/${ep.need.listen}, ` : ''}письмо ${ep.wk.write}/${ep.need.write}, устная часть ${ep.wk.speak}/${ep.need.speak}</div></div><span>›</span></a>`;
   const st = streak(p), hr = new Date().getHours();
   if (st > 0 && dayXP(p, todayKey()) < 10 && hr >= 17) h += `<a class="card task rescue" onclick="A.rescue()"><div class="ico">🔥</div><div class="grow"><b>Серия в ${num(st, 'день|дня|дней')} ждёт тебя сегодня</b><div class="small muted">Спаси её за 2 минуты: короткая тренировка без ИИ</div></div><span>›</span></a>`;
   return h;
@@ -124,7 +124,7 @@ const pick = a => a[Math.random() * a.length | 0];
 /* ---------- Каркас и роутер ---------- */
 const view = { name: '', data: {} };
 let lastHash = null;
-function setView(html) { drawSeq++; recDrop(); const app = $('#app'); app.classList.toggle('noanim', lastHash === location.hash); lastHash = location.hash; app.innerHTML = html; }
+function setView(html) { drawSeq++; recDrop(); const app = $('#app'); app.classList.toggle('noanim', lastHash === location.hash); lastHash = location.hash; app.innerHTML = html; if (desk()) sideDraw(); }
 const TAB_SVG = {
   home: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
   cards: '<rect x="3.5" y="7" width="12" height="13" rx="2.5"/><path d="M8 4h9.5A3 3 0 0 1 20.5 7v9"/>',
@@ -133,6 +133,7 @@ const TAB_SVG = {
   settings: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5"/>',
 };
 function tabs(active) {
+  sideTab = active; sideDraw();
   const items = [['home', 'Сегодня'], ['cards', 'Слова'], ['learn', 'Обучение'], ['chat', 'Разговор'], ['settings', 'Профиль']];
   const svg = d => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
   $('#tabs').innerHTML = items.map(([h, t]) => `<a href="#${h}" class="${h === active ? 'on' : ''}"><span>${svg(TAB_SVG[h])}</span><em>${t}</em></a>`).join('');
@@ -149,8 +150,10 @@ function route() {
   document.body.classList.toggle('sweet', sweet()); document.body.classList.toggle('ink', ink());
   document.body.classList.toggle('talking', h === 'talk');
   requestAnimationFrame(() => { applyBg(); });
+  deskClass();
   document.body.classList.toggle('immersive', ['lesson', 'review', 'placement'].includes(h) || !!(ROUTES[h] || [])[2]);
-  if (!me()) { $('#tabs').style.display = 'none'; return renderWelcome(); }
+  if (!me()) { $('#tabs').style.display = 'none'; sideDraw(); return h === 'move' ? renderMove() : renderWelcome(); }
+  if (moved) { $('#tabs').style.display = 'none'; sideDraw(); return renderMoved(); }
   const map = { home: renderHome, cards: renderCards, review: renderReview, chat: renderChatList, talk: renderTalk, lesson: renderLesson, write: renderWrite, progress: renderProgress, settings: renderSettings, placement: renderPlacement, help: renderHelp, theory: renderTheory, words: renderWords, pron: renderPron, exam: renderExam, story: renderStory };
   for (const k in ROUTES) map[k] = ROUTES[k][0];
   tabs((ROUTES[h] || [])[1] || { review: 'cards', talk: 'chat', lesson: 'home', write: 'learn', placement: 'learn', help: 'settings', theory: 'learn', words: 'cards', pron: 'learn', exam: 'learn', story: 'learn', progress: 'settings' }[h] || h);
@@ -158,6 +161,8 @@ function route() {
   window.scrollTo(0, 0);
 }
 addEventListener('hashchange', route);
+// Смена адреса сама вызывает route(). Второй вызов рисовал экран дважды, и на медленном телефоне стирал уже введённый ключ
+function goHash(h) { if (location.hash === h) route(); else location.hash = h; }
 const A = window.A = {}; // обработчики из разметки
 A.rescue = () => {
   if (practiceReady()) return A.quick();
@@ -171,6 +176,7 @@ function renderWelcome() {
     <div class="center" style="margin-top:20px">${mascot('talk', 120, 'bounce')}</div>
     <h1 class="center">Привет! Я Лео 👋</h1>
     <p class="muted center">Помогу вам заговорить на новых языках. Кто учится на этом телефоне?</p>
+    ${moveWelcome()}
     <div class="profile-pick" style="margin-top:18px">
       ${PRESETS.map((p, i) => `<button onclick="A.createProfile(${i})"><span class="av">${p.avatar}</span>${esc(p.name)}<div class="small muted">${Object.entries(p.levels).map(([k, l]) => LANGS[k].short + ' ' + l).join(' · ')}</div></button>`).join('')}
     </div>
@@ -186,16 +192,16 @@ A.createProfile = i => {
   }
   const p = newProfile(preset);
   DB.profiles.push(p); DB.current = p.id; save();
-  location.hash = aiReady() ? '#home' : '#help'; route();
+  goHash(aiReady() ? '#home' : '#help');
 };
-A.switchProfile = id => { DB.current = id; save(); location.hash = '#home'; route(); };
+A.switchProfile = id => { DB.current = id; save(); goHash('#home'); };
 A.setLang = l => { if (!myLangs().includes(l)) return; me().lang = l; save(); route(); };
 A.toggleLang = () => { const ls = myLangs(); A.setLang(ls[(ls.indexOf(me().lang) + 1) % ls.length]); }; // по кругу по своим языкам
 
 function langSwitch() {
   const p = me();
   const ls = myLangs(p), short = ls.length > 2; // больше двух языков — компактно: флаг и уровень
-  return `<div class="seg${short ? ' lsh' : ''}">${ls.map(k => `<button class="${p.lang === k ? 'on' : ''}" onclick="A.setLang('${k}')">${langInfo(k).flag} ${short ? '' : LANGS[k].name + ' · '}${p.langs[k].level}</button>`).join('')}</div>`;
+  return `<div class="seg${short ? ' lsh' : ''} lsw">${ls.map(k => `<button class="${p.lang === k ? 'on' : ''}" onclick="A.setLang('${k}')">${langInfo(k).flag} ${short ? '' : LANGS[k].name + ' · '}${p.langs[k].level}</button>`).join('')}</div>`;
 }
 function ring(pct, size = 26) {
   const r = 10, c = 2 * Math.PI * r;
@@ -228,14 +234,14 @@ function unitHtml(ui) {
   return html + '</div>';
 }
 function levelDoneHtml() {
-  const s = L(), next = LEVELS[LEVELS.indexOf(s.level) + 1];
-  return `<div class="card center">${mascot('wow', 90)}<h2>Уровень ${s.level} пройден!</h2>
+  const s = L(), next = LEVELS[LEVELS.indexOf(s.level) + 1], more = units().length - Math.floor(prog() / NODES.length);
+  return `<div class="card center">${mascot('wow', 90)}<h2>Уровень ${s.level} пройден!</h2>${more > 0 ? `<p>Можно закрепить: ещё ${num(more, 'дополнительный юнит|дополнительных юнита|дополнительных юнитов')}.</p>` : ''}
       ${next ? `<p class="muted">Готов к ${next}? Можно сначала пройти тест уровня.</p><button class="btn block" onclick="A.levelUp()">Перейти на ${next}</button><a class="btn ghost block" style="margin-top:10px" href="#placement">Тест уровня</a>` : '<p>Это C2. Ты великолепен! Продолжай общаться и читать.</p>'}</div>`;
 }
 /* Весь курс уровня; на главной показан только текущий юнит (js/today.js) */
 function renderPath() {
   const cur = prog(), us = units();
-  setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div><h1>Курс ${esc(L().level)}</h1>${langSwitch()}${us.map((u, ui) => unitHtml(ui)).join('')}${cur >= us.length * NODES.length ? levelDoneHtml() : ''}`);
+  setView(`<div class="row"><a href="#learn" class="icon-btn">←</a></div><h1>Курс ${esc(L().level)}</h1>${langSwitch()}${us.map((u, ui) => (ui === CORE_UNITS ? `${coreDone() ? levelDoneHtml() : ''}<div class="sec" id="extra"><h2>Ещё юниты</h2><span class="small muted">по желанию</span></div>` : '') + unitHtml(ui)).join('')}`);
   homePrefetch();
   const curNode = document.querySelector('.node.cur');
   if (curNode && cur > 2) setTimeout(() => curNode.scrollIntoView({ block: 'center' }), 50);

@@ -239,7 +239,7 @@ function fixStart(list, k, pack) {
 A.fixes = k => {
   const pack = k && topicOf(k) && drillPack(k), due = wrongDue(), list = due.length || pack ? due : L().wrong || [];
   if (fixStart(list, k, pack)) return;
-  if (k) return A.drill(k); if (list.length) { const ids = list.map(w => w.id); L().wrong = L().wrong.filter(w => !ids.includes(w.id)); save(); } // задания из старой версии, которые уже не открыть
+  if (k) return A.drill(k); list.map(w => w.id).forEach(wrongDel); // задания из старой версии, которые уже не открыть
   toast('Ошибок для разбора пока нет');
 };
 /* «Подтянуть» из «Прогресса»: готовая тренировка или новая; без сети — сохранённые ошибки этой темы или тренажёр форм */

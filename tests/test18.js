@@ -17,7 +17,7 @@ const mk=(ru)=>({title_ru:"Знакомство",topic:"m",text:ru?"— ¡Hola! 
  console.log('lessonCalls', lessonCalls, 'text', (await p.evaluate(()=>view.data.lesson.text)).replace(/\n/g,' | '));
  await p.evaluate(()=>{ location.hash='#chat'; }); await p.waitForTimeout(300);
  await p.evaluate(()=>{ location.hash='#talk/cafe'; }); await p.waitForSelector('#say',{timeout:10000});
- for(let i=0;i<10;i++){ await p.fill('#say','Quiero un café '+i); await p.evaluate(()=>A.send()); await p.waitForTimeout(250); }
+ for(let i=0;i<10;i++){ await p.fill('#say','Quiero un café '+i); await p.waitForFunction(()=>!view.data.busy); await p.evaluate(()=>A.send()); await p.waitForFunction(()=>!view.data.busy); }
  await p.waitForTimeout(500);
  console.log('over', await p.isVisible('text=Разговор по теме завершён'), await p.isVisible('#say'), await p.textContent('.row .small.muted'));
  console.log('errs', errs); await b.close();})();
