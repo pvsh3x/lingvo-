@@ -7,15 +7,37 @@ services:
     container_name: lingvo
     restart: unless-stopped
     env_file: .env
+    environment:
+      VOICE_URL: http://lingvo-voice:8090
     volumes:
       - ./data:/data
     mem_limit: 128m
     networks:
       - vaultwarden_default
+      - voice
     logging:
       driver: json-file
       options: { max-size: "2m", max-file: "3" }
 
+  # Own voices (Supertonic 3, CPU only, no keys). Not published: only the lingvo container talks to it.
+  # Needs about 400 MB while speaking and frees it after 5 minutes of silence. Starts only when the hub
+  # has enough free memory, and is the first to be stopped if memory runs out, so Vaultwarden is safe.
+  lingvo-voice:
+    build: ./voice
+    image: lingvo-voice:local
+    container_name: lingvo-voice
+    restart: unless-stopped
+    mem_limit: 460m
+    oom_score_adj: 1000
+    cpu_shares: 256
+    networks:
+      - voice
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "2" }
+
 networks:
+  voice:
+    internal: true
   vaultwarden_default:
     external: true
