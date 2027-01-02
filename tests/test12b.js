@@ -14,9 +14,12 @@ const lesson = {title_ru:"Утро",topic:"m",text:"Hi.",text_ru:"Привет."
  await p.goto('http://localhost:4173/'); await p.click('text=Павел'); await p.waitForTimeout(150); await p.fill('#key','AQ.test'); await p.click('button:has-text("Сохранить")'); await p.waitForTimeout(500);
  console.log('canRecord', await p.evaluate(()=>[canRecord(), !!navigator.mediaDevices, isSecureContext]));
  await p.evaluate(()=>A.openNode(prog())); await p.waitForSelector('text=Поехали'); await p.click('text=Поехали');
- await p.click('#mic',{force:true}); await p.waitForTimeout(1500); await p.click('#mic',{force:true}); await p.waitForTimeout(2500);
+ await p.click('#mic',{force:true}); await p.waitForSelector('#mic.rec',{timeout:15000}); await p.waitForTimeout(1500); await p.click('#mic',{force:true}); await p.waitForSelector('#heard .pron-res',{timeout:15000});
  console.log('heard', await p.textContent('#heard'));
  await p.screenshot({path:OUT+'12-speak.png'});
  await p.click('#check'); await p.waitForTimeout(300); await p.screenshot({path:OUT+'12-result.png'});
- await p.evaluate(()=>location.hash='#talk/unit'); await p.waitForSelector('#micb',{timeout:15000}); await p.click('#micb',{force:true}); await p.waitForTimeout(1200); await p.click('#micb',{force:true}); await p.waitForTimeout(2000); await p.waitForTimeout(800); console.log('sent', await p.evaluate(()=>view.data.msgs.filter(m=>m.role==='user').map(m=>m.text)));
+ await p.evaluate(()=>location.hash='#talk/unit');
+ // пока собеседник отвечает, кнопка микрофона выключена: ждём её, затем начала записи и самого сообщения, а не фиксированное время
+ await p.click('#micb:not([disabled])',{timeout:15000}); await p.waitForSelector('#micb.bad',{timeout:15000}); await p.waitForTimeout(1200); await p.click('#micb.bad'); await p.waitForSelector('.msg.me',{timeout:15000});
+ console.log('sent', await p.evaluate(()=>view.data.msgs.filter(m=>m.role==='user').map(m=>m.text)));
  console.log('audio', audioReqs, 'errs', errs); await b.close();})();
