@@ -560,3 +560,17 @@ input.xin.ok{border-color:var(--good)}input.xin.no{border-color:var(--bad)}
 .xwhy{margin:10px 0 0;line-height:1.45}.xm{margin-left:6px}
 #app>#xtxt,#app>#xqs{animation:none}
 .opt.xo.sel,.opt.xk.sel,body.ink .opt.xo.sel,body.ink .opt.xk.sel{background:var(--lang);border-color:var(--lang-d);color:#fff}
+
+/* «Прогресс»: навыки и темы */
+.pnums{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 14px;margin-top:14px}.pnums b{display:block;font-family:var(--head);font-size:20px}.pnums span{font-size:14px;color:var(--muted)}
+.skl{display:grid;grid-template-columns:28px minmax(0,9.2em) 1fr 3em;gap:10px;align-items:center;padding:8px 0}.skl .ge{font-size:20px;display:grid}.skl b{text-align:right}.skl .bar{height:10px}
+.skl .bar i.low{background:var(--bad)!important}
+.topic .tn{font-family:var(--head);font-size:20px}.topic p{margin:8px 0}.topic .btn{margin-top:6px}
+.trow{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.trow u{width:10px;height:10px;border-radius:50%;flex:none}
+/* «Вместе» */
+.pheart{font-size:44px;display:grid}.ph{display:flex;align-items:center;gap:14px}.pav{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:30px;background:color-mix(in srgb,var(--lang) 16%,var(--card))}
+.pair .tn{font-family:var(--head);font-size:24px;line-height:1.15;overflow-wrap:anywhere}.pfire{text-align:center;flex:none}.pfire b{display:block;font-family:var(--head);font-size:24px;white-space:nowrap}
+.pair h3{margin:20px 0 8px;font-size:17px}
+.duel{display:grid;grid-template-columns:minmax(0,5.6em) 1fr 3em;gap:10px;align-items:center;padding:5px 0}.duel span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.duel b{text-align:right}.duel .bar{height:12px!important}.pair .bar i.his{background:var(--gold)!important}.pair .bar i.my{background:var(--good)!important}
+.pl{display:flex;align-items:center;gap:14px;padding:10px 0}.pl+.pl{border-top:1px solid var(--line)}.pf{font-size:34px;display:grid;flex:none}
+.prest{display:flex;flex-wrap:wrap;align-items:center;gap:8px;border-top:1px solid var(--line);margin-top:6px;padding-top:14px}.pchip{display:inline-flex;align-items:center;gap:6px;padding:5px 12px 5px 7px;border-radius:99px;background:var(--line);font-weight:700;font-size:15px}

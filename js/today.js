@@ -8,7 +8,8 @@ function dayPlan() {
   if (!s.plan || s.plan.k !== k) {
     const due = dueCards().length, steps = [];
     steps.push(due ? { id: 'words', need: Math.min(15, due) } : { id: 'words', need: 5, fresh: true });
-    if (wrongDue().length) steps.push({ id: 'fix' });
+    const weak = drillTopic(), tp = weak && drillPack(weak) ? weak : ''; // вместе с ошибками подтягиваем слабую тему, если тренировка готова
+    if (wrongDue().length || tp) steps.push(tp ? { id: 'fix', tp } : { id: 'fix' });
     steps.push({ id: 'lesson' });
     if (hasVerbs()) steps.push({ id: 'verbs' });
     // по очереди: послушать, поговорить, почитать
@@ -16,7 +17,7 @@ function dayPlan() {
     s.plan = { k, steps, done: {}, n: {} };
   }
   const pl = s.plan; // нечего повторять или исправлять — шаг закрыт сам
-  if (pl.steps.some(x => x.id === 'fix') && !wrongDue().length) pl.done.fix = 1;
+  const fx = pl.steps.find(x => x.id === 'fix'); if (fx && !wrongDue().length && !(fx.tp && drillPack(fx.tp))) pl.done.fix = 1;
   // новые слова дня уже разобраны на другом языке: повторять здесь нечего (карточки «Снова» вернутся через минуту, их ждём)
   const w = pl.steps.find(x => x.id === 'words'), left = freshLeft(), soon = Date.now() + 10 * 60e3;
   if (w && !w.fresh && !pl.done.words && !s.cards.some(c => isFresh(c) ? left : c.due <= soon)) pl.done.words = 1;
@@ -44,6 +45,7 @@ function planStep(x) {
   const pl = L().plan, c = curNodeInfo();
   if (x.id === 'words') return x.fresh ? { k: 'Слова', t: 'Пять новых слов', s: `${Math.min(x.need, pl.n.words || 0)} из ${x.need} · ~4 мин`, m: 4, go: "location.hash='#words'" }
     : { k: 'Слова', t: 'Повторить слова', s: `${Math.min(x.need, pl.n.cards || 0)} из ${x.need} · ~${Math.max(1, Math.round(x.need / 4))} мин`, m: Math.max(1, Math.round(x.need / 4)), go: "view.name='';location.hash='#review'" };
+  if (x.id === 'fix' && x.tp && (pl.done.fix || drillPack(x.tp))) { const w = Math.min(5, wrongDue().length); return { k: w ? 'Ошибки и слабая тема' : 'Слабая тема', t: topicName(x.tp), s: pl.done.fix ? 'разобраны' : `правило и ${w ? num(w + 8, 'задание|задания|заданий') : '8 заданий'} · ~4 мин`, m: 4, go: `A.fixes('${x.tp}')` }; }
   if (x.id === 'fix') { const n = Math.min(10, wrongDue().length); return { k: 'Ошибки', t: 'Вернуть вчерашние ошибки', s: pl.done.fix ? 'разобраны' : `${n} ${plural(n, 'задание', 'задания', 'заданий')} · ~2 мин`, m: 2, go: 'A.fixes()' }; }
   if (x.id === 'lesson') { const ss = sessionGet(), res = ss && ss.o.node && c && ss.o.node.idx === c.i;
     return c ? { k: 'Урок · ' + c.n.t, t: c.u[0], s: pl.done.lesson ? 'сегодня пройден, можно дальше' : res ? `продолжить · задание ${ss.i + 1} из ${ss.n}` : `${L().level} · юнит ${c.ui + 1} · ~7 мин`, m: 7, go: res ? 'A.resumeLesson()' : `A.openNode(${c.i})` }
@@ -92,7 +94,7 @@ function replayCard(reps) {
 /* ---------- Обучение: всё, что умеет Lingvo, на одном экране ---------- */
 /* Новый раздел = одна строка [ссылка или A.действие, значок, название, пояснение] в нужной группе */
 function learnGroups() {
-  const c = curNodeInfo(), wrongN = (L().wrong || []).length, due = dueCards().length;
+  const weak = weakTopics(), c = curNodeInfo(), wrongN = (L().wrong || []).length, due = dueCards().length;
   return [
     ['Учиться', [
       ['#path', '🧭', 'Курс', c ? `Юнит ${c.ui + 1}: ${c.u[0]}` : 'Уровень пройден', L().level],
@@ -106,6 +108,7 @@ function learnGroups() {
       ['#review', '🔁', 'Повторение слов', due ? num(due, 'слово ждёт|слова ждут|слов ждут') : 'Всё повторено'],
       ['A.quick()', '⚡', 'Быстрая тренировка', practiceReady() ? 'По твоим словам, без ожидания' : 'Нужно 6 слов в карточках'],
       ['A.fixes()', '🩹', 'Работа над ошибками', wrongN ? `Исправить: ${wrongN}` : 'Ошибок пока нет'],
+      ['#progress', '📊', 'Слабые темы', weak.length ? weak[0].name : 'Навыки и темы по твоим ответам'],
       ['#pairs', '👂', 'Пары звуков', 'ship или sheep? На слух'],
     ]],
     ['Писать и говорить', [

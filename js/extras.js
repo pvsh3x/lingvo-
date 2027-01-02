@@ -236,7 +236,7 @@ function drawDictation(st, d) {
 }
 A.dictCheck = () => {
   const st = window.__st, d = view.story.dict, t = ($('#dict').value || '').trim(); if (!t) return toast('Напиши хотя бы пару слов');
-  d.typed = t; d.cur = wordDiff(st.sentences[d.i].t, t); d.res.push(d.cur.score); sfx(d.cur.score >= 90 ? 'ok' : 'no'); drawStory(st);
+  d.typed = t; d.cur = wordDiff(st.sentences[d.i].t, t); d.res.push(d.cur.score); evAdd('ear', d.cur.score >= 80); save(); sfx(d.cur.score >= 90 ? 'ok' : 'no'); drawStory(st);
 };
 A.dictNext = () => {
   const st = window.__st, d = view.story.dict;
@@ -251,7 +251,7 @@ A.storyShadow = async j => {
   catch (e) { recDrop(); b.classList.remove('rec'); el.textContent = recErr(e); }
 };
 A.storyCard = j => { const st = window.__st; let n = 0; (j < 0 ? st.vocab : [st.vocab[j]]).forEach(w => { if (addCard({ front: w.w, back: w.ru, example: (st.sentences.find(x => norm(x.t).includes(norm(w.w))) || {}).t || '' })) n++; }); save(); toast(n ? `Добавлено в карточки: ${n}` : 'Уже в карточках'); };
-A.storyAns = (j, k) => { const q = window.__st.questions[j]; view.story.ans[j] = k; sfx(k === q.a ? 'ok' : 'no'); drawStory(window.__st); };
+A.storyAns = (j, k) => { const q = window.__st.questions[j]; if (view.story.ans[j] === undefined && !window.__st.done) { evAdd(window.__st.mode === 'read' ? 'read' : 'ear', k === q.a); save(); } view.story.ans[j] = k; sfx(k === q.a ? 'ok' : 'no'); drawStory(window.__st); };
 A.storyDone = () => { const st = window.__st, ok = (st.questions || []).filter((q, j) => view.story.ans[j] === q.a).length; st.done = true; storySave(st); addXP(10 + ok * 2); planDone(st.mode === 'read' ? 'read' : 'listen'); confetti(); toast(`${st.mode === 'read' ? 'Прочитано' : 'История пройдена'}! Верно ${ok} из ${st.questions.length}`); drawStory(st); };
 
 /* ---------- Экзамены: IELTS и DELE ---------- */

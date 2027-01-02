@@ -8,6 +8,7 @@ import * as webpush from 'web-push';
 import { phraseOfDay, PHRASES } from './phrases.js';
 import { createLessons } from './lessons.js';
 import { createProxy } from './proxy.js';
+import { createLearn } from './learn.js';
 
 const ENV = process.env;
 const PORT = +(ENV.PORT || 8080);
@@ -41,6 +42,7 @@ try { S = Object.assign(S, JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'))); } c
 for (const id of Object.keys(USERS)) S.users[id] = Object.assign({ remindAt: '19:00', remind2: true, muted: false, sent: {} }, S.users[id] || {});
 const PROXY = createProxy({ dataDir: DATA, key: ENV.GEMINI_KEY || '' });
 const LESSONS = createLessons({ dataDir: DATA, key: ENV.GEMINI_KEY || '', models: ENV.GEMINI_MODELS });
+const LEARN = createLearn({ dataDir: DATA, ask: LESSONS.ask, enabled: LESSONS.enabled });
 
 /* ---------- Веб-пуш (iPhone и др.): ключи VAPID создаются сами при первом запуске ---------- */
 const VAPID_FILE = path.join(DATA, 'vapid.json');
@@ -141,7 +143,7 @@ const server = http.createServer(async (req, res) => {
     } : {});
     return res.end();
   }
-  if (p === '/health') return send(res, 200, { ok: true, time: parts(), lessons: LESSONS.enabled ? LESSONS.stats : 'off', ai: PROXY.enabled ? PROXY.stats : 'off' }, origin);
+  if (p === '/health') return send(res, 200, { ok: true, time: parts(), lessons: LESSONS.enabled ? LESSONS.stats : 'off', learn: LESSONS.enabled ? LEARN.stats : 'off', ai: PROXY.enabled ? PROXY.stats : 'off' }, origin);
   const id = auth(req);
   if (!id) return send(res, 401, { error: 'unauthorized' }, origin);
   const U = S.users[id];
@@ -158,17 +160,18 @@ const server = http.createServer(async (req, res) => {
       if (!body?.summary || typeof body.summary !== 'object' || Array.isArray(body.summary)) return send(res, 400, { error: 'no summary' }, origin);
       const was = studiedToday(id);
       U.summary = body.summary; U.syncAt = Date.now();
-      let backupXp = 0;
+      let backupXp = 0, learn;
       if (body.profile && typeof body.profile === 'object') {
         // не затираем копию пустым профилем с нового телефона: старый прогресс можно будет вернуть
         const xpOf = pr => Object.values(pr?.langs || {}).reduce((a, l) => a + (+l.xp || 0), 0);
         const newXp = xpOf(body.profile), oldXp = U.profileXp || 0;
         if (oldXp > 50 && newXp < oldXp * 0.5 && !url.searchParams.has('force')) backupXp = oldXp;
         else { storeProfile(id, body.profile); U.profileAt = Date.now(); U.profileXp = newXp; }
+        try { LEARN.take(id, body.profile, body.learn?.topics); learn = LEARN.out(id); } catch (e) { console.error('learn', e.message); } // сбой учёта не должен мешать сохранению прогресса
       }
       saveState();
       if (!was && studiedToday(id)) onStudied(id).catch(e => console.error('notify', e.message));
-      return send(res, 200, { ok: true, partner: publicSummary(USERS[id].partner), pairStreak: pairStreak(), backupXp, ai: PROXY.enabled, lessons: LESSONS.enabled }, origin);
+      return send(res, 200, { ok: true, partner: publicSummary(USERS[id].partner), pairStreak: pairStreak(), backupXp, learn, ai: PROXY.enabled, lessons: LESSONS.enabled }, origin);
     }
     if (p === '/api/backup' && req.method === 'GET') {
       const f = path.join(DATA, 'profiles', id + '.json');
@@ -281,6 +284,12 @@ function statsText(id) {
   return `🔥 Серия: ${num(streakOf(id), DAYS, 1)}${s.freezes ? ` · 🧊 ${s.freezes}` : ''}\nСегодня: <b>${todayXP(id)}</b> из ${num(s.goal || 50, 'очка|очков|очков')}\n${langs}\n💞 Вместе подряд: ${num(pairStreak(), DAYS, 1)}`;
 }
 
+// Слабые темы видит только сам ученик: в сводку партнёра они не попадают
+function weakText(id) {
+  const w = (Array.isArray(S.users[id].summary?.weak) ? S.users[id].summary.weak : []).filter(x => Array.isArray(x) && LANG_GEN[x[0]] && typeof x[1] === 'string').slice(0, 3);
+  return w.length ? `\n\n📌 Стоит подтянуть: ${w.map(([l, n]) => `${FLAGS[l]} ${esc(n.slice(0, 60))}`).join(', ')}. Короткая тренировка ждёт в «Прогрессе».` : '';
+}
+
 async function onStudied(id) {
   const p = USERS[id].partner, P = S.users[p];
   if ((!P.chatId && !(P.push || []).length) || P.muted || P.sent.partner === today()) return;
@@ -329,7 +338,7 @@ async function reminderTick() {
       U.sent.weekly = date; saveState();
       const p = USERS[id].partner;
       const wk = x => { const d = S.users[x].summary?.days || {}; let n = 0; for (let i = 0; i < 7; i++) n += +d[dayAgo(i)] || 0; return n; }; // по дням: в старой сводке «за неделю» относится к прошлой неделе
-      await notify(id, `📊 <b>Итоги недели</b>\n${esc(USERS[id].name)}: ${num(wk(id), XP)}, серия ${num(streakOf(id), DAYS)}\n${esc(USERS[p].name)}: ${num(wk(p), XP)}, серия ${num(streakOf(p), DAYS)}\n💞 Вместе подряд: ${num(pairStreak(), DAYS)}\n\n${sweet(id) ? 'Ты большая умница 🌸 Новая неделя, новые слова!' : 'Отличная работа. Новая неделя, новые цели 💪'}`);
+      await notify(id, `📊 <b>Итоги недели</b>\n${esc(USERS[id].name)}: ${num(wk(id), XP)}, серия ${num(streakOf(id), DAYS)}\n${esc(USERS[p].name)}: ${num(wk(p), XP)}, серия ${num(streakOf(p), DAYS)}\n💞 Вместе подряд: ${num(pairStreak(), DAYS)}${weakText(id)}\n\n${sweet(id) ? 'Ты большая умница 🌸 Новая неделя, новые слова!' : 'Отличная работа. Новая неделя, новые цели 💪'}`);
     }
   }
 }

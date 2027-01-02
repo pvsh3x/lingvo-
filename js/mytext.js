@@ -33,7 +33,7 @@ If the text is longer than about ${len} words, choose the most interesting coher
 Take the 6-8 most useful words and phrases FROM THE TEXT. "grammar" = the most useful structure that really appears in the text. "real_life" = notes about slang, idioms or register in the text. Exercises use sentences and words from the text.
 Text:
 """${text.slice(0, 12000)}"""
-${lessonSchema(false)}` + LESSON_RULE + LESSON_QA + ' Exception: never correct the author\'s own text.';
+${lessonSchema(false)}` + LESSON_RULE + LESSON_QA + tagRule() + ' Exception: never correct the author\'s own text.';
     const k = lkey(), name = [me().name, nameIn()];
     let ls = lessonClean(await ai(teacher(), prompt, { temperature: 0.6, timeout: 120000 }), k, name);
     if (lessonHasRussianInTarget(ls)) ls = fixRussianInTarget(ls);
